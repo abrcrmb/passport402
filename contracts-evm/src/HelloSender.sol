@@ -24,29 +24,18 @@ contract HelloSender {
         stellarPeer = peer;
     }
 
-    function quoteHello(
-        bytes calldata message
-    ) external view returns (ILayerZeroEndpointV2.MessagingFee memory) {
-        return
-            endpoint.quote(
-                ILayerZeroEndpointV2.MessagingParams({
-                    dstEid: stellarEid,
-                    receiver: stellarPeer,
-                    message: message,
-                    options: options,
-                    payInLzToken: false
-                }),
-                address(this)
-            );
+    function quoteHello(bytes calldata message) external view returns (ILayerZeroEndpointV2.MessagingFee memory) {
+        return endpoint.quote(
+            ILayerZeroEndpointV2.MessagingParams({
+                dstEid: stellarEid, receiver: stellarPeer, message: message, options: options, payInLzToken: false
+            }),
+            address(this)
+        );
     }
 
     function sendHello(bytes calldata message) external payable returns (bytes32 guid) {
         ILayerZeroEndpointV2.MessagingParams memory p = ILayerZeroEndpointV2.MessagingParams({
-            dstEid: stellarEid,
-            receiver: stellarPeer,
-            message: message,
-            options: options,
-            payInLzToken: false
+            dstEid: stellarEid, receiver: stellarPeer, message: message, options: options, payInLzToken: false
         });
         ILayerZeroEndpointV2.MessagingFee memory fee = endpoint.quote(p, address(this));
         require(msg.value >= fee.nativeFee, "LowFee");
