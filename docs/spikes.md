@@ -18,6 +18,22 @@ crates 4.0.28, `soroban-sdk` pulls `soroban-sdk-macros` 25.3.1, which needs
 Rust 1.91.0. We use Rust 1.91.0 and Stellar CLI 25.1.0 (the version the
 LayerZero Stellar quickstart asks for).
 
+Product crate notes (`contracts-stellar/passport-settlement`, Dec 21, 2026):
+- Vendored LayerZero crates live in `contracts-stellar/dependencies/` (gitignored).
+  Fetch them with `cd contracts-stellar && npx build-utils-rust resolve --cwd . --cargo-dir .`.
+- `Cargo.lock` pins `soroban-sdk-macros` 25.1.1 and `ed25519-dalek` 2.2.0.
+  `ed25519-dalek` 3.0.0 breaks the `soroban-env-host` 25.0.1 testutils build
+  with `rand` 0.8 (`ChaCha20Rng: CryptoRng` trait bound error).
+- Stellar CLI 25.1.0 refuses `stellar contract build` on Rust 1.91.0
+  ("use a rust version other than ... 1.91.0"). Build the WASM with
+  `cargo build --target wasm32v1-none --release -p passport-settlement`
+  (`passport_settlement.wasm`, 55,273 bytes on Dec 21, 2026).
+- Unit tests use a mock LayerZero endpoint that records `clear()`. The golden
+  vector test uses a small SEP-41 mock token because the golden seller is a
+  `G...` account and the real Stellar Asset Contract requires a trustline for
+  account addresses. Other tests use the real SAC with contract seller
+  addresses.
+
 ## LayerZero registry (resolved Dec 21, 2026)
 
 Source: `https://metadata.layerzero-api.com/v1/metadata/deployments`

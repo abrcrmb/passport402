@@ -10,7 +10,7 @@
     "executor": "0x5df3a1cebbd9c8ba7f8df51fd632a9aef8308897",
     "usdc": "0x75faf114eafb1BDbe2F0316DF893fd58CE46AA4d",
     "router": "",
-    "optionsHex": ""
+    "optionsHex": "0x0003010011010000000000000000000000000007a120"
   },
   "baseSepolia": {
     "chainId": 84532,

@@ -1,0 +1,23 @@
+{
+  "name": "passport402",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "description": "Passport 402 - pay for Stellar APIs with USDC on Arbitrum via LayerZero.",
+  "license": "MIT",
+  "engines": {
+    "node": ">=22.12"
+  },
+  "scripts": {
+    "build:evm": "cd contracts-evm && forge build",
+    "build:stellar": "cd contracts-stellar && cargo build --target wasm32v1-none --release -p passport-settlement",
+    "deploy:evm": "tsx scripts/deploy-evm.ts",
+    "deploy:stellar": "tsx scripts/deploy-stellar.ts",
+    "set-peers": "tsx scripts/set-peers.ts"
+  },
+  "devDependencies": {
+    "@types/node": "^24.0.0",
+    "tsx": "^4.20.0",
+    "typescript": "^5.9.0"
+  }
+}
