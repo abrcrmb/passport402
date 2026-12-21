@@ -59,7 +59,7 @@ npm install
 npm run resolve-lz           # LayerZero registry -> EIDs + EndpointV2 -> deployments/testnet.json
 npm run build:options        # type-3 options hex for Stellar lzReceive
 npm run build:evm            # forge build
-npm run build:stellar        # stellar contract build
+npm run build:stellar        # cargo build --target wasm32v1-none --release -p passport-settlement
 npm run deploy:evm           # PassportRouter on Arbitrum Sepolia
 npm run deploy:stellar       # PassportSettlement on Stellar testnet
 npm run set-peers            # EVM setPeer + Stellar set_peer
@@ -76,7 +76,7 @@ npm run build
 
 After changes, run only the smallest check that covers them:
 - Solidity change → `cd contracts-evm && forge test` (and `forge fmt --check`).
-- Rust change → `cd contracts-stellar && cargo test` (and `cargo fmt --check`, `cargo clippy -D warnings`).
+- Rust change → `cd contracts-stellar && cargo test` (and `cargo fmt -p passport-settlement --check`, `cargo clippy --workspace --all-targets -- -D warnings`).
 - SDK / middleware / client change → `npx vitest run <file>`.
 - Web change → `npm run typecheck` (and `npm run build -w web` when routes change).
 - Codec change → golden vector test in Foundry, Rust and TS.

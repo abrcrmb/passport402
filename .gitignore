@@ -19,5 +19,6 @@ dist/
 .DS_Store
 *.log
 
-# spike crate vendored LayerZero crates
-contracts-stellar/hello-spike/dependencies/
+# vendored LayerZero Stellar crates (run npx build-utils-rust resolve to fetch)
+contracts-stellar/dependencies/
+contracts-stellar/*/dependencies/
