@@ -12,6 +12,14 @@
     "router": "",
     "optionsHex": ""
   },
+  "arbitrumSepolia": {
+    "chainId": 421614,
+    "eid": 40231,
+    "endpointV2": "0x6edce65403992e310a62460808c4b910d972f10f",
+    "sendUln302": "0x4f7cd4da19abb31b0ec98b9066b9e857b1bf9c0e",
+    "executor": "0x5df3a1cebbd9c8ba7f8df51fd632a9aef8308897",
+    "note": "Used for the S2 spike proof. Not yet the product EVM chain (docs still fix Base Sepolia)."
+  },
   "stellar": {
     "networkPassphrase": "Test SDF Network ; September 2015",
     "rpcUrl": "https://soroban-testnet.stellar.org",
@@ -32,7 +40,24 @@
     "evmDeployer": "0xE7D73d4fe8De63998D87043c39094Cd35911d504",
     "evmHelloSender": "0xEb0a241aF5Bbe8C8778f2226D75c707A9fe8ff0b",
     "evmHelloSenderDeployTx": "0x2134485b47dfdbdc70621081b9a826df66e2b35c381e68e682ab67fcacfe2d78",
-    "stellarSetPeerTx": "0e193e5aa220f4e3b5ba9756e47700cbc121391157a093a94898ae0f23a3cf66"
+    "stellarSetPeerTx": "0e193e5aa220f4e3b5ba9756e47700cbc121391157a093a94898ae0f23a3cf66",
+    "arbEvmDeployer": "0x963E101679acc141028B2DE3f7FbB1C29bdAd673",
+    "arbFaucetTx": "0xb3a638796213d84abec1a0c66ea0ab9fa01c7657e196239bcdd7939dab30720d",
+    "arbHelloSender200k": "0x41399fc273321079e0BF4d83A49a000707561116",
+    "arbHelloSender200kDeployTx": "0x6c871bc77bb4461edd67e5f2041551b9898aac26d5b75481f3052262111bbf79",
+    "arbHelloSender200kSetPeerTx": "bba9abcdf65eab196d15d554106928ba8114fe21e050e11aa7b60ac8ed8195b5",
+    "arbHelloSender200kSendTx": "0xb5e9cc7ebc9b9f9e4815f568aca20e3c0eec16101a82d77e32e4d0abd97bb141",
+    "arbHelloSender200kGuid": "0x08dc7564447ff46026bc6069fb9f5e0c0fe4215c8c9282e2e9bc536f04b1841f",
+    "arbHelloSender200kResult": "SIMULATION_REVERTED: Gas limit exceeded (200,000 gas too low)",
+    "arbHelloSender500k": "0xCc74BedBc6c56dB0DCF00087df10cdaba3249595",
+    "arbHelloSender500kDeployTx": "0x2d2b9bc2ab3218798b784ddac4222fbda4fe27cc0939116c08a11844851457f6",
+    "arbHelloSender500kSetPeerTx": "f056dbc087d2c7fe83eb4b97c0e232a490a9f2a6bc14a0f638b558aad6bbb8d1",
+    "arbHelloSender500kSendTx": "0xeabb74e7e933ffd374b601559df3a649aaadfc30f3033800c47b150440b55dab",
+    "arbHelloSender500kGuid": "0xb566713b5d249707914c075b12fbcc44e9e946ebe9c54674239d00eb63f55307",
+    "arbStellarDeliveryTx": "8a7bc12e2766a03c6123ce2affc6d94bf36db28c0e8e60988fcbd09360eb5443",
+    "arbStellarDeliveryLedger": 6367154,
+    "arbLatencySeconds": 28,
+    "arbOptionsHex": "0x0003010011010000000000000000000000000007a120"
   },
   "demo": { "price6": "250000", "price7": "2500000", "vaultTarget7": "100000000" }
 }

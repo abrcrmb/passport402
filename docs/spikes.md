@@ -25,16 +25,19 @@ Source: `https://metadata.layerzero-api.com/v1/metadata/deployments`
 | Chain | EID | EndpointV2 | SendUln302 | Executor |
 |---|---|---|---|---|
 | Base Sepolia (`basesep-testnet`) | 40245 | `0x6edce65403992e310a62460808c4b910d972f10f` | `0xc1868e054425d378095a003ecba3823a5d0135c9` | `0x8a3d588d9f6ac041476b094f97ff94ec30169d3d` |
+| Arbitrum Sepolia (`arbsep-testnet`) | 40231 | `0x6edce65403992e310a62460808c4b910d972f10f` | `0x4f7cd4da19abb31b0ec98b9066b9e857b1bf9c0e` | `0x5df3a1cebbd9c8ba7f8df51fd632a9aef8308897` |
 | Stellar testnet (`stellar-testnet`) | 40600 | `CALTBA5S6GRJEHAXFP45LGGLKWWAF7HTZCPNUBUJF2HWWRRLQNV35AIV` | `CCMLPCAWCPIIMXOHJJKU3NZLOFTT2O6QTB2UUFPN6SEHLK35QRHVKKMB` (`receiveUln302` / `sendUln302`) | `CCAVZ7ESAV3PDJ6PISRCXVZCXFFH4NGI7K7MVMZZDR33LC5AD3UPZATT` |
 
-Checked on chain: `EndpointV2.eid()` on Base Sepolia returns `40245`.
+Checked on chain: `EndpointV2.eid()` on Base Sepolia returns `40245`, on
+Arbitrum Sepolia returns `40231`, on Stellar testnet returns `40600`.
 
 ## S1 — LayerZero Stellar OApp hello
 
 **Question:** can a Soroban OApp built with the LayerZero Stellar crates deploy
 on Stellar testnet?
 
-**Result: part 1 done — build and deploy work. Delivery is not yet tested.**
+**Result: done — build, deploy and receive work. Delivery is proven in S2
+(below).**
 
 - Spike crate: `contracts-stellar/hello-spike` (temporary, not product code).
 - Build: `cargo build --target wasm32v1-none --release` produced
@@ -56,12 +59,84 @@ on Stellar testnet?
   because the macros expand to code that refers to `utils`.
 - Pin `soroban-sdk-macros` to 25.1.1 so it matches `soroban-sdk` 25.1.1.
 
-## S2 — Base Sepolia sender to Stellar
+## S2 — EVM sender to Stellar
 
-**Question:** can a Base Sepolia contract send a message that executes on the
-Stellar OApp?
+**Question:** can an EVM contract send a message that executes on the Stellar
+OApp?
 
-**Status: blocked — LayerZero has not enabled the Base Sepolia → Stellar testnet pathway.**
+**Status: Base Sepolia is blocked by LayerZero; the proof passed on Arbitrum
+Sepolia → Stellar testnet on Dec 21, 2026.**
+
+### S2 on Arbitrum Sepolia (proof passed)
+
+- Temporary spike deployer: `0x963E101679acc141028B2DE3f7FbB1C29bdAd673`.
+  Key is outside the repo (`~/.config/passport/arb-spike-evm-key`), not committed.
+  Funded with 0.01 ETH from the OpenFaucet proof-of-work faucet (claim tx
+  `0xb3a638796213d84abec1a0c66ea0ab9fa01c7657e196239bcdd7939dab30720d`).
+- Arbitrum Sepolia does not need custom LayerZero config for Stellar EID `40600`:
+  - `EndpointV2.defaultSendLibrary(40600)` = `0x4f7c…9C0E` (SendUln302).
+  - Default send ULN config: confirmations `5`, required DVN
+    `0x53f488E93b4f1b60E8E83aa374dBe1780A1EE8a8` (LayerZero Labs), no optional DVNs.
+  - Stellar default receive ULN config for EID `40231`: confirmations `5`, required
+    DVN `CB7EWGPRGD3R3CD2DIYIVXMOEFDINVBGBFFQLFMEMXFWJFJIMHA7ZLSA` (LayerZero Labs,
+    hex payload `0x7e4b19f130f71d887a1a308add8e214686d426094b05958465cb64952861c1fc`),
+    no optional DVNs.
+- Stellar `HelloSpike` peer for EID `40231` was set to the padded `HelloSender`
+  address.
+
+Attempt 1 — `lzReceive` gas 200,000 (options
+`0x00030100110100000000000000000000000000030d40`):
+
+| Item | Value |
+|---|---|
+| HelloSender | `0x41399fc273321079e0BF4d83A49a000707561116` |
+| Deploy tx | `0x6c871bc77bb4461edd67e5f2041551b9898aac26d5b75481f3052262111bbf79` |
+| Stellar `set_peer` tx | `bba9abcdf65eab196d15d554106928ba8114fe21e050e11aa7b60ac8ed8195b5` |
+| `sendHello("hello")` tx | `0xb5e9cc7ebc9b9f9e4815f568aca20e3c0eec16101a82d77e32e4d0abd97bb141` |
+| LayerZero GUID | `0x08dc7564447ff46026bc6069fb9f5e0c0fe4215c8c9282e2e9bc536f04b1841f` |
+| Result | DVN and sealer succeeded; destination execution reverted: `Gas limit exceeded: simulated 2014937 stroops > profiled 2000095 stroops` |
+| Failed delivery txs | `92dd5661599325a380276d6252d65b6371896ac681e8e78b67076b98156bd63a`, `aeb0af817462f7512d59bafc91d22f5b544e841e7c172acad48479497fc262dd` |
+
+Lesson: 200,000 gas is too low for this Stellar OApp. The message stayed
+undelivered and retryable. `HelloSender` stores options in the constructor, so
+we deployed a new sender with 500,000 gas.
+
+Attempt 2 — `lzReceive` gas 500,000 (options
+`0x0003010011010000000000000000000000000007a120`):
+
+| Item | Value |
+|---|---|
+| HelloSender | `0xCc74BedBc6c56dB0DCF00087df10cdaba3249595` |
+| Deploy tx | `0x2d2b9bc2ab3218798b784ddac4222fbda4fe27cc0939116c08a11844851457f6` |
+| Stellar `set_peer` tx | `f056dbc087d2c7fe83eb4b97c0e232a490a9f2a6bc14a0f638b558aad6bbb8d1` |
+| `sendHello("hello")` tx | `0xeabb74e7e933ffd374b601559df3a649aaadfc30f3033800c47b150440b55dab` |
+| Quoted fee | `20197645951934` wei (0.0000201976 ETH) |
+| LayerZero GUID | `0xb566713b5d249707914c075b12fbcc44e9e946ebe9c54674239d00eb63f55307` |
+| LayerZero Scan | https://testnet.layerzeroscan.com/tx/0xeabb74e7e933ffd374b601559df3a649aaadfc30f3033800c47b150440b55dab |
+| Source tx | https://sepolia.arbiscan.io/tx/0xeabb74e7e933ffd374b601559df3a649aaadfc30f3033800c47b150440b55dab |
+| Stellar delivery tx | `8a7bc12e2766a03c6123ce2affc6d94bf36db28c0e8e60988fcbd09360eb5443` (ledger `6367154`) |
+| Stellar delivery link | https://stellar.expert/explorer/testnet/tx/8a7bc12e2766a03c6123ce2affc6d94bf36db28c0e8e60988fcbd09360eb5443 |
+| Latency | 28 s (source block 1797859399 → Stellar ledger 1797859427) |
+| Result | LayerZero Scan status `SUCCEEDED`; DVN and sealer `SUCCEEDED` |
+| Stellar `count()` | `1` |
+| Stellar `last()` | `[40231, 0x000000000000000000000000cc74bedbc6c56db0dcf00087df10cdaba3249595, 0xb566713b5d249707914c075b12fbcc44e9e946ebe9c54674239d00eb63f55307, "hello" (hex 68656c6c6f)]` |
+
+**Doc change this implies (not applied yet — needs a human decision):** the
+product docs fix the EVM chain as Base Sepolia:
+- `ARCHITECTURE_ESSENTIALS.md`: "One EVM chain: Base Sepolia" and "Base Sepolia +
+  Stellar testnet".
+- `PRD.md`: `network: eip155:84532`, Base Sepolia USDC, and F1/F6 wording.
+- `AGENTS.md` / `CLAUDE.md`: fixed numbers table (Base Sepolia USDC
+  `0x036CbD53842c5426634e7929541eC2318f3dCF7e`, Base Sepolia EID/endpoint).
+- `ARCHITECTURE.md`: Base Sepolia router and flow.
+
+If the product follows this proof, the EVM source chain must change to Arbitrum
+Sepolia: chainId `421614`, network `eip155:421614`, LayerZero EID `40231`,
+EndpointV2 `0x6edce65403992e310a62460808c4b910d972f10f`, and a new USDC asset
+address (resolve it from Circle, do not guess). The other option is to stay on
+Base Sepolia and ask LayerZero to enable Stellar EID `40600` there first.
+
+### S2 on Base Sepolia (blocked)
 
 Done on Dec 21, 2026:
 
@@ -98,19 +173,9 @@ Blocker found before sending:
   returns `is_supported_eid(40245) = true`. The gap is on the Base Sepolia send side.
 - We cannot call the owner-only function that would enable the pathway.
 
-Possible ways forward (need a human decision):
-
-1. Ask LayerZero to set the default ULN config for `40600` on Base Sepolia.
-2. Run the S2 proof from Ethereum Sepolia or Arbitrum Sepolia (both supported by
-   LayerZero for Stellar testnet), then move back to Base Sepolia if LayerZero
-   enables it.
-3. Do the 4-hour Axelar GMP check named in `ARCHITECTURE.md`, or stop.
-
-Next steps once the Base Sepolia pathway works:
-  1. Set the send library and ULN config on Base Sepolia (or rely on defaults if
-     LayerZero enables them).
-  2. Call `sendHello(bytes("hello"))`, then check `count()` and `last()` on
-     Stellar. Add the tx hashes and LayerZero Scan link here.
+Next steps once LayerZero enables the Base Sepolia pathway: set the send library
+and ULN config (or rely on defaults), call `sendHello(bytes("hello"))`, and
+check `count()` and `last()` on Stellar.
 
 ## S3–S7
 
