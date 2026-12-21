@@ -30,7 +30,9 @@
     "stellarHello": "CBYGOYOTKHMQU2T3V4WZTZZKAV576S7HM7VI3BL4JITJ5IDGQKPPFMHN",
     "stellarHelloPeerBytes32": "0x706761d351d90a6a7baf2d99e72a057bff4be767ea8d857c4a269ea066829ef2",
     "evmDeployer": "0xE7D73d4fe8De63998D87043c39094Cd35911d504",
-    "evmHelloSender": ""
+    "evmHelloSender": "0xEb0a241aF5Bbe8C8778f2226D75c707A9fe8ff0b",
+    "evmHelloSenderDeployTx": "0x2134485b47dfdbdc70621081b9a826df66e2b35c381e68e682ab67fcacfe2d78",
+    "stellarSetPeerTx": "0e193e5aa220f4e3b5ba9756e47700cbc121391157a093a94898ae0f23a3cf66"
   },
   "demo": { "price6": "250000", "price7": "2500000", "vaultTarget7": "100000000" }
 }

@@ -61,21 +61,55 @@ on Stellar testnet?
 **Question:** can a Base Sepolia contract send a message that executes on the
 Stellar OApp?
 
-**Status: blocked on testnet ETH.**
+**Status: blocked — LayerZero has not enabled the Base Sepolia → Stellar testnet pathway.**
+
+Done on Dec 21, 2026:
 
 - Spike contract: `contracts-evm/src/HelloSender.sol`. Builds with `forge build`.
 - Sender deployer address: `0xE7D73d4fe8De63998D87043c39094Cd35911d504`.
-  Balance is 0 ETH. Public Base Sepolia faucets checked on Dec 21 did not give
-  funds to this new address (one was out of daily budget; most need a login
-  or mainnet history).
-- Options planned: type-3 `lzReceive` option, 200,000 gas:
-  `0x00030100110100000000000000000000000000030d40`.
-- Next steps when the address has ETH:
-  1. Deploy `HelloSender` with endpoint `0x6edce65403992e310a62460808c4b910d972f10f`,
-     Stellar EID `40600`, receiver = Stellar peer bytes32 above, options above.
-  2. On Stellar, call `set_peer` with EID `40245` and the `HelloSender`
-     address left-padded to 32 bytes.
-  3. Call `sendHello(bytes("hello"))`, then check `count()` and `last()` on
+  Funded with 0.005 ETH from a faucet (funding tx
+  `0xb0d0ec2afde61df369ecdaf4d9a59c4d01065043eead2abd263565681f282efc`).
+- `HelloSender` deployed to Base Sepolia at
+  `0xEb0a241aF5Bbe8C8778f2226D75c707A9fe8ff0b`
+  (tx `0x2134485b47dfdbdc70621081b9a826df66e2b35c381e68e682ab67fcacfe2d78`).
+  Constructor: endpoint `0x6edce65403992e310a62460808c4b910d972f10f`,
+  Stellar EID `40600`, receiver = Stellar peer bytes32 above,
+  options `0x00030100110100000000000000000000000000030d40` (type-3 `lzReceive`, 200,000 gas).
+- Stellar `set_peer` called with EID `40245` and the `HelloSender` address
+  left-padded to 32 bytes (`0x000000000000000000000000eb0a241af5bbe8c8778f2226d75c707a9fe8ff0b`).
+  Stellar tx `0e193e5aa220f4e3b5ba9756e47700cbc121391157a093a94898ae0f23a3cf66`.
+
+Blocker found before sending:
+
+- `quoteHello(bytes("hello"))` on `HelloSender` reverts with
+  `LZ_DefaultSendLibUnavailable()` (selector `0x6c1ccdb5`).
+- Base Sepolia EndpointV2 `defaultSendLibrary(40600)` is the zero address.
+  `defaultSendLibrary(40231)` (Arbitrum Sepolia) returns the send library, so the
+  zero value is specific to EID `40600`.
+- Base Sepolia `SendUln302` (`0xC1868e054425D378095A003EcbA3823a5D0135C9`)
+  returns `isSupportedEid(40600) = false` (true for `40231` and `40245`).
+  In ULN302, "supported" means a default ULN config with at least one DVN is set;
+  only the library owner (`0x3c2E7425Bb364936786Df70d43ebc946f65A195E`) can set it
+  with `setDefaultUlnConfigs`.
+- Checked the other EVM testnets: Ethereum Sepolia (`0xcc1ae8cf…`, EID `40161`)
+  and Arbitrum Sepolia (`0x4f7cd4da…`, EID `40231`) return
+  `isSupportedEid(40600) = true`.
+- On Stellar, the receive library (`CCMLPCAWCPIIMXOHJJKU3NZLOFTT2O6QTB2UUFPN6SEHLK35QRHVKKMB`)
+  returns `is_supported_eid(40245) = true`. The gap is on the Base Sepolia send side.
+- We cannot call the owner-only function that would enable the pathway.
+
+Possible ways forward (need a human decision):
+
+1. Ask LayerZero to set the default ULN config for `40600` on Base Sepolia.
+2. Run the S2 proof from Ethereum Sepolia or Arbitrum Sepolia (both supported by
+   LayerZero for Stellar testnet), then move back to Base Sepolia if LayerZero
+   enables it.
+3. Do the 4-hour Axelar GMP check named in `ARCHITECTURE.md`, or stop.
+
+Next steps once the Base Sepolia pathway works:
+  1. Set the send library and ULN config on Base Sepolia (or rely on defaults if
+     LayerZero enables them).
+  2. Call `sendHello(bytes("hello"))`, then check `count()` and `last()` on
      Stellar. Add the tx hashes and LayerZero Scan link here.
 
 ## S3–S7
