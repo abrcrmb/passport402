@@ -182,7 +182,7 @@ scripts       ──> packages/sdk, deployments, forge/cast, stellar CLI, docs/e
 | Script | Runs |
 |---|---|
 | `build:evm` | `cd contracts-evm && forge build` |
-| `build:stellar` | `cd contracts-stellar && stellar contract build` |
+| `build:stellar` | `cd contracts-stellar && cargo build --target wasm32v1-none --release -p passport-settlement` (Stellar CLI 25.1.0 rejects Rust 1.91.0) |
 | `resolve-lz` | `tsx scripts/resolve-lz.ts` |
 | `build:options` | `tsx scripts/build-options.ts` |
 | `deploy:evm` | `tsx scripts/deploy-evm.ts` |

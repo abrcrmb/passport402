@@ -37,7 +37,7 @@ npm run retry-lz -- --invoice <id>
 npm test                npm run typecheck        npm run build
 ```
 
-Run the smallest check that covers a change. Solidity → `cd contracts-evm && forge test`. Rust → `cd contracts-stellar && cargo test`. SDK/middleware/client → `npx vitest run <file>`. Web → `npm run typecheck` (and `npm run build -w web` for routes). Codec change → golden vector test in Foundry, Rust and TS. Run `npm run e2e` only when a flow is complete and before calling the MVP done.
+Run the smallest check that covers a change. Solidity → `cd contracts-evm && forge test`. Rust → `cd contracts-stellar && cargo test`, `cargo fmt -p passport-settlement --check`, `cargo clippy --workspace --all-targets -- -D warnings`. SDK/middleware/client → `npx vitest run <file>`. Web → `npm run typecheck` (and `npm run build -w web` for routes). Codec change → golden vector test in Foundry, Rust and TS. Run `npm run e2e` only when a flow is complete and before calling the MVP done.
 
 ## Hard rules
 
