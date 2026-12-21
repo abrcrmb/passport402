@@ -1,0 +1,36 @@
+{
+  "network": "testnet",
+  "resolvedAt": "2026-12-21T12:00:00Z",
+  "lzRegistry": "https://metadata.layerzero-api.com/v1/metadata/deployments",
+  "baseSepolia": {
+    "chainId": 84532,
+    "eid": 40245,
+    "endpointV2": "0x6edce65403992e310a62460808c4b910d972f10f",
+    "sendUln302": "0xc1868e054425d378095a003ecba3823a5d0135c9",
+    "executor": "0x8a3d588d9f6ac041476b094f97ff94ec30169d3d",
+    "usdc": "0x036CbD53842c5426634e7929541eC2318f3dCF7e",
+    "router": "",
+    "optionsHex": ""
+  },
+  "stellar": {
+    "networkPassphrase": "Test SDF Network ; September 2015",
+    "rpcUrl": "https://soroban-testnet.stellar.org",
+    "eid": 40600,
+    "endpointV2": "CALTBA5S6GRJEHAXFP45LGGLKWWAF7HTZCPNUBUJF2HWWRRLQNV35AIV",
+    "sendUln302": "CCMLPCAWCPIIMXOHJJKU3NZLOFTT2O6QTB2UUFPN6SEHLK35QRHVKKMB",
+    "receiveUln302": "CCMLPCAWCPIIMXOHJJKU3NZLOFTT2O6QTB2UUFPN6SEHLK35QRHVKKMB",
+    "executor": "CCAVZ7ESAV3PDJ6PISRCXVZCXFFH4NGI7K7MVMZZDR33LC5AD3UPZATT",
+    "usdcSac": "CBIELTK6YBZJU5UP2WWQEUCYKLPU6AUNZ2BQ4WWFEIE3USCIHMXQDAMA",
+    "settlement": "",
+    "settlementPeerBytes32": "",
+    "seller": "",
+    "evmRouterPeerBytes32": ""
+  },
+  "spike": {
+    "stellarHello": "CBYGOYOTKHMQU2T3V4WZTZZKAV576S7HM7VI3BL4JITJ5IDGQKPPFMHN",
+    "stellarHelloPeerBytes32": "0x706761d351d90a6a7baf2d99e72a057bff4be767ea8d857c4a269ea066829ef2",
+    "evmDeployer": "0xE7D73d4fe8De63998D87043c39094Cd35911d504",
+    "evmHelloSender": ""
+  },
+  "demo": { "price6": "250000", "price7": "2500000", "vaultTarget7": "100000000" }
+}
