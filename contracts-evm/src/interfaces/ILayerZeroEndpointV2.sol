@@ -24,10 +24,10 @@ interface ILayerZeroEndpointV2 {
 
     function quote(MessagingParams calldata _params, address _sender) external view returns (MessagingFee memory);
 
-    function send(
-        MessagingParams calldata _params,
-        address _refundAddress
-    ) external payable returns (MessagingReceipt memory);
+    function send(MessagingParams calldata _params, address _refundAddress)
+        external
+        payable
+        returns (MessagingReceipt memory);
 
     function eid() external view returns (uint32);
 }
