@@ -5,8 +5,8 @@
 
 ## Project
 
-**Passport 402** lets an AI agent on Base pay for a Stellar API with one HTTP 402. The agent pays USDC on Base. A LayerZero message settles it on Stellar. The seller checks the Stellar contract and serves the response.
-For Stellar API sellers and Base/EVM agent builders.
+**Passport 402** lets an AI agent on Arbitrum pay for a Stellar API with one HTTP 402. The agent pays USDC on Arbitrum. A LayerZero message settles it on Stellar. The seller checks the Stellar contract and serves the response.
+For Stellar API sellers and Arbitrum/EVM agent builders.
 Event: **Stellar Hacks: Full Orbit**. **Deadline: Dec 29, 2026, 20:00 UTC.** Today: Dec 21, 2026.
 Target score: ~92/100 (Working 27, Innovation 25, Market fit 22, Code 18). Ties go to Working product. Only work in the submission period counts. Unverifiable claims count as not done.
 
@@ -20,8 +20,8 @@ Target score: ~92/100 (Working 27, Innovation 25, Market fit 22, Code 18). Ties 
 
 ## Architecture in five lines
 
-- **Base Sepolia:** `PassportRouter.sol`. `pay(invoiceId, stellarSeller, amount6)` marks the invoice used, pulls USDC, sends one LayerZero message, pays the fee from its ETH float.
-- **LayerZero V2:** peer-verified delivery from Base Sepolia to a Stellar OApp. Resolve EIDs/endpoints from the registry; never trust stale constants.
+- **Arbitrum Sepolia:** `PassportRouter.sol`. `pay(invoiceId, stellarSeller, amount6)` marks the invoice used, pulls USDC, sends one LayerZero message, pays the fee from its ETH float.
+- **LayerZero V2:** peer-verified delivery from Arbitrum Sepolia to a Stellar OApp. Resolve EIDs/endpoints from the registry; never trust stale constants.
 - **Stellar testnet:** `PassportSettlement` (LayerZero OApp). Only the router peer reaches `__lz_receive`. It pays the seller in Stellar USDC from its vault, stores the payment, emits `payment_settled`.
 - **Seller:** `withPassport(handler, { price, stellarAddress })`. `402` with x402 v2 headers, scheme `passport`; serves only after `is_paid(invoiceId)` is true and seller + amount match. Client: `passport-fetch`.
 - **One Next.js app** (dashboard + one-button demo + seller API + receipt) + SQLite + `@passport402/sdk`. Hosted on one Node process with a persistent disk. Stretch only after MVP: batching, no-change proxy, CCTP refill, Ethereum Sepolia, gasless permit.
@@ -53,8 +53,8 @@ Run the smallest check that covers a change. Solidity → `cd contracts-evm && f
 
 ## Fixed numbers
 
-- Base Sepolia USDC `0x036CbD53842c5426634e7929541eC2318f3dCF7e` (6 dp). Stellar testnet USDC SAC `CBIELTK6YBZJU5UP2WWQEUCYKLPU6AUNZ2BQ4WWFEIE3USCIHMXQDAMA` (7 dp).
-- LayerZero Stellar testnet EID `40600`; EndpointV2 from registry (`CALTBA5S6…` known; resolve again). Base Sepolia EID/endpoint from registry.
+- Arbitrum Sepolia USDC `0x75faf114eafb1BDbe2F0316DF893fd58CE46AA4d` (6 dp). Stellar testnet USDC SAC `CBIELTK6YBZJU5UP2WWQEUCYKLPU6AUNZ2BQ4WWFEIE3USCIHMXQDAMA` (7 dp).
+- LayerZero Stellar testnet EID `40600`; EndpointV2 from registry (`CALTBA5S6…` known; resolve again). Arbitrum Sepolia EID `40231`; EndpointV2 from registry (`0x6edc…2f10f` known; resolve again).
 - Demo price `0.25` USDC (`250000` / `2500000`). Per-invoice cap `1` USDC default (`10_000_000`), owner max `10` USDC.
 - Vault: warn `< 5` USDC, target ≥ `10` USDC. Router ETH float: fund ≥ `0.005` ETH, warn `< 0.01` ETH.
 - Client polls every `2 s`, up to `120 s`; `202` sends `Retry-After: 2`. Proof retry window `15 min` (same invoice + resource).
@@ -91,9 +91,9 @@ Run the smallest check that covers a change. Solidity → `cd contracts-evm && f
 
 ## Web / demo / hosting rules
 
-- Every money or flow screen says: "Testnet only — Base Sepolia + Stellar testnet. Test USDC." No wallet needed for judges.
-- Dashboard: health cards, "Run paid request", pipeline `challenged → paid on Base → message delivered → settled on Stellar → served` with BaseScan / LayerZero Scan / Stellar Expert links, receipt links.
-- `POST /api/demo/run`: lock, 20 s cooldown, daily cap. Uses `DEMO_AGENT_PRIVATE_KEY` (Base-only, test funds). Never expose the key.
+- Every money or flow screen says: "Testnet only — Arbitrum Sepolia + Stellar testnet. Test USDC." No wallet needed for judges.
+- Dashboard: health cards, "Run paid request", pipeline `challenged → paid on Arbitrum → message delivered → settled on Stellar → served` with Arbiscan / LayerZero Scan / Stellar Expert links, receipt links.
+- `POST /api/demo/run`: lock, 20 s cooldown, daily cap. Uses `DEMO_AGENT_PRIVATE_KEY` (Arbitrum-only, test funds). Never expose the key.
 - Hosting: one Node process with a persistent disk. **No serverless host with ephemeral disk.** `HOSTED_DEMO=1` enables the button.
 - Clear messages for rate limits and low demo funds ("demo paused: low test funds").
 
@@ -109,8 +109,8 @@ Run the smallest check that covers a change. Solidity → `cd contracts-evm && f
 ## Build order (with gates)
 
 0. Read docs; write the spike plan.
-1. **Day-1 gate spikes S1/S2/S5** (6 h + 4 h). Gate: a real LayerZero message from Base Sepolia executed on a Stellar testnet OApp; tx hash + scan link in `docs/spikes.md`. **If not by the timebox: 4 h Axelar check or stop and ask the human.**
-2. EVM router + Stellar settlement + tests + golden vector + scripts. **HARD GATE end of day 2:** 0.25 USDC `pay()` on Base → USDC at seller on Stellar → `is_paid` true. If not green, stop and ask.
+1. **Day-1 gate spikes S1/S2/S5** (6 h + 4 h). Gate: a real LayerZero message from Arbitrum Sepolia executed on a Stellar testnet OApp; tx hash + scan link in `docs/spikes.md`. **If not by the timebox: 4 h Axelar check or stop and ask the human.**
+2. EVM router + Stellar settlement + tests + golden vector + scripts. **HARD GATE end of day 2:** 0.25 USDC `pay()` on Arbitrum → USDC at seller on Stellar → `is_paid` true. If not green, stop and ask.
 3. SDK + seller middleware + client + invoice DB + demo API + receipt. Gate: CLI paid call `402 → pay → 202 → 200`.
 4. Dashboard + one-button demo + rate limits + hosted deploy. Gate: hosted flow with no wallet, live explorer links.
 5. Tests + CI + `doctor` + `retry-lz` + verified contracts. Gate: all green.
@@ -137,7 +137,7 @@ Run the smallest check that covers a change. Solidity → `cd contracts-evm && f
 
 ## Recording work
 
-- Append real testnet proofs to `docs/evidence.md` (date, flow, Base tx, LZ GUID/scan link, Stellar tx, latency, fees). Never invent hashes or links.
+- Append real testnet proofs to `docs/evidence.md` (date, flow, Arbitrum tx, LZ GUID/scan link, Stellar tx, latency, fees). Never invent hashes or links.
 - Record spike results in `docs/spikes.md`; measured numbers in `docs/cost-latency.md`; trust model in `docs/security.md`.
 - Update `README.md` when "what works" changes.
 - Changed this file? Change `AGENTS.md` too (and the reverse).

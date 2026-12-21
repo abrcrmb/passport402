@@ -14,9 +14,9 @@ If two docs disagree, follow `ARCHITECTURE.md` and tell the human.
 
 ## 1. Project in one minute
 
-- **Passport 402** lets an AI agent on Base pay for a Stellar API with one HTTP 402. The agent pays USDC on Base. A LayerZero message settles it on Stellar. The seller checks the Stellar contract and serves the response.
-- **Flow:** agent → `402` (`PAYMENT-REQUIRED`, x402 v2 shape, scheme `passport`) → `PassportRouter.pay(invoiceId, stellarSeller, amount6)` on Base Sepolia → LayerZero → `PassportSettlement` on Stellar pays the seller in USDC and records the payment → seller checks `is_paid(invoiceId)` → `200`.
-- **Stack:** Solidity + Foundry (Base Sepolia); Rust + LayerZero OApp crates (Stellar); one Next.js app (dashboard + seller API + receipt + demo agent); `@passport402/sdk` with `passport-fetch`; SQLite; one hosted Node process with a persistent disk.
+- **Passport 402** lets an AI agent on Arbitrum pay for a Stellar API with one HTTP 402. The agent pays USDC on Arbitrum. A LayerZero message settles it on Stellar. The seller checks the Stellar contract and serves the response.
+- **Flow:** agent → `402` (`PAYMENT-REQUIRED`, x402 v2 shape, scheme `passport`) → `PassportRouter.pay(invoiceId, stellarSeller, amount6)` on Arbitrum Sepolia → LayerZero → `PassportSettlement` on Stellar pays the seller in USDC and records the payment → seller checks `is_paid(invoiceId)` → `200`.
+- **Stack:** Solidity + Foundry (Arbitrum Sepolia); Rust + LayerZero OApp crates (Stellar); one Next.js app (dashboard + seller API + receipt + demo agent); `@passport402/sdk` with `passport-fetch`; SQLite; one hosted Node process with a persistent disk.
 - **Event:** Stellar Hacks: Full Orbit. **Deadline: Dec 29, 2026, 20:00 UTC.** Today: Dec 21, 2026.
 - **Target score:** ~92/100 (Working 27, Innovation 25, Market fit 22, Code 18). Ties go to Working product. Only work in the submission period counts. Claims judges cannot confirm count as not done.
 
@@ -27,7 +27,7 @@ If two docs disagree, follow `ARCHITECTURE.md` and tell the human.
 3. **LayerZero peer check is the gate.** On Stellar, only the configured router peer on the configured source EID can reach `__lz_receive`. Do not weaken or bypass the OApp peer check.
 4. **Fail closed, atomically.** Any failed check reverts. A failed `lzReceive` leaves the message undelivered and retryable. Never move partial funds.
 5. **MVP first.** No stretch code (batching, no-change proxy, CCTP refill, Ethereum Sepolia, gasless permit) until every MVP acceptance criterion passes, `npm run e2e` passes twice, and the hosted demo works.
-6. **Testnet only.** Base Sepolia + Stellar testnet. No mainnet. No real funds.
+6. **Testnet only.** Arbitrum Sepolia + Stellar testnet. No mainnet. No real funds.
 7. **Be honest.** Never call a mock real. Never claim "any x402 API", "trustless", "audited", "mainnet ready", "non-custodial". Always say: custom `passport` scheme; operator-funded vault and ETH float; owner powers.
 8. **Small, verified steps.** One concern per change. Run the smallest check that proves the change works before moving on.
 9. **Follow the structure.** Use `project_structure.md`. Ask before a new dependency, folder, service, chain or rail.
@@ -37,10 +37,10 @@ If two docs disagree, follow `ARCHITECTURE.md` and tell the human.
 
 | Item | Value |
 |---|---|
-| Base Sepolia USDC | `0x036CbD53842c5426634e7929541eC2318f3dCF7e` (6 dp) |
+| Arbitrum Sepolia USDC | `0x75faf114eafb1BDbe2F0316DF893fd58CE46AA4d` (6 dp) |
 | Stellar testnet USDC SAC | `CBIELTK6YBZJU5UP2WWQEUCYKLPU6AUNZ2BQ4WWFEIE3USCIHMXQDAMA` (7 dp) |
 | LayerZero Stellar testnet | EID `40600`; EndpointV2 from registry (`CALTBA5S6…` known; resolve again) |
-| LayerZero Base Sepolia | EID + EndpointV2 from registry (do not guess) |
+| LayerZero Arbitrum Sepolia | EID `40231`; EndpointV2 from registry (`0x6edc…2f10f` known; resolve again) |
 | Demo price | `0.25` USDC (`250000` 6dp / `2500000` 7dp) |
 | Stellar per-invoice cap | `1` USDC default (`10_000_000`); owner max `10` USDC |
 | Vault floor / target | warn `< 5` USDC; target ≥ `10` USDC |
@@ -60,7 +60,7 @@ npm run resolve-lz           # LayerZero registry -> EIDs + EndpointV2 -> deploy
 npm run build:options        # type-3 options hex for Stellar lzReceive
 npm run build:evm            # forge build
 npm run build:stellar        # stellar contract build
-npm run deploy:evm           # PassportRouter on Base Sepolia
+npm run deploy:evm           # PassportRouter on Arbitrum Sepolia
 npm run deploy:stellar       # PassportSettlement on Stellar testnet
 npm run set-peers            # EVM setPeer + Stellar set_peer
 npm run fund                 # ETH float, USDC vault, seller trustline, demo agent funds
@@ -89,8 +89,8 @@ Do not run the full e2e for a typo fix. Do run it before calling the MVP done.
 | Step | Work | Gate to pass before next step |
 |---|---|---|
 | 0 | Read docs. Write the spike plan in `docs/spikes.md`. | — |
-| 1 | **Day-1 gate spikes S1/S2/S5 (6 h + 4 h).** S1: LayerZero Stellar testnet OApp builds, deploys, receives a message. S2: Base Sepolia sends with the right options and native fee. | **A real cross-chain message executed on Stellar. Tx hash + LayerZero Scan link in `docs/spikes.md`.** If not by the timebox: 4-hour Axelar GMP check, or **stop and ask the human**. |
-| 2 | EVM router + tests; Stellar settlement + tests; golden vector; scripts `deploy:*`, `set-peers`, `fund`; scripted end-to-end. | **HARD GATE end of day 2:** a real `pay()` with 0.25 USDC on Base leads to USDC at the seller on Stellar, and `is_paid` is true. If not green, stop and ask the human. |
+| 1 | **Day-1 gate spikes S1/S2/S5 (6 h + 4 h).** S1: LayerZero Stellar testnet OApp builds, deploys, receives a message. S2: Arbitrum Sepolia sends with the right options and native fee. | **A real cross-chain message executed on Stellar. Tx hash + LayerZero Scan link in `docs/spikes.md`.** If not by the timebox: 4-hour Axelar GMP check, or **stop and ask the human**. |
+| 2 | EVM router + tests; Stellar settlement + tests; golden vector; scripts `deploy:*`, `set-peers`, `fund`; scripted end-to-end. | **HARD GATE end of day 2:** a real `pay()` with 0.25 USDC on Arbitrum leads to USDC at the seller on Stellar, and `is_paid` is true. If not green, stop and ask the human. |
 | 3 | SDK (codec, challenge, seller middleware, client, chain readers), invoice DB, `/api/premium/asset-report`, `/api/passport/receipt/[id]`, `passport-fetch`. | CLI completes a paid call to the demo API (`402 → pay → 202 → 200`). |
 | 4 | Dashboard, one-button demo, rate limits, hosted deploy. | Hosted URL runs a full flow with no wallet; explorer links work. |
 | 5 | Tests (forge, cargo, vitest), CI, `doctor`, `retry-lz`, verified contracts on both explorers. | All tests green in CI; verified links exist. |
@@ -128,16 +128,16 @@ Do not run the full e2e for a typo fix. Do run it before calling the MVP done.
   - paid and seller + amount match → `200` (row `served`); cache payload for 15 min for idempotent retries;
   - paid but seller/amount mismatch → `403`.
   - Always ask the chain (`is_paid`, `get_payment`). Cache a read for at most 1 s.
-- Client `passport-fetch`: handle 402, approve USDC once (max), call `pay`, send proof, poll every 2 s up to 120 s, print payload + BaseScan / LayerZero Scan / Stellar Expert links. `--json` for machines. Timeout → exit 1 with the receipt URL.
+- Client `passport-fetch`: handle 402, approve USDC once (max), call `pay`, send proof, poll every 2 s up to 120 s, print payload + Arbiscan / LayerZero Scan / Stellar Expert links. `--json` for machines. Timeout → exit 1 with the receipt URL.
 - Amounts: `bigint` raw units in logic; decimal strings at API edges. Never use floats for money.
 - Demo seller API reports live Horizon testnet data only. If data is missing, say "no data"; never invent numbers.
 - Server-only modules (SQLite, demo agent key, operator keys) must never be imported into client components. Keys come from env only.
 
 ## 9. Web, demo and hosting rules
 
-- Every page that shows money or the flow says: "Testnet only — Base Sepolia + Stellar testnet. Test USDC." No wallet is needed for judges.
-- Dashboard: health cards (ETH float, vault USDC, agent balances, peers OK, last latencies), "Run paid request" button, pipeline `challenged → paid on Base → message delivered → settled on Stellar → served` with three explorer links, receipt links.
-- `POST /api/demo/run`: lock (one at a time), 20 s cooldown, daily cap `DEMO_DAILY_RUNS`. Uses `DEMO_AGENT_PRIVATE_KEY` (Base-only, test funds). Never expose the key to the browser.
+- Every page that shows money or the flow says: "Testnet only — Arbitrum Sepolia + Stellar testnet. Test USDC." No wallet is needed for judges.
+- Dashboard: health cards (ETH float, vault USDC, agent balances, peers OK, last latencies), "Run paid request" button, pipeline `challenged → paid on Arbitrum → message delivered → settled on Stellar → served` with three explorer links, receipt links.
+- `POST /api/demo/run`: lock (one at a time), 20 s cooldown, daily cap `DEMO_DAILY_RUNS`. Uses `DEMO_AGENT_PRIVATE_KEY` (Arbitrum-only, test funds). Never expose the key to the browser.
 - Hosting: one Node process with a persistent disk. **Never deploy the SQLite app to a serverless host with an ephemeral filesystem.** `HOSTED_DEMO=1` enables the button.
 - Rate limit errors and low-balance states return clear messages ("demo paused: low test funds").
 
@@ -152,7 +152,7 @@ Do not run the full e2e for a typo fix. Do run it before calling the MVP done.
 
 ## 11. When to stop and ask the human
 
-- S1/S2 (LayerZero message from Base Sepolia executed on Stellar) fail inside the timebox.
+- S1/S2 (LayerZero message from Arbitrum Sepolia executed on Stellar) fail inside the timebox.
 - The day-2 hard gate is not green.
 - Any need to change a fixed number, contract interface, message layout, asset, chain, rail, price or cap.
 - Any new dependency, external service, API key, faucet that needs a signup, or paid API.
@@ -173,7 +173,7 @@ Keep these in the build; they are why this idea can score ~92:
 
 ## 13. Recording work
 
-- Append testnet proofs to `docs/evidence.md`: date, flow, Base tx, LZ GUID/scan link, Stellar tx, latency, fees. Never invent hashes or links.
+- Append testnet proofs to `docs/evidence.md`: date, flow, Arbitrum tx, LZ GUID/scan link, Stellar tx, latency, fees. Never invent hashes or links.
 - Record spike results (commands, versions, addresses, outcome) in `docs/spikes.md`.
 - Update `README.md` whenever a claim about "what works" changes.
 - Keep `CLAUDE.md` in sync with this file. If you change one, change both.
@@ -190,7 +190,7 @@ Keep these in the build; they are why this idea can score ~92:
 ## 15. Definition of done (MVP)
 
 - `forge test`, `cargo test`, `npm test`, `npm run typecheck`, `npm run build` pass; CI green.
-- `scripts/e2e.ts` passes twice in a row: paid call (Base tx + LZ delivery + Stellar settlement + `200`), duplicate invoice rejected, paid retry idempotent, wrong proof not served; links in `docs/evidence.md`.
+- `scripts/e2e.ts` passes twice in a row: paid call (Arbitrum tx + LZ delivery + Stellar settlement + `200`), duplicate invoice rejected, paid retry idempotent, wrong proof not served; links in `docs/evidence.md`.
 - `npm run doctor` passes locally and on the host.
 - Hosted demo button runs a full flow and shows three working explorer links.
 - README has contract addresses, verified links, 5+ flow links, measured cost/latency table, trust model, honest limits.

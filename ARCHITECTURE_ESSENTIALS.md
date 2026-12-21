@@ -4,27 +4,27 @@
 
 ## 1. What we build
 
-- **Passport 402:** an agent on Base pays USDC for a Stellar x402 API with one HTTP 402. A LayerZero message settles it on Stellar.
-- **Flow:** agent → `402` → `PassportRouter.pay()` on Base Sepolia → LayerZero → `PassportSettlement` on Stellar pays the seller → seller checks `is_paid()` → `200`.
-- **For:** Stellar API sellers, Base/EVM agent builders.
-- **MVP:** Base Sepolia router + Stellar settlement (LayerZero OApp) + seller middleware + `passport-fetch` + demo paid API + dashboard with one-button run + hosted demo. Testnet only.
+- **Passport 402:** an agent on Arbitrum pays USDC for a Stellar x402 API with one HTTP 402. A LayerZero message settles it on Stellar.
+- **Flow:** agent → `402` → `PassportRouter.pay()` on Arbitrum Sepolia → LayerZero → `PassportSettlement` on Stellar pays the seller → seller checks `is_paid()` → `200`.
+- **For:** Stellar API sellers, Arbitrum/EVM agent builders.
+- **MVP:** Arbitrum Sepolia router + Stellar settlement (LayerZero OApp) + seller middleware + `passport-fetch` + demo paid API + dashboard with one-button run + hosted demo. Testnet only.
 - **Deadline:** Dec 29, 2026, 20:00 UTC. Today: Dec 21, 2026.
 - **Target score:** ~92/100 (Working 27, Innovation 25, Market fit 22, Code 18).
 
 ## 2. Non-negotiable decisions
 
-- **One rail:** LayerZero V2. **One EVM chain:** Base Sepolia. **One Stellar contract.** **One EVM contract.**
-- **One pair/asset:** USDC. Base USDC `0x036CbD53842c5426634e7929541eC2318f3dCF7e` (6 dp); Stellar testnet USDC SAC `CBIELTK6YBZJU5UP2WWQEUCYKLPU6AUNZ2BQ4WWFEIE3USCIHMXQDAMA` (7 dp).
-- **LayerZero testnet:** Stellar EID `40600`, EndpointV2 from registry (`CALTBA5S6…` known, resolve again). Base Sepolia EID/endpoint from registry. **Always run `resolve-lz`; never trust stale constants.**
+- **One rail:** LayerZero V2. **One EVM chain:** Arbitrum Sepolia. **One Stellar contract.** **One EVM contract.**
+- **One pair/asset:** USDC. Arbitrum Sepolia USDC `0x75faf114eafb1BDbe2F0316DF893fd58CE46AA4d` (6 dp); Stellar testnet USDC SAC `CBIELTK6YBZJU5UP2WWQEUCYKLPU6AUNZ2BQ4WWFEIE3USCIHMXQDAMA` (7 dp).
+- **LayerZero testnet:** Stellar EID `40600`, EndpointV2 from registry (`CALTBA5S6…` known, resolve again). Arbitrum Sepolia EID `40231`; EndpointV2 from registry (`0x6edc…2f10f` known; resolve again). **Always run `resolve-lz`; never trust stale constants.**
 - **Settlement decides.** Seller reads `is_paid(invoiceId)` on Stellar. A header proof is only a hint.
 - **Message is built by the router.** Agent passes only `(invoiceId, stellarSeller, amount6)`. Peer check on Stellar blocks forgeries.
 - **Fail closed.** Reverts are atomic. A failed `lzReceive` is retryable (`retry-lz`).
-- **x402:** real v2 HTTP shape (`PAYMENT-REQUIRED` / `PAYMENT-SIGNATURE`, base64 JSON) with **custom scheme `passport`**, network `eip155:84532`. Client is `passport-fetch`. No stock EVM x402 client support.
+- **x402:** real v2 HTTP shape (`PAYMENT-REQUIRED` / `PAYMENT-SIGNATURE`, base64 JSON) with **custom scheme `passport`**, network `eip155:421614`. Client is `passport-fetch`. No stock EVM x402 client support.
 - **Stretch only after MVP is green:** batching, no-change seller proxy, CCTP refill, Ethereum Sepolia, gasless permit.
 
 ## 3. Contracts
 
-**EVM `PassportRouter.sol` (Base Sepolia)**
+**EVM `PassportRouter.sol` (Arbitrum Sepolia)**
 - Open: `pay(invoiceId, stellarSeller, amount6)` — marks used, pulls USDC, encodes message, sends via `EndpointV2.send` with fee from ETH float.
 - Views: `quotePay`, `used`, `ethFloat`, `usdcCollected`.
 - Owner: `setPeer`, `setOptions`, `pause`/`unpause`, `fundGas` (payable), `withdrawGas`, `withdrawUSDC`.
@@ -90,9 +90,9 @@ npm test               npm run typecheck         npm run build
 
 ## 9. Spikes and gates
 
-- **Day 1 (first 6 h):** S1 + S2. A real LayerZero "hello" message from Base Sepolia executed on a Stellar testnet OApp. Tx hash + LayerZero Scan link in `docs/spikes.md`.
+- **Day 1 (first 6 h):** S1 + S2. A real LayerZero "hello" message from Arbitrum Sepolia executed on a Stellar testnet OApp. Tx hash + LayerZero Scan link in `docs/spikes.md`.
 - **If S1/S2 fail by the timebox:** 4-hour Axelar GMP check, or **stop and ask the human**.
-- **HARD GATE end of day 2:** a real 0.25 USDC `pay()` on Base results in USDC at the seller's Stellar address, seller returns `200`.
+- **HARD GATE end of day 2:** a real 0.25 USDC `pay()` on Arbitrum results in USDC at the seller's Stellar address, seller returns `200`.
 - **Stretch gate:** all MVP criteria + `e2e` twice + hosted demo works.
 
 ## 10. Score moves (keep them in the build)
