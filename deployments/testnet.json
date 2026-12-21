@@ -2,6 +2,16 @@
   "network": "testnet",
   "resolvedAt": "2026-12-21T12:00:00Z",
   "lzRegistry": "https://metadata.layerzero-api.com/v1/metadata/deployments",
+  "arbitrumSepolia": {
+    "chainId": 421614,
+    "eid": 40231,
+    "endpointV2": "0x6edce65403992e310a62460808c4b910d972f10f",
+    "sendUln302": "0x4f7cd4da19abb31b0ec98b9066b9e857b1bf9c0e",
+    "executor": "0x5df3a1cebbd9c8ba7f8df51fd632a9aef8308897",
+    "usdc": "0x75faf114eafb1BDbe2F0316DF893fd58CE46AA4d",
+    "router": "",
+    "optionsHex": ""
+  },
   "baseSepolia": {
     "chainId": 84532,
     "eid": 40245,
@@ -9,16 +19,7 @@
     "sendUln302": "0xc1868e054425d378095a003ecba3823a5d0135c9",
     "executor": "0x8a3d588d9f6ac041476b094f97ff94ec30169d3d",
     "usdc": "0x036CbD53842c5426634e7929541eC2318f3dCF7e",
-    "router": "",
-    "optionsHex": ""
-  },
-  "arbitrumSepolia": {
-    "chainId": 421614,
-    "eid": 40231,
-    "endpointV2": "0x6edce65403992e310a62460808c4b910d972f10f",
-    "sendUln302": "0x4f7cd4da19abb31b0ec98b9066b9e857b1bf9c0e",
-    "executor": "0x5df3a1cebbd9c8ba7f8df51fd632a9aef8308897",
-    "note": "Used for the S2 spike proof. Not yet the product EVM chain (docs still fix Base Sepolia)."
+    "note": "Blocked by LayerZero for Stellar EID 40600 (defaultSendLibrary is zero). Not the product EVM chain."
   },
   "stellar": {
     "networkPassphrase": "Test SDF Network ; September 2015",

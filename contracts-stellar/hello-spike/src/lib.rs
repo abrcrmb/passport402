@@ -1,7 +1,7 @@
 #![no_std]
 //! Spike S1: minimal LayerZero OApp on Stellar testnet.
 //! Stores the last peer-verified message it receives. Used only to prove
-//! Base Sepolia -> Stellar message delivery. Not part of the product.
+//! EVM -> Stellar message delivery (proof ran on Arbitrum Sepolia). Not part of the product.
 
 use common_macros::{contract_impl, lz_contract};
 use endpoint_v2::Origin;

@@ -65,7 +65,8 @@ on Stellar testnet?
 OApp?
 
 **Status: Base Sepolia is blocked by LayerZero; the proof passed on Arbitrum
-Sepolia → Stellar testnet on Dec 21, 2026.**
+Sepolia → Stellar testnet on Dec 21, 2026. The product EVM source chain is now
+Arbitrum Sepolia (doc change applied; see below).**
 
 ### S2 on Arbitrum Sepolia (proof passed)
 
@@ -121,20 +122,20 @@ Attempt 2 — `lzReceive` gas 500,000 (options
 | Stellar `count()` | `1` |
 | Stellar `last()` | `[40231, 0x000000000000000000000000cc74bedbc6c56db0dcf00087df10cdaba3249595, 0xb566713b5d249707914c075b12fbcc44e9e946ebe9c54674239d00eb63f55307, "hello" (hex 68656c6c6f)]` |
 
-**Doc change this implies (not applied yet — needs a human decision):** the
-product docs fix the EVM chain as Base Sepolia:
-- `ARCHITECTURE_ESSENTIALS.md`: "One EVM chain: Base Sepolia" and "Base Sepolia +
-  Stellar testnet".
-- `PRD.md`: `network: eip155:84532`, Base Sepolia USDC, and F1/F6 wording.
-- `AGENTS.md` / `CLAUDE.md`: fixed numbers table (Base Sepolia USDC
-  `0x036CbD53842c5426634e7929541eC2318f3dCF7e`, Base Sepolia EID/endpoint).
-- `ARCHITECTURE.md`: Base Sepolia router and flow.
+**Doc change applied (Dec 21, 2026):** the product docs now fix the EVM source
+chain as Arbitrum Sepolia: chainId `421614`, network `eip155:421614`, LayerZero
+EID `40231`, EndpointV2 `0x6edce65403992e310a62460808c4b910d972f10f`, and
+Arbitrum Sepolia USDC `0x75faf114eafb1BDbe2F0316DF893fd58CE46AA4d` (6 dp).
+USDC address source: Circle USDC contract addresses page
+(https://developers.circle.com/stablecoins/usdc-contract-addresses), checked
+Dec 21, 2026.
 
-If the product follows this proof, the EVM source chain must change to Arbitrum
-Sepolia: chainId `421614`, network `eip155:421614`, LayerZero EID `40231`,
-EndpointV2 `0x6edce65403992e310a62460808c4b910d972f10f`, and a new USDC asset
-address (resolve it from Circle, do not guess). The other option is to stay on
-Base Sepolia and ask LayerZero to enable Stellar EID `40600` there first.
+Updated files: `ARCHITECTURE_ESSENTIALS.md`, `ARCHITECTURE.md`, `PRD.md`,
+`AGENTS.md`, `CLAUDE.md`, `project_structure.md`, `deployments/testnet.json`,
+`.env.example`.
+
+Base Sepolia remains blocked by LayerZero for Stellar EID `40600`; it is not the
+product EVM source chain.
 
 ### S2 on Base Sepolia (blocked)
 
