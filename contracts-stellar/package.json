@@ -1,0 +1,15 @@
+{
+  "name": "@passport402/stellar-contracts",
+  "private": true,
+  "version": "0.0.0",
+  "dependencies": {
+    "@layerzerolabs/common-utils-macros-stellar-contracts": "4.0.28",
+    "@layerzerolabs/common-utils-stellar-contracts": "4.0.28",
+    "@layerzerolabs/oapp-macros-stellar-contracts": "4.0.28",
+    "@layerzerolabs/oapp-stellar-contracts": "4.0.28",
+    "@layerzerolabs/protocol-stellar-v2": "4.0.28"
+  },
+  "devDependencies": {
+    "@layerzerolabs/build-utils-rust": "4.0.28"
+  }
+}
