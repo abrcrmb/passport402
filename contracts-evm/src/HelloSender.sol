@@ -3,7 +3,7 @@ pragma solidity ^0.8.24;
 
 import {ILayerZeroEndpointV2} from "./interfaces/ILayerZeroEndpointV2.sol";
 
-/// @notice Spike S2 only: minimal Base Sepolia sender to a Stellar OApp.
+/// @notice Spike S2 only: minimal EVM sender to a Stellar OApp (proof ran on Arbitrum Sepolia).
 /// Not part of the Passport 402 product.
 contract HelloSender {
     ILayerZeroEndpointV2 public immutable endpoint;

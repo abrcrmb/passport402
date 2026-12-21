@@ -8,10 +8,10 @@
 
 ## 1. Overview and principles
 
-Passport 402 moves the payment step of one x402 API call from an EVM chain (Base Sepolia) to Stellar.
+Passport 402 moves the payment step of one x402 API call from an EVM chain (Arbitrum Sepolia) to Stellar.
 
-1. **Base Sepolia (EVM).** `PassportRouter.sol` takes the agent's USDC, marks the invoice used, and sends one LayerZero message. It pays the LayerZero fee from its own ETH float.
-2. **LayerZero V2.** Verifies and delivers the message from Base Sepolia to a Soroban contract on Stellar testnet.
+1. **Arbitrum Sepolia (EVM).** `PassportRouter.sol` takes the agent's USDC, marks the invoice used, and sends one LayerZero message. It pays the LayerZero fee from its own ETH float.
+2. **LayerZero V2.** Verifies and delivers the message from Arbitrum Sepolia to a Soroban contract on Stellar testnet.
 3. **Stellar testnet.** `PassportSettlement` (a LayerZero OApp) accepts only messages from the router peer. It pays the seller in Stellar USDC from its vault and records the invoice.
 4. **Off-chain (one Next.js app).** The seller middleware issues the 402 challenge and checks `is_paid` on Stellar before it serves. A demo paid API, a dashboard with a one-button run, and a receipt page sit beside it. `passport-fetch` is the agent client.
 
@@ -20,9 +20,9 @@ Passport 402 moves the payment step of one x402 API call from an EVM chain (Base
 - **The Stellar contract decides what is paid.** The seller never trusts a header, a screenshot or an operator signature. It reads `is_paid(invoiceId)` from chain.
 - **The message is built by the router, not by the agent.** The agent gives only `(invoiceId, stellarSeller, amount6)`. The router encodes the message. LayerZero peer checks block forged messages.
 - **Fail closed.** If a check fails, the transaction reverts. No partial transfer. A failed `lzReceive` leaves the message undelivered and retryable.
-- **Small MVP first.** One rail (LayerZero), one EVM chain (Base Sepolia), one settlement contract, one seller wrapper. Stretch comes after the gate and the MVP.
+- **Small MVP first.** One rail (LayerZero), one EVM chain (Arbitrum Sepolia), one settlement contract, one seller wrapper. Stretch comes after the gate and the MVP.
 - **Hosted demo first-class.** Judges click one button and see three explorers. The local demo is one command.
-- **Honest trust model.** Operator funds the Stellar vault and the ETH float, and collects Base USDC. This is written down in `docs/security.md` and the README.
+- **Honest trust model.** Operator funds the Stellar vault and the ETH float, and collects Arbitrum Sepolia USDC. This is written down in `docs/security.md` and the README.
 
 ---
 
@@ -45,7 +45,7 @@ Passport 402 moves the payment step of one x402 API call from an EVM chain (Base
 | Tests | `forge test`, `cargo test`, `vitest` | CI on GitHub Actions |
 | x402 | x402 v2 HTTP shape (headers + base64 JSON), custom scheme `passport` | Confirm field names in spike S4 |
 | Stellar USDC | Testnet USDC SAC `CBIELTK6YBZJU5UP2WWQEUCYKLPU6AUNZ2BQ4WWFEIE3USCIHMXQDAMA` (7 dp) | Default x402 testnet asset |
-| Base USDC | `0x036CbD53842c5426634e7929541eC2318f3dCF7e` (6 dp) | Circle test USDC on Base Sepolia |
+| Arbitrum Sepolia USDC | `0x75faf114eafb1BDbe2F0316DF893fd58CE46AA4d` (6 dp) | Circle test USDC on Arbitrum Sepolia |
 
 Pinned versions are non-negotiable. Do not upgrade dependencies.
 
@@ -84,18 +84,18 @@ Pinned versions are non-negotiable. Do not upgrade dependencies.
 +----------+-----------------------+
            ^  endpoint.send (native fee from ETH float)
 +----------+-----------------------+
-| PassportRouter.sol (Base Sepolia)|  <-- BaseScan
+| PassportRouter.sol (Arbitrum Sepolia)|  <-- Arbiscan
 | - pay(invoiceId, seller, amount6)|
 | - pulls USDC, marks invoice used |
 | - holds ETH float, sends message |
 +----------+-----------------------+
            ^  approve + pay (USDC + ETH from agent)
 +----------+-----------------------+
-| Agent on Base (passport-fetch)   |
+| Agent on Arbitrum (passport-fetch)   |
 +----------------------------------+
 ```
 
-**Key point:** each side has one job. Base takes money and sends one message. Stellar checks the message and pays the seller. The seller reads Stellar state.
+**Key point:** each side has one job. Arbitrum takes money and sends one message. Stellar checks the message and pays the seller. The seller reads Stellar state.
 
 ---
 
@@ -121,7 +121,7 @@ enum DataKey {
 struct Config {
     owner: Address,
     usdc: Address,                 // testnet USDC SAC
-    evm_eid: u32,                  // Base Sepolia LayerZero EID (from registry)
+    evm_eid: u32,                  // Arbitrum Sepolia LayerZero EID (from registry)
     evm_router: BytesN<32>,        // router address as 32-byte peer (left-padded EVM address)
     max_invoice_amount7: i128,     // default 1 USDC = 10_000_000
     min_invoice_amount7: i128,     // 1 (raw unit)
@@ -224,7 +224,7 @@ Shared by Solidity (encode) and Rust (decode). Big-endian, packed.
 
 ---
 
-## 6. On-chain design — Base Sepolia (`PassportRouter`)
+## 6. On-chain design — Arbitrum Sepolia (`PassportRouter`)
 
 ### 6.1 Role
 
@@ -234,7 +234,7 @@ Shared by Solidity (encode) and Rust (decode). Big-endian, packed.
 
 ```solidity
 address public owner;                    // operator (Ownable)
-address public usdc;                     // Base Sepolia USDC
+address public usdc;                     // Arbitrum Sepolia USDC
 address public endpoint;                 // LayerZero EndpointV2 (from registry)
 uint32  public stellarEid;               // 40600 (from registry)
 bytes32 public stellarPeer;              // Stellar settlement address as 32-byte peer
@@ -304,14 +304,14 @@ Views: `used(invoiceId)`, `quotePay(...)`, `ethFloat()` (`address(this).balance`
 | EI2 | The router sends only to the configured Stellar EID and options. | Fixed config; owner-only setters |
 | EI3 | The agent cannot choose the recipient contract or the message format. | `pay` takes only invoice, seller, amount |
 | EI4 | The router holds no funds except the gas float and collected USDC. | No other withdraw path |
-| EI5 | Fee comes from the float, so agents need no ETH for LayerZero (they still need ETH for Base gas). | `quote` + `send{value: fee}` |
+| EI5 | Fee comes from the float, so agents need no ETH for LayerZero (they still need ETH for Arbitrum gas). | `quote` + `send{value: fee}` |
 
 ### 6.7 LayerZero EVM integration details (verify in spike S2)
 
-- Resolve from the LayerZero deployments registry: Base Sepolia EID, `EndpointV2` address. Do not hardcode from memory. Save `resolvedAt` in `deployments/testnet.json`.
+- Resolve from the LayerZero deployments registry: Arbitrum Sepolia EID, `EndpointV2` address. Do not hardcode from memory. Save `resolvedAt` in `deployments/testnet.json`.
 - `ILayerZeroEndpointV2` minimal interface: `quote(MessagingParams, address) returns (MessagingFee)`, `send(MessagingParams, address payable) returns (MessagingReceipt)`, and structs `MessagingParams { uint32 dstEid; bytes32 receiver; bytes message; bytes options; bool payInLzToken; }` — **`receiver` is the default receiver; confirm in S2 whether the Stellar OApp expects it to be zero and the peer is used.** Confirm exact struct fields against the deployed contract.
 - Options: build a type-3 option with an `lzReceive` gas setting for Stellar in `scripts/build-options.ts` (use LayerZero's options builder package or the documented encoding), store the hex in deployments, and set it on the router. Spike S2 must prove a delivered message with these options.
-- Destination peer bytes32: take the Stellar contract ID payload (the 32 bytes inside the `C…` StrKey), not the text address. EVM side stores that as `stellarPeer`. Stellar side calls `set_peer(baseSepoliaEid, evmRouterAsBytes32)` where `evmRouterAsBytes32` is the 20-byte address left-padded to 32 bytes.
+- Destination peer bytes32: take the Stellar contract ID payload (the 32 bytes inside the `C…` StrKey), not the text address. EVM side stores that as `stellarPeer`. Stellar side calls `set_peer(arbitrumSepoliaEid, evmRouterAsBytes32)` where `evmRouterAsBytes32` is the 20-byte address left-padded to 32 bytes.
 - Delivery: LayerZero's executor calls the Stellar OApp `lz_receive` after DVN verification. Delivery time on testnet is measured in spike S6.
 
 ---
@@ -375,9 +375,9 @@ Request handling:
   "resource": { "url": "https://host/api/premium/asset-report", "description": "Stellar asset report", "mimeType": "application/json" },
   "accepts": [{
     "scheme": "passport",
-    "network": "eip155:84532",
+    "network": "eip155:421614",
     "amount": "250000",
-    "asset": "0x036CbD53842c5426634e7929541eC2318f3dCF7e",
+    "asset": "0x75faf114eafb1BDbe2F0316DF893fd58CE46AA4d",
     "payTo": "0x<PassportRouter>",
     "maxTimeoutSeconds": 300,
     "extra": {
@@ -403,11 +403,11 @@ passport-fetch <url> [--key <0x...> | env AGENT_PRIVATE_KEY] [--json] [--timeout
 
 Steps:
 1. `GET url`. If `200`, print body (free).
-2. If `402`: decode `PAYMENT-REQUIRED`; pick the `passport` option; check network is Base Sepolia and asset is USDC.
-3. Ensure USDC allowance for the router (approve max once). Call `router.pay(invoiceId, stellarSeller, amount)`. Print BaseScan link.
-4. `GET url` with `PAYMENT-SIGNATURE` (base64 JSON `{x402Version: 2, scheme: "passport", network: "eip155:84532", payload: {invoiceId, txHash}}`).
+2. If `402`: decode `PAYMENT-REQUIRED`; pick the `passport` option; check network is Arbitrum Sepolia and asset is USDC.
+3. Ensure USDC allowance for the router (approve max once). Call `router.pay(invoiceId, stellarSeller, amount)`. Print Arbiscan link.
+4. `GET url` with `PAYMENT-SIGNATURE` (base64 JSON `{x402Version: 2, scheme: "passport", network: "eip155:421614", payload: {invoiceId, txHash}}`).
 5. While `202`: wait `Retry-After` (2 s), repeat step 4. Up to `timeout` (120 s).
-6. On `200`: print body (pretty JSON or `--json` for machines) and the links: BaseScan tx, LayerZero Scan (by tx hash), Stellar Expert tx (from the receipt).
+6. On `200`: print body (pretty JSON or `--json` for machines) and the links: Arbiscan tx, LayerZero Scan (by tx hash), Stellar Expert tx (from the receipt).
 7. On timeout: exit 1; print the receipt URL.
 
 ### 7.4 Receipt (`/api/passport/receipt/<invoiceId>`)
@@ -428,9 +428,9 @@ Steps:
 ### 7.5 Dashboard and demo agent
 
 - **Health cards:** router ETH float, vault USDC, demo agent USDC + ETH, peers configured (yes/no), last 10 delivery latencies, last error.
-- **Pipeline row per invoice:** `challenged → paid on Base → message delivered → settled on Stellar → served`. Show the timestamp per step when known. Steps map to: invoice row, Base tx hash, LayerZero Scan status / Stellar `is_paid`, Stellar tx hash, `served`.
+- **Pipeline row per invoice:** `challenged → paid on Arbitrum → message delivered → settled on Stellar → served`. Show the timestamp per step when known. Steps map to: invoice row, Arbitrum tx hash, LayerZero Scan status / Stellar `is_paid`, Stellar tx hash, `served`.
 - **Run paid request button:** `POST /api/demo/run` → server demo agent runs `passportFetch` against `http://localhost:<port>/api/premium/asset-report`, returns; the page polls `/api/dashboard/state` and advances the row live. One run at a time (lock), 20 s cooldown, daily cap `DEMO_DAILY_RUNS` (default 100).
-- **Demo agent wallet:** `DEMO_AGENT_PRIVATE_KEY` (Base Sepolia). Funded by `scripts/fund.ts` (faucet instructions + transfer from operator). The demo agent holds only test funds.
+- **Demo agent wallet:** `DEMO_AGENT_PRIVATE_KEY` (Arbitrum Sepolia). Funded by `scripts/fund.ts` (faucet instructions + transfer from operator). The demo agent holds only test funds.
 
 ### 7.6 Demo paid API (asset report)
 
@@ -503,11 +503,11 @@ CREATE TABLE IF NOT EXISTS kv (
   "network": "testnet",
   "resolvedAt": "2026-12-21T00:00:00Z",
   "lzRegistry": "https://metadata.layerzero-api.com/v1/metadata/deployments",
-  "baseSepolia": {
-    "chainId": 84532,
+  "arbitrumSepolia": {
+    "chainId": 421614,
     "eid": 0,
     "endpointV2": "0x...",
-    "usdc": "0x036CbD53842c5426634e7929541eC2318f3dCF7e",
+    "usdc": "0x75faf114eafb1BDbe2F0316DF893fd58CE46AA4d",
     "router": "0x...",
     "optionsHex": "0x..."
   },
@@ -527,19 +527,19 @@ CREATE TABLE IF NOT EXISTS kv (
 ```
 
 - No secrets. Secrets live only in `.env`.
-- `scripts/resolve-lz.ts` fills `baseSepolia.{eid,endpointV2}` and checks `stellar.eid`/`endpointV2` against the registry. Never trust a stale hardcoded value.
+- `scripts/resolve-lz.ts` fills `arbitrumSepolia.{eid,endpointV2}` and checks `stellar.eid`/`endpointV2` against the registry. Never trust a stale hardcoded value.
 
 ### 8.3 Environment variables (`.env.example`)
 
 | Name | Used by | Secret? | Notes |
 |---|---|---|---|
-| `BASE_RPC_URL` | scripts, web (server), sdk | no | Base Sepolia RPC (default public) |
-| `BASE_SEPOLIA_CHAIN_ID` | all | no | `84532` |
+| `ARBITRUM_RPC_URL` | scripts, web (server), sdk | no | Arbitrum Sepolia RPC (default public) |
+| `ARBITRUM_SEPOLIA_CHAIN_ID` | all | no | `421614` |
 | `STELLAR_RPC_URL` | scripts, web (server), sdk | no | testnet RPC |
 | `STELLAR_NETWORK` | all | no | `testnet` |
-| `DEPLOYER_PRIVATE_KEY` | scripts | **yes** | EVM deployer/owner on Base Sepolia (testnet only) |
+| `DEPLOYER_PRIVATE_KEY` | scripts | **yes** | EVM deployer/owner on Arbitrum Sepolia (testnet only) |
 | `STELLAR_DEPLOY_SECRET` | scripts | **yes** | Stellar deployer/owner (testnet only) |
-| `DEMO_AGENT_PRIVATE_KEY` | web (demo run), scripts | **yes** | Base Sepolia agent key (testnet only) |
+| `DEMO_AGENT_PRIVATE_KEY` | web (demo run), scripts | **yes** | Arbitrum Sepolia agent key (testnet only) |
 | `OPERATOR_STELLAR_SECRET` | scripts (`fund`, `withdraw`, `retry`) | **yes** | same as Stellar owner; testnet only |
 | `DATA_DIR` | web, scripts | no | `./data` |
 | `PORT` | web | no | `3000` |
@@ -562,7 +562,7 @@ npm run resolve-lz        # read LayerZero registry; write EIDs + EndpointV2; va
 npm run build:options     # build type-3 options hex for Stellar lzReceive; write deployments
 npm run deploy:evm        # deploy PassportRouter (owner=deployer, endpoint, usdc, eid, peer=0, options)
 npm run deploy:stellar    # deploy PassportSettlement (owner, endpoint, usdc, evm EID, evm router peer, max)
-npm run set-peers         # EVM router.setPeer(stellarEid, settlementPeer); Stellar set_peer(baseEid, routerPeer)
+npm run set-peers         # EVM router.setPeer(stellarEid, settlementPeer); Stellar set_peer(arbitrumEid, routerPeer)
 npm run fund              # operator: ETH→router float; USDC→settlement vault; demo seller trustline; demo agent USDC+ETH
 npm run doctor            # verify everything
 ```
@@ -577,7 +577,7 @@ npm run doctor            # verify everything
 2. Agent calls `router.pay(invoiceId, seller, amount6)`:
    - approve USDC once (client checks allowance)
    - router: mark used, pull USDC, quote fee, send message, emit `InvoicePaid`
-   - Base tx confirmed (usually 2–5 s).
+   - Arbitrum tx confirmed (usually 2–5 s).
 3. Agent sends `PAYMENT-SIGNATURE` → seller: invoice found, resource matches, `is_paid` false → `202` + `Location`; row `proof_received`, `base_tx` saved.
 4. LayerZero: DVNs verify, executor calls `lz_receive` on Stellar. OApp verifies peer + endpoint, calls `__lz_receive`.
 5. Settlement: decode, checks, USDC transfer to seller, store Payment, emit `payment_settled`. Stellar tx confirmed.
@@ -588,7 +588,7 @@ npm run doctor            # verify everything
 
 - `lzReceive` reverts (low vault, paused, bad config): the message stays undelivered; LayerZero Scan shows it as failed/stuck.
 - Operator fixes the cause (for example `fund`), then runs `scripts/retry-lz.ts --invoice <id>`:
-  - looks up the Base tx / GUID,
+  - looks up the Arbitrum tx / GUID,
   - asks LayerZero Scan (or the executor) for status,
   - re-drives delivery via the documented LayerZero retry path for Stellar (verify exact mechanism in spike S6; if self-service retry is not available on Stellar testnet, escalate through LayerZero's retry tooling and document the exact steps),
   - confirms `is_paid`.
@@ -596,7 +596,7 @@ npm run doctor            # verify everything
 
 ### 9.4 Duplicate and wrong inputs
 
-- Same `invoiceId` paid twice on Base → router reverts `InvoiceUsed`.
+- Same `invoiceId` paid twice on Arbitrum → router reverts `InvoiceUsed`.
 - Same invoice message delivered twice → settlement reverts `AlreadyPaid`.
 - Unknown proof → seller creates a new invoice (402). Mismatched resource → 403.
 - Paid but wrong seller/amount → seller 403 (can happen only if the agent paid a different invoice; no funds lost for the seller).
@@ -621,7 +621,7 @@ npm run doctor            # verify everything
 ### 10.2 What is trusted (the operator)
 
 - **Stellar vault liquidity.** The operator funds the USDC vault. If it is empty, payments fail (message reverts, retry later). The operator cannot mark an invoice paid by hand.
-- **Base USDC and ETH float custody.** Collected USDC and leftover ETH sit in the router. The owner can withdraw them. That is the float and the settlement balance.
+- **Arbitrum Sepolia USDC and ETH float custody.** Collected USDC and leftover ETH sit in the router. The owner can withdraw them. That is the float and the settlement balance.
 - **Owner powers.** Pause, set options, set peer/EID, set max invoice, withdraw vault, withdraw router balances. On testnet the owner is a single testnet key. On mainnet this would need a multisig + timelock. Say so in the README.
 - **Refunds.** If a payment can never be delivered, the operator can refund the payer from the router's USDC balance by hand. Not automated in the MVP.
 
@@ -632,7 +632,7 @@ npm run doctor            # verify everything
 | Fake "paid" proof to the seller | Proof is only a hint; seller reads `is_paid` from Stellar. |
 | Replay the same proof | Idempotent for the same invoice + resource for 15 min; a new resource needs a new invoice. |
 | Forged cross-chain message | OApp peer + EID check; endpoint payload hash check. |
-| Double payment | `used` on Base; `AlreadyPaid` on Stellar. |
+| Double payment | `used` on Arbitrum; `AlreadyPaid` on Stellar. |
 | Pay a different seller | The agent chooses the seller in `pay`; the message pays exactly that seller. No third party can change it. |
 | Steal from the vault | Only owner withdraw; only `__lz_receive` can pay a seller from a verified message; invoice single-use. |
 | Griefing: tiny payments | `min_invoice_amount7 = 1` raw unit and a cap; router requires `amount6 > 0`; per-invoice message cost limits spam (each message costs ETH from the float). |
@@ -660,12 +660,12 @@ npm run doctor            # verify everything
 
 ## 12. Performance, cost and limits
 
-- One paid call = 1 Base tx (`pay`) + 1 LayerZero message + 1 Stellar tx (`lz_receive`). Plus 1 Base `approve` per agent (once).
+- One paid call = 1 Arbitrum tx (`pay`) + 1 LayerZero message + 1 Stellar tx (`lz_receive`). Plus 1 Arbitrum `approve` per agent (once).
 - Latency measured end-to-end in `e2e`; expected tens of seconds. Show p50/p90 for the last 10 runs in the dashboard.
-- Cost is paid by: agent (Base gas for `pay`), operator (LayerZero fee from ETH float, USDC vault float until rebalanced). The agent pays no Stellar fee and no LayerZero fee.
+- Cost is paid by: agent (Arbitrum gas for `pay`), operator (LayerZero fee from ETH float, USDC vault float until rebalanced). The agent pays no Stellar fee and no LayerZero fee.
 - Limits (MVP): one invoice per message; JSON only; one seller app; $0.25 demo price; cap 1 USDC per invoice.
 - Batching (stretch ST1) is the answer for small calls.
-- **Cost + latency table:** `docs/cost-latency.md` plus the README table. Fill it with real measured numbers from `e2e` runs (columns: Base gas in ETH, LayerZero fee in ETH, delivery seconds, Stellar fee in XLM, total USD at testnet prices, notes). Never invent numbers.
+- **Cost + latency table:** `docs/cost-latency.md` plus the README table. Fill it with real measured numbers from `e2e` runs (columns: Arbitrum gas in ETH, LayerZero fee in ETH, delivery seconds, Stellar fee in XLM, total USD at testnet prices, notes). Never invent numbers.
 
 ---
 
@@ -710,8 +710,8 @@ Unit tests for decode + settle logic (call the internal settle function with tes
 
 On testnet with real keys:
 1. Free call (or a 402 on the API) returns a challenge.
-2. Paid call by `passport-fetch` completes: Base tx, LayerZero delivery, Stellar `payment_settled` (USDC balance of seller changes by `price7`), seller `200`.
-3. Repeat the same invoice on Base → `InvoiceUsed` (script calls and expects revert).
+2. Paid call by `passport-fetch` completes: Arbitrum tx, LayerZero delivery, Stellar `payment_settled` (USDC balance of seller changes by `price7`), seller `200`.
+3. Repeat the same invoice on Arbitrum → `InvoiceUsed` (script calls and expects revert).
 4. Paid invoice can be served again within 15 min (idempotent).
 5. Wrong-proof call → 202/402 (no free serve).
 6. Print and append all links to `docs/evidence.md`; record latency and fees.
@@ -729,7 +729,7 @@ GitHub Actions: `forge fmt --check` + `forge test`; `cargo fmt --check` + `cargo
 
 | Script | What |
 |---|---|
-| `resolve-lz` | Call LayerZero metadata API; validate EIDs (Base Sepolia, Stellar 40600) and endpoints; write `deployments/testnet.json` with `resolvedAt`. |
+| `resolve-lz` | Call LayerZero metadata API; validate EIDs (Arbitrum Sepolia, Stellar 40600) and endpoints; write `deployments/testnet.json` with `resolvedAt`. |
 | `build:options` | Build the type-3 options hex for Stellar `lzReceive`; write to deployments. |
 | `build:evm` / `build:stellar` | Foundry build / `stellar contract build`. |
 | `deploy:evm` | Deploy `PassportRouter`. |
@@ -745,15 +745,15 @@ GitHub Actions: `forge fmt --check` + `forge test`; `cargo fmt --check` + `cargo
 ### 14.2 Hosting
 
 - One Node process with a persistent disk (Railway, Fly.io, Render, or a small VPS). **Do not use a serverless host with an ephemeral filesystem.** SQLite needs a disk, and the demo run takes 10–90 s.
-- Host env: `HOSTED_DEMO=1`, `DEMO_AGENT_PRIVATE_KEY`, `PUBLIC_URL`, `DATA_DIR`, RPC URLs. No deploy keys or owner keys on the web host except the demo agent key (Base-only, funded with small test amounts). `fundGas` / vault top-ups are done from the operator machine, not the host.
+- Host env: `HOSTED_DEMO=1`, `DEMO_AGENT_PRIVATE_KEY`, `PUBLIC_URL`, `DATA_DIR`, RPC URLs. No deploy keys or owner keys on the web host except the demo agent key (Arbitrum-only, funded with small test amounts). `fundGas` / vault top-ups are done from the operator machine, not the host.
 - Health endpoint `/api/health` used by the host and by `doctor --remote <url>`.
 - Rate limit the demo endpoint: lock + 20 s cooldown + `DEMO_DAILY_RUNS` cap. If the agent wallet runs low, the button returns a clear "demo paused: low test funds" message.
 
 ### 14.3 Verification and evidence
 
-- Verify the router source on BaseScan (Base Sepolia) or Sourcify (via Foundry `forge verify-contract`). Put links in README.
+- Verify the router source on Arbiscan (Arbitrum Sepolia) or Sourcify (via Foundry `forge verify-contract`). Put links in README.
 - Verify the Stellar WASM with `stellar contract verify` if supported for the deployed build. Put links/evidence in README.
-- `docs/evidence.md`: date, flow, Base tx, LZ GUID/scan link, Stellar tx, explorer links, latency, fees.
+- `docs/evidence.md`: date, flow, Arbitrum tx, LZ GUID/scan link, Stellar tx, explorer links, latency, fees.
 - `docs/spikes.md`: S1–S7 results with exact commands, versions, addresses, and go/no-go outcome.
 - `docs/cost-latency.md`: measured table.
 - `docs/security.md`: the trust model from §10.
@@ -762,12 +762,12 @@ GitHub Actions: `forge fmt --check` + `forge test`; `cargo fmt --check` + `cargo
 
 ## 15. Cost and latency table (fill with measured values)
 
-| Run | Date | Base gas (ETH) | LZ fee (ETH) | Delivery (s) | Stellar fee (XLM) | End-to-end (s) | Notes |
+| Run | Date | Arbitrum gas (ETH) | LZ fee (ETH) | Delivery (s) | Stellar fee (XLM) | End-to-end (s) | Notes |
 |---|---|---|---|---|---|---|---|
 | e2e-1 | | | | | | | |
 | ... | | | | | | | |
 
-- Measure with `e2e.ts` (record timestamps at: Base tx sent, Base tx confirmed, Stellar tx first seen, served).
+- Measure with `e2e.ts` (record timestamps at: Arbitrum tx sent, Arbitrum tx confirmed, Stellar tx first seen, served).
 - Report units and sources in the README. Do not estimate as measured.
 
 ---
@@ -779,22 +779,22 @@ GitHub Actions: `forge fmt --check` + `forge test`; `cargo fmt --check` + `cargo
 | # | Question | Spike | Timebox | Fallback |
 |---|---|---|---|---|
 | S1 | Can a Soroban contract using LayerZero Stellar crates be built (SDK pinned by crates), deployed on testnet, and receive a message? | Build a "hello" OApp; deploy; check `endpoint()` matches the registry endpoint. | 6 h (day 1 AM) | Axelar GMP check (max 4 h) or **stop and switch to Autopilot**. |
-| S2 | Can `PassportRouter` on Base Sepolia send a message with the right options and native fee? | Resolve registry; deploy a tiny sender; set Stellar peer; send "hello"; see it on LayerZero Scan and in the Stellar OApp. | 4 h | Same as S1. |
+| S2 | Can `PassportRouter` on Arbitrum Sepolia send a message with the right options and native fee? | Resolve registry; deploy a tiny sender; set Stellar peer; send "hello"; see it on LayerZero Scan and in the Stellar OApp. | 4 h | Same as S1. |
 | S3 | How do we get testnet USDC on Stellar and into the settlement vault? | Find a faucet or buy test USDC with test XLM (Aquarius/Soroswap); add a seller trustline; transfer from contract. | 2 h | Use the x402 default testnet USDC; document exact steps. |
 | S4 | x402 v2 headers and proof shape | Read the transport spec; implement encode/decode; self-test 402 → proof → 200 with mocks. | 2 h | Follow the spec's `PaymentRequired`/`PaymentPayload` shapes; record what we used. |
-| S5 | Base Sepolia keys and faucets | Circle faucet USDC + Base Sepolia ETH; approve + `pay` on a dummy contract. | 1 h | — |
+| S5 | Arbitrum Sepolia keys and faucets | Circle faucet USDC + Arbitrum Sepolia ETH; approve + `pay` on a dummy contract. | 1 h | — |
 | S6 | Testnet delivery latency and failed-message retry | Measure 5 deliveries; force one failure (pause settlement); test the retry path. | 2 h (day 2) | Document the exact manual retry steps. |
 | S7 | Reset drill | Confirm `doctor` detects a stale deployment and scripts rebuild it. | 1 h (day 6) | — |
 
-**Hard gate (end of day 2):** a real payment flows from Base Sepolia to the seller's Stellar address with a LayerZero message, a settlement tx and a seller `200`. If not green, the human decides: continue with a smaller scope (risky) or switch to Autopilot. Do not continue silently.
+**Hard gate (end of day 2):** a real payment flows from Arbitrum Sepolia to the seller's Stellar address with a LayerZero message, a settlement tx and a seller `200`. If not green, the human decides: continue with a smaller scope (risky) or switch to Autopilot. Do not continue silently.
 
 ### 16.2 Open technical questions to resolve in spikes
 
 - Exact LayerZero Stellar crate versions, the `Address` parse call, and the test helpers available.
-- Exact `EndpointV2` struct fields (`MessagingParams`, `MessagingFee`, `MessagingReceipt`) on Base Sepolia.
+- Exact `EndpointV2` struct fields (`MessagingParams`, `MessagingFee`, `MessagingReceipt`) on Arbitrum Sepolia.
 - Whether `send` needs `receiver` set to the Stellar peer or zero.
 - Exact options hex for a Stellar `lzReceive` with enough gas.
-- LayerZero Scan URL format for Base Sepolia → Stellar messages.
+- LayerZero Scan URL format for Arbitrum Sepolia → Stellar messages.
 - Whether a stuck message can be retried by anyone or only by the executor; exact call.
 
 ---
@@ -803,7 +803,7 @@ GitHub Actions: `forge fmt --check` + `forge test`; `cargo fmt --check` + `cargo
 
 - **ST1 Batching:** router `payBatch(invoiceIds[], seller[], amounts[])`; message carries N invoices; settlement loops. Saves fee and latency per call.
 - **ST2 No-change seller proxy:** a Passport-hosted proxy that receives an EVM-paid invoice and pays the seller's official Stellar x402 challenge with a Passport Stellar payer account (standard x402 client + facilitator). Needs the official Stellar x402 client flow and a treasury payer.
-- **ST3 CCTP refill:** `scripts/refill-cctp.ts` burns collected Base Sepolia USDC via Circle CCTP to a Stellar treasury address, then `fund`s the vault. Uses the same CCTP flow that Cubby proved on Base Sepolia → Stellar testnet.
+- **ST3 CCTP refill:** `scripts/refill-cctp.ts` burns collected Arbitrum Sepolia USDC via Circle CCTP to a Stellar treasury address, then `fund`s the vault. Uses the same CCTP flow that Cubby proved on Arbitrum Sepolia → Stellar testnet.
 - **ST4 Ethereum Sepolia:** add a second EVM chain config and peer; the router is chain-agnostic.
 - **ST5 Gasless payment:** agent signs EIP-2612 permit; an operator relayer calls `payWithPermit`; the agent needs no ETH.
 

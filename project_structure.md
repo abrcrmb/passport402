@@ -22,7 +22,7 @@ passport402/
 ├── .env.example                   # names + safe defaults, no secrets
 ├── .gitignore                     # .env, data/, node_modules/, .next/, out/, cache/, target/
 │
-├── contracts-evm/                 # Foundry project (Base Sepolia)
+├── contracts-evm/                 # Foundry project (Arbitrum Sepolia)
 │   ├── foundry.toml
 │   ├── remappings.txt
 │   ├── src/
@@ -102,7 +102,7 @@ passport402/
 │       │   ├── db.ts                # opens data/passport.db via sdk db helper
 │       │   ├── horizon.ts           # asset report data from Horizon testnet
 │       │   ├── demo-agent.ts        # server demo agent (uses passportFetch + DEMO_AGENT_PRIVATE_KEY)
-│       │   ├── links.ts             # BaseScan / LZ Scan / Stellar Expert URL builders
+│       │   ├── links.ts             # Arbiscan / LZ Scan / Stellar Expert URL builders
 │       │   └── format.ts
 │       └── public/
 │
@@ -153,7 +153,7 @@ passport402/
 contracts-evm (standalone Foundry)
 contracts-stellar (standalone Cargo)
 packages/sdk  ──> deployments/testnet.json, codec.golden.json
-apps/web      ──> packages/sdk, SQLite (server only), Horizon, Stellar RPC, Base RPC
+apps/web      ──> packages/sdk, SQLite (server only), Horizon, Stellar RPC, Arbitrum RPC
 scripts       ──> packages/sdk, deployments, forge/cast, stellar CLI, docs/evidence.md
 ```
 
