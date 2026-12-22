@@ -240,10 +240,39 @@ smaller options:
   100,000,000 gas (`0x00030100110100000000000000000000000005f5e100`, Arb tx
   `0x675e235d4300f58a3fa3c9a09bc0d159d1a7bfadd16ac2b946836230ff7c88df`).
   The next hosted payment settled in 44 s; the Stellar delivery tx paid
-  21,872,190 stroops. The failed message (`0xe430cb44...`) was later delivered
+  21,872,190 stroops.   The failed message (`0xe430cb44...`) was later delivered
   by a manual `lz_receive` call from the Stellar owner with the verified GUID
   and payload (Stellar tx `88889078...`, see `docs/evidence.md`). LayerZero Scan
   then changed the message to `DELIVERED`.
+- **Dec 22, 2026 follow-up 2 (e2e run 1, about 11:16 UTC):** the surge rose again.
+  A payment with the 100,000,000 gas option failed executor simulation with
+  `Gas limit exceeded: simulated 226636623 stroops > profiled 101802242 stroops`
+  (invoice `0x4cf9b003...`, Arb tx `0xaa1459fa...`, block 6382912). The owner
+  raised the option to 200,000,000 gas (`0x0003010011010000000000000000000000000bebc200`,
+  Arb tx `0xf986f1a11e9665e75250a02e1ee7361655b874163feb7e3ea50912fc0edc1104`),
+  which quotes 0.0018548 ETH per payment, and topped up the router float by
+  0.001 ETH (Arb tx `0x048c4a72290258d22e2f538cfd7f5e67eae244f356da21809cbf6bb6ff015fc1`).
+  The stuck message was delivered by a manual `lz_receive` call from the
+  Stellar owner at 11:29:52 UTC (Stellar tx `d2cbac752fe1b0d604758e2682d1cf3e039cf7e4e6724bc0fadfb6ad839b58bc`,
+  fee 144,584,643 stroops = 14.46 XLM). LayerZero Scan then showed `DELIVERED`.
+  Lesson: the Stellar fee surge moves fast; the gas option is an owner lever and
+  a failed executor simulation leaves the payment in the router until a retry.
+- **Dec 22, 2026 follow-up 3 (e2e, fee surge continued):** the surge kept rising.
+  Executor simulations for new messages needed 276,773,863 stroops (with the
+  200,000,000 gas option, profiled 201,802,242), then 397,512,858 stroops (with
+  the 350,000,000 gas option, profiled 351,802,242). Each failure left the
+  invoice `proof_received` in the seller and its 0.25 USDC in the router.
+  Manual `lz_receive` calls from the owner delivered those messages (Stellar
+  fees 20.38 XLM and 23.78 XLM; see `docs/evidence.md`). The owner raised the
+  option to 700,000,000 gas (`0x00030100110100000000000000000000000029b92700`,
+  tx `0x85d691dead652e184e5b2c0476e4e59f9fa810f3529be2ca20ec66a7450e324d`,
+  quote 0.00647384 ETH per payment) and funded the float with two OpenFaucet
+  proof-of-work claims (0.038 ETH total). With that option the executor
+  delivered both final `npm run e2e` runs in a row: Stellar delivery fee
+  231,279,615 stroops = 23.13 XLM each, paid -> settled 33 s and 28 s,
+  end-to-end 39.2 s and 32.9 s. Lesson: during a Stellar surge the owner must
+  raise the gas option (which raises the LayerZero native fee) and must retry
+  stuck messages by hand; one fixed option is not enough.
 
 ## Day-2 gate — passed (Dec 22, 2026)
 

@@ -1,0 +1,178 @@
+# Passport 402
+
+**Pay for a Stellar API with one HTTP 402.** An AI agent on Arbitrum pays test USDC. A LayerZero message settles the payment on Stellar. The seller checks the Stellar contract and returns the API response.
+
+> **Testnet only.** Arbitrum Sepolia + Stellar testnet, test USDC only, no real funds. This is an operator-run MVP. It is not audited and not ready for mainnet. It uses a custom `passport` payment scheme, an operator-funded vault and ETH float, and owner powers (see [Trust model](#trust-model)).
+
+**Hosted demo:** https://web-production-809eb8a8.up.railway.app
+
+The hosted demo runs the dashboard, the seller API (`/api/premium/asset-report`, 0.25 test USDC), the receipt page (`/receipt/<invoiceId>`), `/api/health`, and a no-wallet demo button that makes the server demo agent pay one invoice and shows the three explorer links (Arbitrum, LayerZero Scan, Stellar).
+
+## What works on testnet
+
+- `402` challenge -> `PassportRouter.pay()` on Arbitrum Sepolia -> LayerZero (EIDs `40231 -> 40600`) -> `PassportSettlement` on Stellar testnet -> seller returns `200`.
+- Seller middleware checks Stellar `is_paid(invoiceId)` and `get_payment(invoiceId)`. `202` while the message is in flight; `200` once settled; the served body is cached for 15 minutes.
+- Duplicate invoice: `pay()` reverts with `InvoiceUsed`; `used(invoiceId)` is true on Arbitrum. Stellar `payment[invoiceId]` is single-use too.
+- Idempotent paid retry: the same proof returns `200` with the same body and no new payment.
+- Wrong proof: an unknown invoice returns `402`; a proof for an unpaid invoice returns `202` and its receipt says `proof_received` with no payload. It is never served.
+- Receipts: `/api/passport/receipt/<invoiceId>` returns `status`, `baseTx`, `lzGuid`, `stellarTx`, the three explorer links and the payload.
+- SDK: `@passport402/sdk` (codec, x402 challenge helpers, EVM and Stellar readers, seller middleware, SQLite store, `passportFetch` client, `passport-fetch` CLI).
+- Health check: `npm run doctor` (local) and `npm run doctor -- --remote <url>` (hosted).
+- End-to-end test: `npm run e2e` runs the full flow and appends proof to `docs/evidence.md` and a measured row to `docs/cost-latency.md`.
+
+## How it works
+
+1. The agent calls the paid API without payment. The seller creates an invoice and returns `402` with a `PAYMENT-REQUIRED` header in the x402 v2 shape. The only payment option is `scheme: "passport"`: 0.25 USDC on `eip155:421614` to `PassportRouter`, plus `invoiceId`, `stellarSeller`, `stellarSettlement` and `stellarAsset` in `extra`.
+2. The agent calls `PassportRouter.pay(invoiceId, stellarSeller, amount6)` on Arbitrum Sepolia. The router marks the invoice used, pulls the USDC into the router, builds the fixed 62-byte (+ seller) message itself, and pays the LayerZero native fee from its ETH float.
+3. LayerZero delivers the message to `PassportSettlement` on Stellar testnet. The OApp peer check allows only the configured router address on source EID `40231`. The settlement contract checks the message layout, seller, amount and per-invoice cap, then pays the seller in Stellar USDC from its vault and records `payment[invoiceId]`.
+4. The agent sends the proof (`PAYMENT-SIGNATURE`: invoice id and Arbitrum tx hash) to the seller. The proof is only a hint. The seller reads `is_paid(invoiceId)` and `get_payment(invoiceId)` from Stellar; while the message is in flight it returns `202` with `Retry-After: 2` and a receipt link; once paid it calls the handler and returns `200`.
+5. Anyone can check the receipt JSON or the explorer links.
+
+Components: Solidity `PassportRouter` (Foundry), Rust `PassportSettlement` OApp (LayerZero Stellar crates), one Next.js app (dashboard, seller API, receipt, demo agent), `@passport402/sdk`, SQLite through Node's built-in `node:sqlite`.
+
+## Deployed contracts and addresses
+
+All addresses below are on testnet and match [`deployments/testnet.json`](deployments/testnet.json).
+
+| What | Where | Address / link |
+|---|---|---|
+| `PassportRouter` | Arbitrum Sepolia, chain `421614` | `0xe2C21C28542aEF3709C57f18D4286b492a42B0AD` · [Arbiscan](https://sepolia.arbiscan.io/address/0xe2C21C28542aEF3709C57f18D4286b492a42B0AD) · [Sourcify lookup](https://sourcify.dev/#/lookup/0xe2C21C28542aEF3709C57f18D4286b492a42B0AD) · [deploy tx](https://sepolia.arbiscan.io/tx/0xe9ffc501040ec7429b00559fb3853d0055bee615a9e20ad2e18710f8e8dc9326) |
+| `PassportSettlement` | Stellar testnet | `CBYEBMJ7JN42OLTMZR5D2A52WM6X53U7ETTPN5HHD25YEQ6SBVG6UVE4` · [Stellar Expert](https://stellar.expert/explorer/testnet/contract/CBYEBMJ7JN42OLTMZR5D2A52WM6X53U7ETTPN5HHD25YEQ6SBVG6UVE4) · [deploy tx](https://stellar.expert/explorer/testnet/tx/eaf870239b2347b2eb395f1bb9781273e05c01930322bb512cf88a8bf4e50b70) |
+| LayerZero EndpointV2 | Arbitrum Sepolia (EID `40231`) | `0x6edce65403992e310a62460808c4b910d972f10f` |
+| LayerZero EndpointV2 | Stellar testnet (EID `40600`) | `CALTBA5S6GRJEHAXFP45LGGLKWWAF7HTZCPNUBUJF2HWWRRLQNV35AIV` |
+| Test USDC | Arbitrum Sepolia (6 dp) | `0x75faf114eafb1BDbe2F0316DF893fd58CE46AA4d` |
+| Test USDC SAC | Stellar testnet (7 dp) | `CBIELTK6YBZJU5UP2WWQEUCYKLPU6AUNZ2BQ4WWFEIE3USCIHMXQDAMA` (issuer `GBBD47IF6LWK7P7MDEVSCWR7DPUWV3NY3DTQEVFL4NAT4AQH3ZLLFLA5`) |
+| Seller (and Stellar settlement owner) | Stellar testnet | `GD6VVZJ2KFQEAI742LSWMKBJCICBE2S4KJDJOHHDQUX2N5BBNQ2SJJ26` · [account](https://stellar.expert/explorer/testnet/account/GD6VVZJ2KFQEAI742LSWMKBJCICBE2S4KJDJOHHDQUX2N5BBNQ2SJJ26) |
+| Demo agent | Arbitrum Sepolia | `0x449FE2D2c2f40223Ca2F9AF1e181b58D7307bD1c` · [Arbiscan](https://sepolia.arbiscan.io/address/0x449FE2D2c2f40223Ca2F9AF1e181b58D7307bD1c) |
+| Router owner / deployer | Arbitrum Sepolia | `0x30d1e018A914Bd5cc635E4eDE91fc3fD1852F2b7` · [Arbiscan](https://sepolia.arbiscan.io/address/0x30d1e018A914Bd5cc635E4eDE91fc3fD1852F2b7) |
+
+Peers are set in both directions: router `stellarPeer` = `0x7040b13f4b79a72e6ccc7a3d03bab33d7eee9f24e6f6f4e71ebb8243d20d4dea`; settlement `evm_router` = `0x000000000000000000000000e2c21c28542aef3709c57f18d4286b492a42b0ad` for EID `40231`.
+
+Current owner-set `lzReceive` option: **700,000,000 gas**, encoded as `0x00030100110100000000000000000000000029b92700` (set in Arbitrum tx [`0x85d691de…`](https://sepolia.arbiscan.io/tx/0x85d691dead652e184e5b2c0476e4e59f9fa810f3529be2ca20ec66a7450e324d)). With this option the LayerZero quote is about 0.00647384 ETH per payment; see [Measured cost and latency](#measured-cost-and-latency).
+
+### Verification status (honest)
+
+- **`PassportRouter`: verified on Sourcify.** Sourcify reports `exact_match` for both creation and runtime bytecode, verified `2026-12-22T10:51:56Z`, matchId `62950638` (check it at [Sourcify lookup](https://sourcify.dev/#/lookup/0xe2C21C28542aEF3709C57f18D4286b492a42B0AD) or the [Sourcify v2 API](https://sourcify.dev/server/v2/contract/421614/0xe2C21C28542aEF3709C57f18D4286b492a42B0AD)). Source is [`contracts-evm/src/PassportRouter.sol`](contracts-evm/src/PassportRouter.sol), solc `0.8.24`, optimizer on, 200 runs. I did not confirm Arbiscan source-code status; Sourcify is the verification used here.
+- **`PassportSettlement`: not source-verified.** The Stellar CLI available here (25.1.0) has no `verify` command, and no explorer source verification was done. The source is [`contracts-stellar/passport-settlement`](contracts-stellar/passport-settlement); it built with `cargo build --target wasm32v1-none --release -p passport-settlement` (WASM 55,273 bytes at deploy). The Stellar Expert link above shows the deployed contract and its deploy transaction; treat the WASM as unverified source.
+- **LayerZero EIDs and endpoints:** `npm run doctor` checks the LayerZero deployments registry (`https://metadata.layerzero-api.com/v1/metadata/deployments`) and finds EID `40231` under `arbsep-testnet` and EID `40600` under `stellar-testnet` (both v2 entries). Those v2 registry entries do not publish endpoint addresses, so the endpoint addresses above come from the registry resolution recorded in `deployments/testnet.json` and from on-chain peer/config checks, not from a registry endpoint field.
+- The router's constructor arguments (owner, EndpointV2, USDC, Stellar EID, zero peer at deploy, initial 2,000,000 gas option) are in [`scripts/deploy-evm.ts`](scripts/deploy-evm.ts). The peer and gas option were set later by owner transactions listed in [`docs/evidence.md`](docs/evidence.md).
+
+## Flow links (real testnet transactions)
+
+All links are from [`docs/evidence.md`](docs/evidence.md), where the full details and fees are recorded.
+
+- **Day-2 gate (`npm run gate:pay`), 0.25 USDC settled:** [Arb tx](https://sepolia.arbiscan.io/tx/0x54a107cdf7d868c1c3262488a6fd77d295ace333b5c47da74b9e0901be0a5e65) · [LayerZero Scan](https://testnet.layerzeroscan.com/tx/0x54a107cdf7d868c1c3262488a6fd77d295ace333b5c47da74b9e0901be0a5e65) (invoice `0x3a61a3f6…`, `is_paid` true in 31 s).
+- **Day-2 gate, second payment:** [Arb tx](https://sepolia.arbiscan.io/tx/0xa02d8d199e5a16ca4abf75291d6ace8f38bb0b61b5cb089b1dc4e2ec52a19032) · [LayerZero Scan](https://testnet.layerzeroscan.com/tx/0xa02d8d199e5a16ca4abf75291d6ace8f38bb0b61b5cb089b1dc4e2ec52a19032) (27 s, Arb gas fee 0.00000679 ETH).
+- **Step-3 CLI (`passport-fetch`) against a local seller:** [Arb tx](https://sepolia.arbiscan.io/tx/0xfad1782792b4bfc4c5c0fe878e8ee18128d5cf207e2765260d97e1354935c34d) · [LayerZero Scan](https://testnet.layerzeroscan.com/tx/0xfad1782792b4bfc4c5c0fe878e8ee18128d5cf207e2765260d97e1354935c34d) (402 -> pay -> 202 -> 200 in 49 s).
+- **Dashboard demo run (`POST /api/demo/run`):** [Arb tx](https://sepolia.arbiscan.io/tx/0x58202543299fbd16ba7fdb70dc84d98bb7489c35b146eb7818747da9185a28e2) · [LayerZero Scan](https://testnet.layerzeroscan.com/tx/0x58202543299fbd16ba7fdb70dc84d98bb7489c35b146eb7818747da9185a28e2) (200 OK in 34 s).
+- **Hosted demo run (after receipt `stellarTx` fix):** [Arb tx](https://sepolia.arbiscan.io/tx/0x872e34a9588aa2831857873c199825f7506a4853e2fdd99cb5aea0d6e110a9c3) · [LayerZero Scan](https://testnet.layerzeroscan.com/tx/0x872e34a9588aa2831857873c199825f7506a4853e2fdd99cb5aea0d6e110a9c3) · [Stellar tx](https://stellar.expert/explorer/testnet/tx/a944b67543dad1dd2b6c8d2180117bb62cf063b6d7888d35d416f9230ea67462) (47 s from challenge to served; all three links on the receipt).
+- **Final `npm run e2e` run 1 (hosted):** [Arb tx](https://sepolia.arbiscan.io/tx/0x9234a74c26a9b59f018edb019f98a5773e46226760d088d0bb62f0115ad42ba9) · [LayerZero Scan](https://testnet.layerzeroscan.com/tx/0x9234a74c26a9b59f018edb019f98a5773e46226760d088d0bb62f0115ad42ba9) · [Stellar tx](https://stellar.expert/explorer/testnet/tx/5ed0d896c6032917d17ea220aedb61ff8dd040a961846fa38a56241310fe2c45) (invoice `0x5c6c2fde…`, delivered by the executor, 39.2 s end-to-end).
+- **Final `npm run e2e` run 2 (hosted):** [Arb tx](https://sepolia.arbiscan.io/tx/0x03d36f0cfcf1a1b7a959a0328b7ed3a094d95419040db461fb0fa4eb46758d3d) · [LayerZero Scan](https://testnet.layerzeroscan.com/tx/0x03d36f0cfcf1a1b7a959a0328b7ed3a094d95419040db461fb0fa4eb46758d3d) · [Stellar tx](https://stellar.expert/explorer/testnet/tx/eea71d51db2156390ac0029c000d8641ae91a76123273ffaf34b5e1ef659a9b3) (invoice `0x344ee027…`, delivered by the executor, 32.9 s end-to-end).
+- **Manual retry of a stuck message during a Stellar fee surge:** [Stellar tx](https://stellar.expert/explorer/testnet/tx/88889078e2f148034b381188e06be2b3e9c741ef02cfb7613d2f47de582f3892) (invoice `0xe430cb44…`, owner called `lz_receive` with the verified GUID and payload; fee 7.52 XLM; seller +0.25 USDC; hosted seller then served it). Other manual retries: `d2cbac75…` (14.46 XLM), `e7e2e9a2…` (20.38 XLM), `7096203c…` (23.78 XLM); all are in `docs/evidence.md`.
+
+Earlier failed executor deliveries and their fixes are also recorded in `docs/evidence.md` and `docs/spikes.md` S5.
+
+## Measured cost and latency
+
+Measured on testnet from the two final `npm run e2e` runs on the hosted seller (2026-12-22). Full rows and notes: [`docs/cost-latency.md`](docs/cost-latency.md).
+
+| Run | Arb gas fee (ETH) | LayerZero fee (ETH) | Stellar fee (XLM) | Paid -> settled (s) | End-to-end (s) |
+|---|---|---|---|---|---|
+| e2e hosted run 1 | 0.000006919 | 0.00647384 | 23.1279 (231,279,615 stroops) | 33 | 39.2 |
+| e2e hosted run 2 | 0.000006915 | 0.00647384 | 23.1279 (231,279,615 stroops) | 28 | 32.9 |
+
+How to read these numbers:
+
+- **Arb gas fee** is paid by the agent (about 7e-6 ETH per `pay()` on Arbitrum Sepolia testnet). The agent pays nothing on Stellar.
+- **LayerZero fee** is paid from the router's ETH float. It is set by the `lzReceive` gas option: 0.00093 ETH at 100M gas, 0.00185 ETH at 200M, 0.00463 ETH at 500M, 0.00647 ETH at 700M. The final runs used the 700M option because the Stellar testnet fee surge on Dec 22 made lower options fail executor simulation.
+- **Stellar fee** is paid by the LayerZero executor on the normal path (23.13 XLM per delivery during the surge) and by the contract owner on a manual `lz_receive` retry. Earlier deliveries cost 2.19, 5.20 and 7.52 XLM; manual retries cost 7.52, 14.46, 20.38 and 23.78 XLM.
+- **End-to-end** is 402 challenge to 200 body. Earlier runs: 27-31 s (day-2 gate, Arb tx to `is_paid`), 34 s (dashboard demo), 47-49 s (step-3 CLI and hosted demo).
+- **Seller +0.25 USDC** on Stellar for each settled invoice; the vault decreases by 0.25 USDC.
+
+At the time of writing the router float is 0.017642 ETH (floor 0.005, target 0.01), the vault is 7.75 USDC (floor 5, target 10, so `npm run doctor` warns), the demo agent has 15.5 USDC and 0.001068 ETH, and the seller has 2144.7998777 USDC. The router holds 4.5 USDC collected from all paid attempts (`usdcCollected`); the owner can withdraw it.
+
+## Trust model
+
+- **The Stellar contract decides what is paid.** The seller reads `is_paid(invoiceId)` and `get_payment(invoiceId)` from `PassportSettlement` and checks that the seller and amount7 match the invoice. The `PAYMENT-SIGNATURE` header is only a hint; the seller never serves on a header alone.
+- **The router builds the message.** The agent sends only `(invoiceId, stellarSeller, amount6)`. It cannot choose the destination contract, peer, options or message layout.
+- **LayerZero peer check is the gate.** On Stellar, only the configured router peer on the configured source EID `40231` can call `__lz_receive` (the OApp checks executor auth, origin and peer, and clears the payload from EndpointV2). The payload hash on EndpointV2 was matched against the LayerZero proof hash on manual retries.
+- **Fail closed and atomic.** Any failed check reverts. A failed `lz_receive` moves no partial funds; the message stays undelivered and retryable. `pay()` marks `used[invoiceId]` before the transfer and sends in the same transaction.
+- **Single use.** `used[invoiceId]` blocks a second `pay()` on Arbitrum (`InvoiceUsed`). `payment[invoiceId]` blocks a second settlement on Stellar (`AlreadyPaid`). A settlement checks the per-invoice cap (default 1 USDC, owner max 10 USDC), the seller and the amount.
+- **Operator-funded liquidity.** The Stellar vault is funded with test USDC from the operator (target 10 USDC, floor 5). The router ETH float that pays LayerZero fees is also funded by the operator (target 0.01 ETH, floor 0.005). The seller and the settlement owner are the same Stellar account in this deployment.
+- **Owner powers.** The router owner (`0x30d1…`) can call `setPeer`, `setOptions`, `pause`/`unpause`, `withdrawGas` and `withdrawUSDC`. The Stellar owner (the seller account) can call `set_peer`, `set_paused`, `set_max_invoice_amount` and `withdraw` from the vault. These are trusted operator powers; there is no governance, timelock or multi-sig.
+- **Refunds.** There is no automatic refund path. If delivery fails, the funds stay in the router; recovery is manual by the owner (deliver the message or `withdrawUSDC`).
+- **No audit, no mainnet.** The contracts, scripts and app have not been audited.
+
+## Honest limits
+
+- **Testnet only.** Arbitrum Sepolia and Stellar testnet with test USDC. Fees, latencies and balances are testnet observations and do not predict mainnet costs.
+- **Custom payment scheme.** The `402` response has the x402 v2 shape, but the only scheme is the custom `passport` scheme. This is not "any x402 API works": the paid resource here is `/api/premium/asset-report` served by the included seller middleware.
+- **Operator-run, not trustless.** The vault and the ETH float are operator-funded. The owner has pause, peer, options, withdrawal and cap powers. The operator also pays the LayerZero delivery fee and, on a manual retry, the Stellar fee.
+- **Stellar testnet fee surges break automatic delivery.** On Dec 22, 2026 the Stellar testnet fee surge made the LayerZero executor simulation fail at the 2M, 100M, 200M and 350M gas options (`Gas limit exceeded: simulated … stroops > profiled … stroops`). Each failed delivery left the invoice `proof_received` and its 0.25 USDC in the router until the owner manually called `lz_receive` (four manual retries: 7.52, 14.46, 20.38 and 23.78 XLM in Stellar fees). The owner raised the option to 700M gas, which raises the LayerZero fee to about 0.00647 ETH per payment, and topped up the float with faucet ETH. There is no automatic retry script in this repo; the manual retry was done with the Stellar CLI (commands described in `docs/evidence.md` and `docs/spikes.md` S5). A stuck invoice can always be settled by the owner, but that needs operator action.
+- **Contract verification is partial.** `PassportRouter` is verified on Sourcify (exact match). `PassportSettlement` is not source-verified (Stellar CLI 25.1.0 has no verify command; no explorer verification was done).
+- **Not all planned tooling exists.** There is no CI workflow file, no `scripts/retry-lz.ts`, no `scripts/build-options.ts` helper and no `npm run demo` one-command script in this repository yet. Tests are run with `npm test` (Vitest, 39 tests in `packages/sdk` and `apps/web`), `npm run typecheck` and `npm run build`.
+- **No stretch features.** Batching, a no-change proxy, CCTP refill, Ethereum Sepolia as a second EVM chain, and gasless permits are not built. One message carries one invoice. The app uses a single Next.js process and a local SQLite file.
+- **Hosted demo limits.** The hosted demo button runs one flow at a time with a 20 s cooldown and a daily cap (`DEMO_DAILY_RUNS=100`). It pauses when the agent has less than 0.25 USDC or no ETH, or when the float/vault falls below the floors, or when LayerZero delivery fails.
+- **The vault is below target at the time of writing.** The vault has 7.75 USDC; the target is 10 USDC, so `npm run doctor` reports one warning (it still passes; the floor is 5 USDC). Run `npm run fund` to top up from the Stellar owner's USDC.
+- **Observed latency is tens of seconds.** Delivery took 27-49 s in normal runs on Dec 22; during the surge, failed deliveries took up to 180 s to time out at the client (`passportFetch` default) and then needed a manual retry. The seller caps a paid request at 300 s (`maxTimeoutSeconds`).
+
+## Run it locally
+
+Requirements: Node `>= 22.12`, npm, Foundry (`forge`, `cast`), Rust `1.91.0` with target `wasm32v1-none`, the Stellar CLI (`stellar`), and an Arbitrum Sepolia RPC. The deployment here used Node 24.22.1, Foundry 1.5.1-stable, Rust 1.91.0, Stellar CLI 25.1.0 (docs pin 30.0.1, which was not available in the build environment), Solidity 0.8.24, `@stellar/stellar-sdk` 17.4.x, viem 2.x, zod 3.x, Next.js 16.5.3 and React 19.3.1.
+
+```bash
+npm install
+
+# Contracts and deploy (testnet only; needs the env vars named below)
+npm run build:evm
+npm run build:stellar
+npm run deploy:evm
+npm run deploy:stellar
+npm run set-peers
+npm run fund
+
+# Seller app (Next.js) on http://localhost:3000
+npm run dev
+npm run build
+
+# Checks and evidence
+npm test
+npm run typecheck
+npm run doctor                                   # local health checks
+npm run doctor -- --remote <seller-url>          # hosted health checks
+npm run e2e -- --url <seller-url>                # full testnet flow; appends evidence
+npm run gate:pay                                 # day-2 gate payment
+npm run passport-fetch -- <paid-api-url>         # SDK client CLI
+
+# Deployed builds
+npm run build:evm && npm run build:stellar
+```
+
+Environment variables (names only; never commit values; copy `.env.example` if present or create `.env`):
+
+- `DEMO_AGENT_PRIVATE_KEY` (Arbitrum Sepolia key for the demo agent; needed by `doctor`, `e2e`, `fund`, `gate:pay` and the web app)
+- `DEPLOYER_PRIVATE_KEY` (Arbitrum Sepolia key of the router owner/deployer; needed by deploy, `set-peers`, `fund` and web3 owner actions)
+- `STELLAR_DEPLOY_SECRET` (Stellar secret of the settlement owner/seller; needed by deploy, `fund` and owner actions)
+- `ARBITRUM_RPC_URL`, `STELLAR_RPC_URL` (optional overrides)
+- `DATA_DIR` (SQLite directory; defaults to `./data`), `PORT`, `PUBLIC_URL`
+- `HOSTED_DEMO=1`, `DEMO_DAILY_RUNS` (hosted demo button settings; see `Dockerfile` and `railway.json`)
+
+`npm run doctor` thresholds (AGENTS.md fixed numbers): router float fails below 0.005 ETH and warns below 0.01 ETH; vault fails below 5 USDC and warns below 10 USDC. `e2e` needs the seller to be healthy and funded.
+
+## Repository layout
+
+- `contracts-evm/` - `PassportRouter` (Solidity, Foundry tests in `test/`)
+- `contracts-stellar/` - `PassportSettlement` OApp (Rust), plus the day-1 spike crates
+- `packages/sdk/` - shared codec, x402 challenge, EVM and Stellar readers, seller middleware, SQLite store, client, `passport-fetch`
+- `apps/web/` - dashboard, seller API, receipt page/API, demo agent, health route
+- `scripts/` - `deploy-evm`, `deploy-stellar`, `set-peers`, `fund`, `gate-pay`, `doctor`, `e2e`
+- `deployments/testnet.json` - public addresses, EIDs, options and demo amounts (no secrets)
+- `docs/` - `evidence.md` (all testnet proofs), `spikes.md` (day-1 spikes and S5 notes), `cost-latency.md` (measured fees and latency)
+- `Dockerfile`, `railway.json` - hosted demo deployment
+
+## Docs
+
+- [`docs/evidence.md`](docs/evidence.md) - every testnet flow, transaction, fee and manual retry, with links.
+- [`docs/cost-latency.md`](docs/cost-latency.md) - measured cost and latency table and notes.
+- [`docs/spikes.md`](docs/spikes.md) - spike results, versions and the S5 fee-surge history.
+- [`ARCHITECTURE.md`](ARCHITECTURE.md), [`PRD.md`](PRD.md), [`AGENTS.md`](AGENTS.md) - design, requirements and working agreement.
