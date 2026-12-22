@@ -275,6 +275,20 @@ function appendEvidence(line: string): void {
   writeFileSync(evidencePath, `${current}${prefix}${line}\n`);
 }
 
+function redactSecrets(text: string): string {
+  let out = text;
+  for (const name of [
+    "DEPLOYER_PRIVATE_KEY",
+    "STELLAR_DEPLOY_SECRET",
+    "DEMO_AGENT_PRIVATE_KEY",
+    "OPERATOR_STELLAR_SECRET",
+  ]) {
+    const value = process.env[name];
+    if (value) out = out.split(value).join("<redacted>");
+  }
+  return out;
+}
+
 function sleep(ms: number): Promise<void> {
   return new Promise((resolveSleep) => setTimeout(resolveSleep, ms));
 }
@@ -483,7 +497,7 @@ async function main(): Promise<void> {
         passphrase,
         send: false,
         fn: "is_paid",
-        args: ["--invoice_id", invoiceHex],
+        args: ["--invoice_id", JSON.stringify(invoiceHex)],
       });
       paid = lastLine(output).replace(/["']/g, "").trim() === "true";
       lastError = "";
@@ -515,7 +529,7 @@ async function main(): Promise<void> {
     passphrase,
     send: false,
     fn: "get_payment",
-    args: ["--invoice_id", invoiceHex],
+    args: ["--invoice_id", JSON.stringify(invoiceHex)],
   });
   const paymentText = paymentRaw.replace(/\s+/g, " ");
   if (!paymentText.includes(seller)) {
@@ -560,6 +574,6 @@ async function main(): Promise<void> {
 }
 
 main().catch((error: unknown) => {
-  console.error(error instanceof Error ? error.message : String(error));
+  console.error(redactSecrets(error instanceof Error ? error.message : String(error)));
   process.exit(1);
 });

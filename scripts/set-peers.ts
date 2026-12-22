@@ -119,10 +119,33 @@ function accountFromSecret(secret: string): string {
 }
 
 function normalizeHex(value: string): string {
-  return value.toLowerCase().replaceAll("0x", "");
+  return (value.trim().split(/\s+/)[0] ?? "").toLowerCase().replaceAll("0x", "");
+}
+
+function redactSecrets(text: string): string {
+  let out = text;
+  for (const name of [
+    "DEPLOYER_PRIVATE_KEY",
+    "STELLAR_DEPLOY_SECRET",
+    "DEMO_AGENT_PRIVATE_KEY",
+    "OPERATOR_STELLAR_SECRET",
+  ]) {
+    const value = process.env[name];
+    if (value) out = out.split(value).join("<redacted>");
+  }
+  return out;
 }
 
 loadEnv();
+
+process.on("uncaughtException", (error: unknown) => {
+  console.error(redactSecrets(error instanceof Error ? error.message : String(error)));
+  process.exit(1);
+});
+process.on("unhandledRejection", (error: unknown) => {
+  console.error(redactSecrets(error instanceof Error ? error.message : String(error)));
+  process.exit(1);
+});
 
 const deployments = JSON.parse(readFileSync(deploymentsPath, "utf8")) as Deployments;
 const arb = deployments.arbitrumSepolia;
@@ -188,7 +211,7 @@ execFileSync(
     "--eid",
     String(arb.eid),
     "--peer",
-    routerPeer.slice(2),
+    JSON.stringify(routerPeer.slice(2)),
     "--operator",
     stellarOwner,
   ],
@@ -209,7 +232,7 @@ const evmEidView = execFileSync(
 if (normalizeHex(evmPeerView) !== normalizeHex(settlementPeer)) {
   throw new Error(`Router stellarPeer mismatch: got ${evmPeerView}, expected ${settlementPeer}`);
 }
-if (evmEidView !== String(stellar.eid)) {
+if (evmEidView.split(/\s+/)[0] !== String(stellar.eid)) {
   throw new Error(`Router stellarEid mismatch: got ${evmEidView}, expected ${stellar.eid}`);
 }
 
