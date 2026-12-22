@@ -10,6 +10,7 @@ Each row is one full flow: 402 challenge -> 0.25 USDC `pay()` on Arbitrum Sepoli
 |---|---|---|---|---|---|---|---|
 | 2026-12-22 12:33 UTC | hosted run 1 (web-production-809eb8a8.up.railway.app) | 0.000006919 | 0.00647384 | 33 | 23.1279 (231279615 stroops) | 39.2 | [Arb](https://sepolia.arbiscan.io/tx/0x9234a74c26a9b59f018edb019f98a5773e46226760d088d0bb62f0115ad42ba9) [LZ](https://testnet.layerzeroscan.com/tx/0x9234a74c26a9b59f018edb019f98a5773e46226760d088d0bb62f0115ad42ba9) [Stellar](https://stellar.expert/explorer/testnet/tx/5ed0d896c6032917d17ea220aedb61ff8dd040a961846fa38a56241310fe2c45) |
 | 2026-12-22 12:34 UTC | hosted run 2 (web-production-809eb8a8.up.railway.app) | 0.000006915 | 0.00647384 | 28 | 23.1279 (231279615 stroops) | 32.9 | [Arb](https://sepolia.arbiscan.io/tx/0x03d36f0cfcf1a1b7a959a0328b7ed3a094d95419040db461fb0fa4eb46758d3d) [LZ](https://testnet.layerzeroscan.com/tx/0x03d36f0cfcf1a1b7a959a0328b7ed3a094d95419040db461fb0fa4eb46758d3d) [Stellar](https://stellar.expert/explorer/testnet/tx/eea71d51db2156390ac0029c000d8641ae91a76123273ffaf34b5e1ef659a9b3) |
+| 2026-12-22 13:33 UTC | clean-clone e2e (web-production-809eb8a8.up.railway.app) | 0.000008034 | 0.00647384 | 41 | 31.0399 (310399761 stroops) | 46.2 | [Arb](https://sepolia.arbiscan.io/tx/0x0162cd96964af8a6817640e6a3f4d326d15f227b250434734e2de95ea247196e) [LZ](https://testnet.layerzeroscan.com/tx/0x0162cd96964af8a6817640e6a3f4d326d15f227b250434734e2de95ea247196e) [Stellar](https://stellar.expert/explorer/testnet/tx/f1d8dd120b68d1e039587fc3dddce39a0ebcf2fcf8b4db1df7c8e4b9a9145ce1) |
 <!-- e2e-rows -->
 
 ## Notes on the columns
@@ -23,7 +24,7 @@ Each row is one full flow: 402 challenge -> 0.25 USDC `pay()` on Arbitrum Sepoli
 
 ## Failed deliveries and retries (cost note)
 
-When the LayerZero executor simulation fails during a Stellar fee surge, the Arbitrum `pay()` transaction still succeeds: the agent pays 0.25 USDC and the router pays the LayerZero native fee from its float, but the Stellar settlement message is not delivered. The invoice stays `proof_received` at the seller and its 0.25 USDC stays in the router (`usdcCollected`). Delivery then needs a manual `lz_receive` from the contract owner (owner pays the Stellar fee) or an owner `withdrawUSDC`. This happened on Dec 22 to invoices `0xe430cb44...`, `0x4cf9b003...`, `0x7dca5359...` and `0x60f7857e...` (see `docs/evidence.md`). Two more paid attempts (`0x78d02589...`, `0x67a994bd...`) were served during e2e script debugging. The router holds 4.5 USDC collected from all paid attempts at the time of writing; the owner can withdraw it.
+When the LayerZero executor simulation fails during a Stellar fee surge, the Arbitrum `pay()` transaction still succeeds: the agent pays 0.25 USDC and the router pays the LayerZero native fee from its float, but the Stellar settlement message is not delivered. The invoice stays `proof_received` at the seller and its 0.25 USDC stays in the router (`usdcCollected`). Delivery then needs a manual `lz_receive` from the contract owner (owner pays the Stellar fee) or an owner `withdrawUSDC`. This happened on Dec 22 to invoices `0xe430cb44...`, `0x4cf9b003...`, `0x7dca5359...` and `0x60f7857e...` (see `docs/evidence.md`). Two more paid attempts (`0x78d02589...`, `0x67a994bd...`) were served during e2e script debugging. The router holds 4.75 USDC collected from all paid attempts at the time of writing; the owner can withdraw it.
 
 Another consequence of the surge: the two OpenFaucet proof-of-work claims used to top up the float (0.018 ETH to the deployer and 0.02 ETH to the demo agent; 0.038 ETH total) were needed because the higher gas option raised the LayerZero fee about 7x above the 100M setting (0.00093 -> 0.00647 ETH).
 
@@ -36,11 +37,11 @@ These are recorded with transaction links in `docs/evidence.md`:
 - Dashboard demo run (`POST /api/demo/run`): 34 s.
 - Hosted demo runs on `https://web-production-809eb8a8.up.railway.app`: end-to-end 47-48 s; Stellar fee observed at 21,870,000 stroops (2.19 XLM), 51,970,000 stroops (5.20 XLM) and 75,198,570 stroops (7.52 XLM, manual retry) earlier during the Stellar fee surge.
 
-## Balances at the time of writing (2026-12-22, after the vault top-up)
+## Balances at the time of writing (2026-12-22, after the clean-clone e2e run and top-up)
 
-- Router ETH float: 0.017642 ETH (floor 0.005, target 0.01).
-- Settlement vault: 10 USDC (floor 5, target 10). `npm run fund` moved 2.25 USDC from the seller/owner into the vault on 2026-12-22 (Stellar tx `02abca7946c4533c6a8b8d56fb9cc07f398339f17f1a6392c9ded97ffe6e7da7`), raising it from 7.75 to 10 USDC.
-- Seller: 2142.5498777 USDC on Stellar testnet (after the 2.25 USDC top-up) and 8834.2151407 XLM.
-- Demo agent: 15.5 USDC and 0.001068 ETH on Arbitrum Sepolia.
-- Router `usdcCollected`: 4.5 USDC.
+- Router ETH float: 0.011168 ETH (floor 0.005, target 0.01); the clean-clone e2e run on 2026-12-22 took it from 0.017642 to 0.011168 ETH.
+- Settlement vault: 10 USDC (floor 5, target 10). `npm run fund` moved 2.25 USDC into the vault earlier on 2026-12-22 (Stellar tx `02abca7946c4533c6a8b8d56fb9cc07f398339f17f1a6392c9ded97ffe6e7da7`, 7.75 -> 10 USDC) and another 0.25 USDC after the clean-clone e2e run (Stellar tx `b6df8ec83203d1c4c59c62271330bd5138e12138b181d48f980396ff22871f52`, 9.75 -> 10 USDC).
+- Seller: 2142.5498777 USDC on Stellar testnet and 8834.2144517 XLM.
+- Demo agent: 15.25 USDC and 0.00106 ETH on Arbitrum Sepolia (it paid 0.25 USDC and gas for the clean-clone e2e run).
+- Router `usdcCollected`: 4.75 USDC.
 - `npm run doctor`: local 11 checks, 11 ok, 0 warn, 0 fail; remote 8 checks, 8 ok, 0 warn, 0 fail.
