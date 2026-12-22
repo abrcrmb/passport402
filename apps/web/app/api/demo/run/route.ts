@@ -8,13 +8,15 @@ import {
 import { runDemoCall } from "@/lib/demo-agent";
 import { getInvoiceDb } from "@/lib/db";
 import {
+  clientIpOf,
   dayStartUtc,
   evaluateDemoGate,
-  hostnameOf,
+  ipHashOf,
   isAllowedOrigin,
   requestOriginOf,
+  trustedHostnameOf,
 } from "@/lib/demo-controls";
-import { demoDailyRuns, hostedDemoEnabled, publicUrl } from "@/lib/env";
+import { demoDailyRuns, demoIpDailyRuns, hostedDemoEnabled, publicUrl } from "@/lib/env";
 import { unixNow } from "@/lib/format";
 import { links } from "@/lib/links";
 
@@ -38,21 +40,33 @@ function blocked(result: Exclude<Awaited<ReturnType<typeof evaluateDemoGate>>, {
 
 export async function POST(request: Request): Promise<Response> {
   const headers = request.headers;
-  const requestOrigin = requestOriginOf(headers, request.url);
-  if (!isAllowedOrigin(headers.get("origin"), requestOrigin, publicUrl())) {
+  const hostedDemo = hostedDemoEnabled();
+  const configuredPublicUrl = publicUrl();
+  // When PUBLIC_URL is set it is the only trusted origin and host name. A
+  // client-supplied Host header cannot make a public host look local.
+  const requestOrigin = configuredPublicUrl || requestOriginOf(headers, request.url);
+  if (!isAllowedOrigin(headers.get("origin"), requestOrigin, configuredPublicUrl, hostedDemo)) {
     return Response.json({ ok: false, error: "Cross-origin requests are not allowed." }, { status: 403 });
   }
 
-  const hostname = hostnameOf(headers.get("host") || new URL(request.url).host);
-  const hostedDemo = hostedDemoEnabled();
+  const hostname = trustedHostnameOf(
+    configuredPublicUrl,
+    headers.get("host") || new URL(request.url).host,
+  );
   const db = getInvoiceDb();
   const now = unixNow();
+  const dayStart = dayStartUtc(now);
   const lastRunAt = Number(db.kvGet("demo_last_run_at") ?? 0);
   const dailyCap = demoDailyRuns();
-  const runsToday = db.countDemoRunsSince(dayStartUtc(now));
+  const runsToday = db.countDemoRunsSince(dayStart);
   const agent = getDemoAgent();
+  // Per-client cap: one address cannot spend the whole daily budget. Only a
+  // hash of the address is stored.
+  const ipHash = ipHashOf(clientIpOf(headers) || "unknown", configuredPublicUrl || "passport402-demo");
+  const ipDailyCap = demoIpDailyRuns();
+  const ipRunsToday = db.countDemoIpRunsSince(ipHash, dayStart);
 
-  // Cheap checks first: host, lock, cooldown, daily cap, key. No RPC calls yet.
+  // Cheap checks first: host, origin, lock, cooldown, caps, key. No RPC calls yet.
   const cheap = evaluateDemoGate({
     hostname,
     hostedDemo,
@@ -61,6 +75,8 @@ export async function POST(request: Request): Promise<Response> {
     lastRunAt,
     runsToday,
     dailyCap,
+    ipRunsToday,
+    ipDailyCap,
     agentConfigured: agent !== null,
     agentFundsOk: true,
     ethFloatOk: true,
@@ -92,6 +108,8 @@ export async function POST(request: Request): Promise<Response> {
       lastRunAt,
       runsToday,
       dailyCap,
+      ipRunsToday,
+      ipDailyCap,
       agentConfigured: agent !== null,
       agentFundsOk: health.checks.agentFundsOk,
       ethFloatOk: health.checks.ethFloatOk,
@@ -102,6 +120,7 @@ export async function POST(request: Request): Promise<Response> {
 
     db.kvSet("demo_last_run_at", String(now));
     db.insertDemoRun({ at: now, status: "running" });
+    db.insertDemoIpRun(ipHash, now);
 
     try {
       const result = await runDemoCall(publicUrl() || requestOrigin);

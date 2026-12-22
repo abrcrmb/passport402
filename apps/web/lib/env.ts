@@ -13,6 +13,11 @@ export function demoDailyRuns(): number {
   return Number.isFinite(value) && value > 0 ? Math.floor(value) : 100;
 }
 
+export function demoIpDailyRuns(): number {
+  const value = Number(process.env.DEMO_IP_DAILY_RUNS || "3");
+  return Number.isFinite(value) && value > 0 ? Math.floor(value) : 3;
+}
+
 export function hostedDemoEnabled(): boolean {
   return process.env.HOSTED_DEMO === "1";
 }

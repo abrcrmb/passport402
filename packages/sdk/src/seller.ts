@@ -198,7 +198,9 @@ export function withPassport(handler: PassportHandler, options: WithPassportOpti
 
   return async function passportMiddleware(request: Request): Promise<Response> {
     const url = new URL(request.url);
-    const resource = options.resource ?? url.pathname;
+    // The paid resource includes the query string. One payment covers only the
+    // URL (path and query) that was challenged, not other query values.
+    const resource = `${options.resource ?? url.pathname}${url.search}`;
 
     const signature = request.headers.get(PAYMENT_SIGNATURE_HEADER);
     if (!signature) {
@@ -217,20 +219,38 @@ export function withPassport(handler: PassportHandler, options: WithPassportOpti
     if (!invoice) {
       return createChallengeInvoice(request, resource, "Unknown payment proof; pay this new invoice");
     }
-    if (invoice.resource !== resource) {
+    // Legacy rows stored only the path. They still match, but only by path.
+    const legacyPathOnly = !invoice.resource.includes("?") && invoice.resource === url.pathname;
+    if (invoice.resource !== resource && !legacyPathOnly) {
       return jsonResponse(
         { error: "Payment proof is for a different resource", invoiceId },
         403,
       );
     }
 
-    if (
+    // The proof must carry the payment tx hash stored for this invoice.
+    // The invoice id alone is not enough to read a cached body.
+    const proofTx = proof.payload.txHash ? proof.payload.txHash.toLowerCase() : null;
+    const expectedTx = invoice.baseTx ? invoice.baseTx.toLowerCase() : null;
+    const txMatches = proofTx !== null && expectedTx !== null && proofTx === expectedTx;
+    if (expectedTx !== null && !txMatches) {
+      return jsonResponse(
+        {
+          error: "Payment proof must include the transaction hash for this invoice",
+          invoiceId: invoice.id,
+        },
+        403,
+      );
+    }
+
+    const servedCacheFresh =
       invoice.status === "served" &&
       invoice.servedAt !== null &&
       invoice.servedPayload !== null &&
-      now() - invoice.servedAt <= SERVED_CACHE_SECONDS
-    ) {
-      return new Response(invoice.servedPayload, {
+      now() - invoice.servedAt <= SERVED_CACHE_SECONDS;
+
+    if (servedCacheFresh && txMatches) {
+      return new Response(invoice.servedPayload as string, {
         status: 200,
         headers: { "content-type": "application/json; charset=utf-8" },
       });
@@ -270,10 +290,24 @@ export function withPassport(handler: PassportHandler, options: WithPassportOpti
       payment.seller !== invoice.seller ||
       payment.amount7 !== BigInt(invoice.price7)
     ) {
-      return jsonResponse(
-        { error: "Payment does not match this invoice", invoiceId: invoice.id },
-        403,
+      // This invoice was paid with the wrong seller or amount (for example a
+      // griefer used it first). Mark it failed and offer a fresh invoice, so
+      // the client can pay again instead of getting 403 forever.
+      store.updateInvoice(invoice.id, { status: "failed" });
+      return createChallengeInvoice(
+        request,
+        resource,
+        "Payment does not match this invoice; pay this new invoice",
       );
+    }
+
+    // A legacy served row with no stored tx hash was just checked on-chain.
+    // Return its cached body without running the handler again.
+    if (servedCacheFresh) {
+      return new Response(invoice.servedPayload as string, {
+        status: 200,
+        headers: { "content-type": "application/json; charset=utf-8" },
+      });
     }
 
     let settlementTx: string | null = null;
@@ -289,6 +323,7 @@ export function withPassport(handler: PassportHandler, options: WithPassportOpti
       status: "paid",
       paidAt: now(),
       ...(settlementTx ? { stellarTx: settlementTx } : {}),
+      ...(proof.payload.txHash && !invoice.baseTx ? { baseTx: proof.payload.txHash } : {}),
     });
 
     let result: Response | PassportHandlerResult;

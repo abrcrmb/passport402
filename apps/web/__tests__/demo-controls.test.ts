@@ -1,13 +1,16 @@
 import { describe, expect, it } from "vitest";
 import {
   DEMO_COOLDOWN_SECONDS,
+  clientIpOf,
   cooldownRemaining,
   dayStartUtc,
   evaluateDemoGate,
   hostnameOf,
+  ipHashOf,
   isAllowedOrigin,
   isLocalHostname,
   requestOriginOf,
+  trustedHostnameOf,
   type DemoGateInput,
 } from "../lib/demo-controls";
 
@@ -66,6 +69,16 @@ describe("hosted demo gate", () => {
     const result = evaluateDemoGate(okInput({ runsToday: 100, dailyCap: 100 }));
     expect(result).toMatchObject({ ok: false, status: 429, reason: "daily_cap" });
     expect(evaluateDemoGate(okInput({ runsToday: 99, dailyCap: 100 }))).toEqual({ ok: true });
+  });
+
+  it("caps runs per client address", () => {
+    expect(evaluateDemoGate(okInput({ ipRunsToday: 3, ipDailyCap: 3 }))).toMatchObject({
+      ok: false,
+      status: 429,
+      reason: "ip_cap",
+    });
+    expect(evaluateDemoGate(okInput({ ipRunsToday: 2, ipDailyCap: 3 }))).toEqual({ ok: true });
+    expect(evaluateDemoGate(okInput())).toEqual({ ok: true });
   });
 
   it("pauses with clear messages when the key, agent funds, float or vault are low", () => {
@@ -130,5 +143,28 @@ describe("request helpers", () => {
       ),
     ).toBe(true);
     expect(isAllowedOrigin("not a url", "https://passport402-demo.fly.dev")).toBe(false);
+  });
+
+  it("uses PUBLIC_URL for the gate host instead of the Host header", () => {
+    expect(trustedHostnameOf("https://web-production-809eb8a8.up.railway.app", "localhost:3000")).toBe(
+      "web-production-809eb8a8.up.railway.app",
+    );
+    expect(trustedHostnameOf("", "localhost:3000")).toBe("localhost");
+  });
+
+  it("requires an Origin header when the demo is hosted", () => {
+    expect(isAllowedOrigin(null, "https://passport402-demo.fly.dev", "", true)).toBe(false);
+    expect(
+      isAllowedOrigin("https://passport402-demo.fly.dev", "https://passport402-demo.fly.dev", "", true),
+    ).toBe(true);
+    expect(isAllowedOrigin("https://evil.example", "https://passport402-demo.fly.dev", "", true)).toBe(false);
+  });
+
+  it("reads the client IP and stores only a hash", () => {
+    expect(clientIpOf(new Headers({ "x-forwarded-for": "198.51.100.7, 10.0.0.1" }))).toBe("198.51.100.7");
+    expect(clientIpOf(new Headers())).toBe("");
+    const hash = ipHashOf("198.51.100.7", "salt");
+    expect(hash).toMatch(/^[0-9a-f]{64}$/);
+    expect(hash).not.toContain("198.51.100.7");
   });
 });

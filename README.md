@@ -13,7 +13,9 @@ The hosted demo runs the dashboard, the seller API (`/api/premium/asset-report`,
 ## What works on testnet
 
 - `402` challenge -> `PassportRouter.pay()` on Arbitrum Sepolia -> LayerZero (EIDs `40231 -> 40600`) -> `PassportSettlement` on Stellar testnet -> seller returns `200`.
-- Seller middleware checks Stellar `is_paid(invoiceId)` and `get_payment(invoiceId)`. `202` while the message is in flight; `200` once settled; the served body is cached for 15 minutes.
+- Seller middleware checks Stellar `is_paid(invoiceId)` and `get_payment(invoiceId)`. `202` while the message is in flight; `200` once settled; the served body is cached for 15 minutes and the cached body needs the `PAYMENT-SIGNATURE` proof with the matching payment tx hash.
+- One invoice covers only the challenged URL, including the query string.
+- A payment with the wrong seller or amount is marked `failed`, and the seller returns a fresh `402` so the client can pay again.
 - Duplicate invoice: `pay()` reverts with `InvoiceUsed`; `used(invoiceId)` is true on Arbitrum. Stellar `payment[invoiceId]` is single-use too.
 - Idempotent paid retry: the same proof returns `200` with the same body and no new payment.
 - Wrong proof: an unknown invoice returns `402`; a proof for an unpaid invoice returns `202` and its receipt says `proof_received` with no payload. It is never served.
@@ -117,7 +119,7 @@ After the clean-clone e2e run and the `npm run fund` top-up on 2026-12-22: route
 - **Contract verification is partial.** `PassportRouter` is verified on Sourcify (exact match). `PassportSettlement` is not source-verified (Stellar CLI 25.1.0 has no verify command; no explorer verification was done).
 - **Not all planned tooling exists.** There is no `scripts/build-options.ts` helper and no `npm run demo` one-command script in this repository yet. Tests are run with `npm test` (Vitest, 39 tests in `packages/sdk` and `apps/web`), `npm run typecheck` and `npm run build`; the GitHub Actions workflows run on pushes to `main` and on pull requests: [`.github/workflows/ci.yml`](.github/workflows/ci.yml) runs `npm test`, `npm run typecheck` and `npm run build` on Node 22; [`.github/workflows/contracts.yml`](.github/workflows/contracts.yml) runs `forge fmt --check`, `forge test`, `cargo fmt -p passport-settlement --check` and `cargo test -p passport-settlement` (Rust 1.91.0). CI does not run the testnet checks.
 - **No stretch features.** Batching, a no-change proxy, CCTP refill, Ethereum Sepolia as a second EVM chain, and gasless permits are not built. One message carries one invoice. The app uses a single Next.js process and a local SQLite file.
-- **Hosted demo limits.** The hosted demo button runs one flow at a time with a 20 s cooldown and a daily cap (`DEMO_DAILY_RUNS=100`). It pauses when the agent has less than 0.25 USDC or no ETH, or when the float/vault falls below the floors, or when LayerZero delivery fails.
+- **Hosted demo limits.** The hosted demo button runs one flow at a time with a 20 s cooldown, `DEMO_DAILY_RUNS` runs per UTC day in total (default 100) and `DEMO_IP_DAILY_RUNS` runs per client address (default 3; only a hash is stored). The host name comes from `PUBLIC_URL` (not the `Host` header), and a hosted demo POST must carry the matching `Origin` header. It pauses when the agent has less than 0.25 USDC or no ETH, or when the float/vault falls below the floors. A LayerZero delivery failure does not pause the button: the run reports the failure and the message can be retried with `retry-lz`.
 - **The vault drops with each demo run.** Every settled payment moves 0.25 USDC out of the vault. `npm run doctor` warns below 10 USDC and fails below 5 USDC. Run `npm run fund` to top the vault back up to 10 USDC from the Stellar owner's USDC; it moved 2.25 USDC on 2026-12-22 (Stellar tx [`02abca79…`](https://stellar.expert/explorer/testnet/tx/02abca7946c4533c6a8b8d56fb9cc07f398339f17f1a6392c9ded97ffe6e7da7), vault 7.75 -> 10 USDC) and 0.25 USDC after the clean-clone e2e run (Stellar tx [`b6df8ec8…`](https://stellar.expert/explorer/testnet/tx/b6df8ec83203d1c4c59c62271330bd5138e12138b181d48f980396ff22871f52), vault 9.75 -> 10 USDC).
 - **Observed latency is tens of seconds.** Delivery took 27-49 s in normal runs on Dec 22; during the surge, failed deliveries took up to 180 s to time out at the client (`passportFetch` default) and then needed a manual retry. The seller caps a paid request at 300 s (`maxTimeoutSeconds`).
 
@@ -178,7 +180,7 @@ Environment variables (names only; never commit values; copy `.env.example` to `
 - `ARBITRUM_RPC_URL`, `STELLAR_RPC_URL` (optional overrides)
 - `OPERATOR_STELLAR_SECRET` (optional separate seller/operator Stellar key for `fund`)
 - `DATA_DIR` (SQLite directory; defaults to `./data`), `PORT`, `PUBLIC_URL`, `E2E_TIMEOUT_MS` (default `180000`)
-- `HOSTED_DEMO=1`, `DEMO_DAILY_RUNS` (hosted demo button settings; see `Dockerfile` and `railway.json`)
+- `HOSTED_DEMO=1`, `DEMO_DAILY_RUNS`, `DEMO_IP_DAILY_RUNS` (hosted demo button settings; see `Dockerfile` and `railway.json`)
 
 `npm run doctor` thresholds (AGENTS.md fixed numbers): router float fails below 0.005 ETH and warns below 0.01 ETH; vault fails below 5 USDC and warns below 10 USDC. Local `doctor` needs `DEMO_AGENT_PRIVATE_KEY`; `doctor -- --remote <url>` needs no keys. `e2e` needs the seller to be healthy, `DEMO_AGENT_PRIVATE_KEY` and test funds.
 
