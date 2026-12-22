@@ -1,9 +1,13 @@
 /**
  * Deliver a stuck LayerZero message with one command (testnet only).
  *
- * Usage: npm run retry-lz -- --tx <arbitrumTxHash> [--dry-run] [--force] [--no-record]
+ * Usage:
+ *   npm run retry-lz -- --invoice <invoiceId> [--dry-run] [--force] [--no-record]
+ *   npm run retry-lz -- --tx <arbitrumTxHash> [--dry-run] [--force] [--no-record]
  *
- * 1. Read the message from LayerZero Scan (/v1/messages/tx/<hash>).
+ * --invoice looks up lzGuid (or baseTx) in the local seller DB (data/passport.db).
+ *
+ * 1. Read the message from LayerZero Scan (/v1/messages/guid/<guid> or /tx/<hash>).
  * 2. Stop when the message is already DELIVERED (use --force to re-check).
  * 3. Check the origin (router, peer, nonce), decode the message and compare the
  *    Scan DVN proof hash with `inbound_payload_hash` on Stellar EndpointV2.
@@ -19,6 +23,7 @@ import { dirname, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 import { Keypair } from "@stellar/stellar-sdk";
 import { decodeMessage } from "../packages/sdk/src/codec.ts";
+import { openInvoiceDb } from "../packages/sdk/src/db.ts";
 import { loadDeployment } from "../packages/sdk/src/deployment.ts";
 import { createStellarReaderFromDeployment } from "../packages/sdk/src/stellar.ts";
 import type { Deployment } from "../packages/sdk/src/types.ts";
@@ -26,7 +31,7 @@ import type { Deployment } from "../packages/sdk/src/types.ts";
 const root = resolve(dirname(fileURLToPath(import.meta.url)), "..");
 const evidencePath = resolve(root, "docs/evidence.md");
 
-const DEFAULT_SCAN_API = "https://scan-testnet.layerzero-api.com/v1/messages/tx";
+const DEFAULT_SCAN_API = "https://scan-testnet.layerzero-api.com/v1/messages";
 const DEFAULT_HORIZON_URL = "https://horizon-testnet.stellar.org";
 
 type ScanMessage = {
@@ -118,7 +123,7 @@ function positionalTx(): string | undefined {
   for (let i = 0; i < args.length; i += 1) {
     const arg = args[i] ?? "";
     if (arg.startsWith("-")) {
-      if (!arg.includes("=") && ["--tx", "--scan-url", "--horizon-url"].includes(arg)) i += 1;
+      if (!arg.includes("=") && ["--tx", "--invoice", "--scan-api", "--scan-url", "--horizon-url"].includes(arg)) i += 1;
       continue;
     }
     return arg;
@@ -130,6 +135,36 @@ function normalizeTxHash(value: string): string {
   const hex = value.trim().replace(/^0x/i, "").toLowerCase();
   if (!/^[0-9a-f]{64}$/.test(hex)) throw new Error("--tx must be a 32-byte Arbitrum transaction hash (0x + 64 hex).");
   return `0x${hex}`;
+}
+
+function normalizeInvoiceId(value: string): string {
+  const hex = value.trim().replace(/^0x/i, "").toLowerCase();
+  if (!/^[0-9a-f]{64}$/.test(hex)) throw new Error("--invoice must be a 32-byte invoice id (0x + 64 hex).");
+  return `0x${hex}`;
+}
+
+function optionalTx(value: unknown): string | null {
+  if (typeof value !== "string") return null;
+  const hex = value.trim().replace(/^0x/i, "").toLowerCase();
+  return /^[0-9a-f]{64}$/.test(hex) ? `0x${hex}` : null;
+}
+
+function localDbPath(): string {
+  const dataDir = process.env.DATA_DIR ? resolve(process.env.DATA_DIR) : resolve(root, "data");
+  return resolve(dataDir, "passport.db");
+}
+
+/** Look up a local seller DB invoice (lzGuid or baseTx). Returns null when the DB or row is missing. */
+function findLocalInvoice(invoiceId: string): { lzGuid: string | null; baseTx: string | null } | null {
+  const dbPath = localDbPath();
+  if (!existsSync(dbPath)) return null;
+  const db = openInvoiceDb(dbPath);
+  try {
+    const invoice = db.getInvoice(invoiceId) ?? db.getInvoice(invoiceId.toLowerCase());
+    return invoice ? { lzGuid: invoice.lzGuid, baseTx: invoice.baseTx } : null;
+  } finally {
+    db.close();
+  }
 }
 
 /** 32-byte hex without 0x, lower case, or null when invalid. */
@@ -282,7 +317,7 @@ function appendEvidence(line: string): void {
 async function deliverMessage(p: {
   message: ScanMessage;
   deployment: Deployment;
-  txHash: string;
+  txHash: string | null;
   secret: string;
   owner: string;
   rpcUrl: string;
@@ -291,9 +326,10 @@ async function deliverMessage(p: {
   force: boolean;
   noRecord: boolean;
 }): Promise<void> {
-  const { message, deployment, txHash, secret, owner, rpcUrl, horizonUrl } = p;
+  const { message, deployment, secret, owner, rpcUrl, horizonUrl } = p;
   const arb = deployment.arbitrumSepolia;
   const stellar = deployment.stellar;
+  const txHash = optionalTx(message.source?.tx?.txHash) ?? p.txHash;
 
   const guidHex = hex32(message.guid);
   const nonce = Number(message.pathway?.nonce);
@@ -444,8 +480,9 @@ async function deliverMessage(p: {
     const date = new Date().toISOString().slice(0, 10);
     const feeText = feeXlm ? `, fee ${feeXlm} XLM` : "";
     const ledgerText = horizon?.ledger ? `, ledger ${horizon.ledger}` : "";
+    const sourceText = txHash ? `from Arb tx https://sepolia.arbiscan.io/tx/${txHash}` : "from an unknown Arb tx";
     const line =
-      `- ${date} - retry-lz delivered stuck invoice \`${decoded.invoiceId}\` from Arb tx https://sepolia.arbiscan.io/tx/${txHash} ` +
+      `- ${date} - retry-lz delivered stuck invoice \`${decoded.invoiceId}\` ${sourceText} ` +
       `(GUID 0x${guidHex}, nonce ${nonce}): LayerZero Scan proof hash 0x${proofHash} matched EndpointV2 \`inbound_payload_hash\`; ` +
       `the Stellar owner \`${owner}\` called \`lz_receive\` directly on PassportSettlement (executor = owner, extra_data 0x00, value 0). ` +
       `Stellar tx https://stellar.expert/explorer/testnet/tx/${stellarTx}${ledgerText}${feeText}. is_paid: ${paid ? "true" : "not visible yet"}.`;
@@ -454,16 +491,18 @@ async function deliverMessage(p: {
   }
 }
 
+const USAGE =
+  "Usage: npm run retry-lz -- --invoice <invoiceId> [--dry-run] [--force] [--no-record]\n" +
+  "       npm run retry-lz -- --tx <arbitrumTxHash> [--dry-run] [--force] [--no-record]\n" +
+  "Reads the LayerZero message (Scan by GUID/tx), checks the EndpointV2 payload hash and calls lz_receive from the settlement owner.";
+
 async function main(): Promise<void> {
   loadEnv();
-  const txArg = argValue("--tx") ?? positionalTx();
-  if (!txArg) {
-    throw new Error(
-      "Usage: npm run retry-lz -- --tx <arbitrumTxHash> [--dry-run] [--force] [--no-record]\n" +
-        "Reads the LayerZero message for that Arbitrum transaction, verifies it and calls lz_receive from the settlement owner.",
-    );
-  }
-  const txHash = normalizeTxHash(txArg);
+  const invoiceArg = argValue("--invoice");
+  const txArg = argValue("--tx") ?? (invoiceArg ? undefined : positionalTx());
+  if (!txArg && !invoiceArg) throw new Error(USAGE);
+  if (txArg && invoiceArg) throw new Error("Use --tx or --invoice, not both.");
+
   const dryRun = hasFlag("--dry-run");
   const force = hasFlag("--force");
   const noRecord = hasFlag("--no-record");
@@ -482,18 +521,52 @@ async function main(): Promise<void> {
     throw new Error("STELLAR_DEPLOY_SECRET is not a valid Stellar secret key.");
   }
   const rpcUrl = process.env.STELLAR_RPC_URL || stellar.rpcUrl;
-  const horizonUrl = (process.env.HORIZON_URL || DEFAULT_HORIZON_URL).replace(/\/+$/, "");
-  const scanBase = (argValue("--scan-url") || process.env.LZ_SCAN_API_URL || DEFAULT_SCAN_API).replace(/\/+$/, "");
+  const horizonUrl = (argValue("--horizon-url") || process.env.HORIZON_URL || DEFAULT_HORIZON_URL).replace(/\/+$/, "");
+  const scanApi = (argValue("--scan-api") || argValue("--scan-url") || process.env.LZ_SCAN_API_URL || DEFAULT_SCAN_API)
+    .replace(/\/+$/, "")
+    .replace(/\/(tx|guid)$/, "");
 
-  console.log(`retry-lz: Arb tx ${txHash}`);
-  console.log(`          LayerZero Scan ${scanBase}`);
+  // Target: --tx <hash> or --invoice <id> (lzGuid / baseTx from the local seller DB).
+  let txHash: string | null = null;
+  let scanPath: string;
+  let targetLabel: string;
+  if (txArg) {
+    txHash = normalizeTxHash(txArg);
+    scanPath = `tx/${txHash}`;
+    targetLabel = `Arb tx ${txHash}`;
+  } else {
+    const invoiceId = normalizeInvoiceId(invoiceArg as string);
+    const row = findLocalInvoice(invoiceId);
+    if (!row) {
+      throw new Error(
+        `Invoice ${invoiceId} is not in the local seller DB (${localDbPath()}). Pass --tx <arbitrumTxHash> instead, or run with DATA_DIR pointing at that seller DB.`,
+      );
+    }
+    const guid = hex32(row.lzGuid);
+    if (guid) {
+      scanPath = `guid/0x${guid}`;
+      targetLabel = `invoice ${invoiceId} (GUID 0x${guid})`;
+    } else {
+      txHash = optionalTx(row.baseTx);
+      if (!txHash) {
+        throw new Error(
+          `Invoice ${invoiceId} has no lzGuid or baseTx in the local seller DB yet. Pass --tx <arbitrumTxHash> instead.`,
+        );
+      }
+      scanPath = `tx/${txHash}`;
+      targetLabel = `invoice ${invoiceId} (Arb tx ${txHash})`;
+    }
+  }
+
+  console.log(`retry-lz: ${targetLabel}`);
+  console.log(`          LayerZero Scan ${scanApi}/${scanPath}`);
   console.log(`          settlement ${stellar.settlement} (owner ${owner})${dryRun ? " [dry-run]" : ""}`);
   console.log("");
 
-  const { status, body } = await fetchJson<{ data?: ScanMessage[] }>(`${scanBase}/${txHash}`);
+  const { status, body } = await fetchJson<{ data?: ScanMessage[] }>(`${scanApi}/${scanPath}`);
   if (status === 404) {
     throw new Error(
-      `LayerZero Scan has no message for ${txHash}. Wait for the DVN to verify the payment, then run this command again.`,
+      `LayerZero Scan has no message for ${targetLabel}. Wait for the DVN to verify the payment, then run this command again.`,
     );
   }
   if (status !== 200) throw new Error(`LayerZero Scan request failed (HTTP ${status}).`);
