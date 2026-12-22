@@ -13,6 +13,7 @@ out/
 cache/
 target/
 dist/
+test_snapshots/
 *.tsbuildinfo
 apps/web/next-env.d.ts
 
