@@ -1,0 +1,32 @@
+name: Contracts
+
+on:
+  push:
+  pull_request:
+
+permissions:
+  contents: read
+
+jobs:
+  contracts:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          submodules: recursive
+      - uses: foundry-rs/foundry-toolchain@v1
+      - uses: dtolnay/rust-toolchain@master
+        with:
+          toolchain: 1.91.0
+          components: rustfmt
+          targets: wasm32v1-none
+      - name: Foundry format and tests
+        working-directory: contracts-evm
+        run: |
+          forge fmt --check
+          forge test
+      - name: Rust format and tests
+        working-directory: contracts-stellar
+        run: |
+          cargo fmt -p passport-settlement --check
+          cargo test -p passport-settlement
