@@ -34,7 +34,6 @@ COPY apps/web/next.config.ts apps/web/next.config.ts
 COPY apps/web/public ./apps/web/public
 
 RUN mkdir -p /data
-VOLUME ["/data"]
 EXPOSE 3000
 
 CMD ["npm", "run", "start", "-w", "web"]
