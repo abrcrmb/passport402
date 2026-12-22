@@ -22,6 +22,7 @@
     "gate:pay": "tsx scripts/gate-pay.ts",
     "doctor": "tsx scripts/doctor.ts",
     "e2e": "tsx scripts/e2e.ts",
+    "retry-lz": "tsx scripts/retry-lz.ts",
     "passport-fetch": "tsx packages/sdk/src/bin/passport-fetch.ts",
     "dev": "npm run dev -w web",
     "build": "npm run build -w web",
