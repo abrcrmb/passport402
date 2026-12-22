@@ -1,0 +1,319 @@
+/**
+ * Seller middleware: withPassport(handler, opts). Server only.
+ *
+ * The proof header is only a hint. The middleware reads Stellar is_paid and
+ * get_payment before it calls the handler, and caches a served payload for 15 min.
+ */
+import { randomBytes } from "node:crypto";
+import { resolve } from "node:path";
+import { isValidSellerStrKey } from "./codec.js";
+import {
+  PAYMENT_REQUIRED_HEADER,
+  PAYMENT_SIGNATURE_HEADER,
+  createPaymentRequired,
+  decodeProof,
+  encodePaymentRequired,
+  parseUsdc6,
+} from "./challenge.js";
+import { openInvoiceDb } from "./db.js";
+import { loadDeployment } from "./deployment.js";
+import { createStellarReaderFromDeployment } from "./stellar.js";
+import type {
+  Deployment,
+  Hex,
+  InvoicePatch,
+  InvoiceStore,
+  PassportChainReader,
+  PassportHandlerContext,
+  PassportHandlerResult,
+} from "./types.js";
+
+export type PassportHandler = (
+  request: Request,
+  context: PassportHandlerContext,
+) => Promise<Response | PassportHandlerResult> | Response | PassportHandlerResult;
+
+export interface WithPassportOptions {
+  /** Price in USDC as a decimal string, for example "0.25". */
+  price: string;
+  /** Seller Stellar address (G...) or contract ID (C...). */
+  stellarAddress: string;
+  /** Stable resource key. Default: request URL pathname. */
+  resource?: string;
+  description?: string;
+  mimeType?: string;
+  maxTimeoutSeconds?: number;
+  publicUrl?: string;
+  deployment?: Deployment;
+  store?: InvoiceStore;
+  chain?: PassportChainReader;
+  /** Unix seconds clock. Default: Date.now()/1000. */
+  now?: () => number;
+}
+
+const SERVED_CACHE_SECONDS = 15 * 60;
+const PAID_READ_CACHE_MS = 1_000;
+const RETRY_AFTER_SECONDS = 2;
+
+let defaultStore: InvoiceStore | null = null;
+
+function getDefaultStore(): InvoiceStore {
+  if (!defaultStore) {
+    const dataDir = process.env.DATA_DIR || "./data";
+    defaultStore = openInvoiceDb(resolve(dataDir, "passport.db"));
+  }
+  return defaultStore;
+}
+
+function jsonResponse(
+  body: unknown,
+  status: number,
+  headers: Record<string, string> = {},
+): Response {
+  return new Response(JSON.stringify(body), {
+    status,
+    headers: { "content-type": "application/json; charset=utf-8", ...headers },
+  });
+}
+
+function isResponse(value: unknown): value is Response {
+  return typeof Response !== "undefined" && value instanceof Response;
+}
+
+export function withPassport(handler: PassportHandler, options: WithPassportOptions): (request: Request) => Promise<Response> {
+  const price6 = parseUsdc6(options.price);
+  if (price6 <= 0n) throw new Error("price must be greater than zero.");
+  const price7 = price6 * 10n;
+  if (!isValidSellerStrKey(options.stellarAddress)) {
+    throw new Error("stellarAddress must be a valid Stellar G... or C... StrKey.");
+  }
+
+  const now = options.now ?? (() => Math.floor(Date.now() / 1000));
+  const store = options.store ?? getDefaultStore();
+  let deploymentCache: Deployment | null = options.deployment ?? null;
+  const getDeployment = (): Deployment => {
+    if (!deploymentCache) deploymentCache = loadDeployment();
+    return deploymentCache;
+  };
+  let chainCache: PassportChainReader | null = options.chain ?? null;
+  const getChain = (): PassportChainReader => {
+    if (!chainCache) chainCache = createStellarReaderFromDeployment(getDeployment());
+    return chainCache;
+  };
+  const paidCache = new Map<string, { value: boolean; atMs: number }>();
+
+  const seller = options.stellarAddress;
+
+  function makeChallenge(
+    request: Request,
+    resource: string,
+    invoiceId: Hex,
+    error?: string,
+  ): Response {
+    const deployment = getDeployment();
+    const origin = options.publicUrl ?? new URL(request.url).origin;
+    const resourceUrl = resource.startsWith("http")
+      ? resource
+      : `${origin.replace(/\/$/, "")}/${resource.replace(/^\//, "")}`;
+    const challenge = createPaymentRequired({
+      invoiceId,
+      amount6: price6.toString(),
+      amount7: price7.toString(),
+      asset: deployment.arbitrumSepolia.usdc,
+      payTo: deployment.arbitrumSepolia.router,
+      stellarSeller: seller,
+      stellarSettlement: deployment.stellar.settlement,
+      stellarAsset: deployment.stellar.usdcSac,
+      resourceUrl,
+      description: options.description,
+      mimeType: options.mimeType,
+      maxTimeoutSeconds: options.maxTimeoutSeconds,
+      error,
+    });
+    const receipt = `/api/passport/receipt/${invoiceId}`;
+    return jsonResponse(
+      {
+        error: challenge.error ?? "Payment required",
+        invoiceId,
+        payWith: "passport-fetch",
+        receipt,
+      },
+      402,
+      { [PAYMENT_REQUIRED_HEADER]: encodePaymentRequired(challenge) },
+    );
+  }
+
+  function createChallengeInvoice(request: Request, resource: string, error?: string): Response {
+    let invoiceId: Hex;
+    do {
+      invoiceId = `0x${randomBytes(32).toString("hex")}` as Hex;
+    } while (store.getInvoice(invoiceId));
+    store.createInvoice({
+      id: invoiceId,
+      resource,
+      seller,
+      price6: price6.toString(),
+      price7: price7.toString(),
+      status: "challenged",
+      createdAt: now(),
+      proofAt: null,
+      paidAt: null,
+      servedAt: null,
+      baseTx: null,
+      lzGuid: null,
+      stellarTx: null,
+      servedPayload: null,
+    });
+    return makeChallenge(request, resource, invoiceId, error);
+  }
+
+  async function readIsPaid(invoiceId: string): Promise<boolean> {
+    const cached = paidCache.get(invoiceId);
+    const nowMs = now() * 1000;
+    if (cached && nowMs - cached.atMs < PAID_READ_CACHE_MS) return cached.value;
+    const value = await getChain().isPaid(invoiceId);
+    paidCache.set(invoiceId, { value, atMs: nowMs });
+    return value;
+  }
+
+  async function finishServed(
+    invoiceId: string,
+    status: number,
+    bodyText: string,
+    headers: Record<string, string>,
+    extraPatch: InvoicePatch = {},
+  ): Promise<Response> {
+    store.updateInvoice(invoiceId, {
+      status: "served",
+      servedAt: now(),
+      servedPayload: bodyText,
+      ...extraPatch,
+    });
+    return new Response(bodyText, { status, headers });
+  }
+
+  async function markFailed(invoiceId: string): Promise<void> {
+    store.updateInvoice(invoiceId, { status: "failed" });
+  }
+
+  return async function passportMiddleware(request: Request): Promise<Response> {
+    const url = new URL(request.url);
+    const resource = options.resource ?? url.pathname;
+
+    const signature = request.headers.get(PAYMENT_SIGNATURE_HEADER);
+    if (!signature) {
+      return createChallengeInvoice(request, resource);
+    }
+
+    let proof;
+    try {
+      proof = decodeProof(signature);
+    } catch {
+      return createChallengeInvoice(request, resource, "Invalid payment proof; pay this new invoice");
+    }
+
+    const invoiceId = proof.payload.invoiceId.toLowerCase();
+    const invoice = store.getInvoice(invoiceId);
+    if (!invoice) {
+      return createChallengeInvoice(request, resource, "Unknown payment proof; pay this new invoice");
+    }
+    if (invoice.resource !== resource) {
+      return jsonResponse(
+        { error: "Payment proof is for a different resource", invoiceId },
+        403,
+      );
+    }
+
+    if (
+      invoice.status === "served" &&
+      invoice.servedAt !== null &&
+      invoice.servedPayload !== null &&
+      now() - invoice.servedAt <= SERVED_CACHE_SECONDS
+    ) {
+      return new Response(invoice.servedPayload, {
+        status: 200,
+        headers: { "content-type": "application/json; charset=utf-8" },
+      });
+    }
+
+    const receipt = `/api/passport/receipt/${invoice.id}`;
+    let paid: boolean;
+    try {
+      paid = await readIsPaid(invoice.id);
+    } catch (error) {
+      return jsonResponse(
+        {
+          error: "Stellar read failed; retry later",
+          detail: error instanceof Error ? error.message : String(error),
+          invoiceId: invoice.id,
+          receipt,
+        },
+        503,
+        { "Retry-After": String(RETRY_AFTER_SECONDS) },
+      );
+    }
+
+    if (!paid) {
+      const patch: InvoicePatch = { status: "proof_received", proofAt: now() };
+      if (proof.payload.txHash) patch.baseTx = proof.payload.txHash;
+      store.updateInvoice(invoice.id, patch);
+      return jsonResponse(
+        { status: "pending", invoiceId: invoice.id, receipt },
+        202,
+        { Location: receipt, "Retry-After": String(RETRY_AFTER_SECONDS) },
+      );
+    }
+
+    const payment = await getChain().getPayment(invoice.id);
+    if (
+      !payment ||
+      payment.seller !== invoice.seller ||
+      payment.amount7 !== BigInt(invoice.price7)
+    ) {
+      return jsonResponse(
+        { error: "Payment does not match this invoice", invoiceId: invoice.id },
+        403,
+      );
+    }
+
+    store.updateInvoice(invoice.id, { status: "paid", paidAt: now() });
+
+    let result: Response | PassportHandlerResult;
+    try {
+      result = await handler(request, { invoiceId: invoice.id, payment });
+    } catch {
+      await markFailed(invoice.id);
+      return jsonResponse(
+        { error: "Handler failed after payment", invoiceId: invoice.id },
+        500,
+      );
+    }
+
+    if (isResponse(result)) {
+      const status = result.status;
+      const bodyText = await result.text();
+      const headers: Record<string, string> = {};
+      result.headers.forEach((value, key) => {
+        headers[key] = value;
+      });
+      if (status >= 400) {
+        await markFailed(invoice.id);
+        return new Response(bodyText, { status, headers });
+      }
+      if (!headers["content-type"]) headers["content-type"] = "application/json; charset=utf-8";
+      return finishServed(invoice.id, status, bodyText, headers);
+    }
+
+    const status = result.status ?? 200;
+    const headers: Record<string, string> = {
+      "content-type": "application/json; charset=utf-8",
+      ...(result.headers ?? {}),
+    };
+    const bodyText = result.body === undefined ? "" : JSON.stringify(result.body);
+    if (status >= 400) {
+      await markFailed(invoice.id);
+      return new Response(bodyText, { status, headers });
+    }
+    return finishServed(invoice.id, status, bodyText, headers);
+  };
+}

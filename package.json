@@ -8,6 +8,9 @@
   "engines": {
     "node": ">=22.12"
   },
+  "workspaces": [
+    "packages/*"
+  ],
   "scripts": {
     "build:evm": "cd contracts-evm && forge build",
     "build:stellar": "cd contracts-stellar && cargo build --target wasm32v1-none --release -p passport-settlement",
@@ -15,11 +18,15 @@
     "deploy:stellar": "tsx scripts/deploy-stellar.ts",
     "set-peers": "tsx scripts/set-peers.ts",
     "fund": "tsx scripts/fund.ts",
-    "gate:pay": "tsx scripts/gate-pay.ts"
+    "gate:pay": "tsx scripts/gate-pay.ts",
+    "passport-fetch": "tsx packages/sdk/src/bin/passport-fetch.ts",
+    "test": "vitest run",
+    "typecheck": "tsc -p packages/sdk/tsconfig.json --noEmit"
   },
   "devDependencies": {
     "@types/node": "^24.0.0",
     "tsx": "^4.20.0",
-    "typescript": "^5.9.0"
+    "typescript": "^5.9.0",
+    "vitest": "^5.1.2"
   }
 }

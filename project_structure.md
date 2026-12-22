@@ -59,6 +59,7 @@ passport402/
 │       ├── tsconfig.json
 │       └── src/
 │           ├── index.ts
+│           ├── deployment.ts        # load deployments/testnet.json (no secrets)
 │           ├── codec.ts             # encode/decode message (big-endian)
 │           ├── codec.golden.json    # shared golden vector (Solidity + Rust + TS)
 │           ├── challenge.ts         # x402 v2 PAYMENT-REQUIRED / PAYMENT-SIGNATURE encode/decode
@@ -191,6 +192,7 @@ scripts       ──> packages/sdk, deployments, forge/cast, stellar CLI, docs/e
 | `set-peers` | `tsx scripts/set-peers.ts` |
 | `fund` | `tsx scripts/fund.ts` |
 | `gate:pay` | `tsx scripts/gate-pay.ts` |
+| `passport-fetch` | `tsx packages/sdk/src/bin/passport-fetch.ts` |
 | `doctor` | `tsx scripts/doctor.ts` |
 | `e2e` | `tsx scripts/e2e.ts` |
 | `retry-lz` | `tsx scripts/retry-lz.ts` |

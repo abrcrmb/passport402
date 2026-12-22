@@ -33,6 +33,7 @@ Target score: ~92/100 (Working 27, Innovation 25, Market fit 22, Code 18). Ties 
 npm run resolve-lz      npm run build:options   npm run deploy:evm
 npm run deploy:stellar  npm run set-peers       npm run fund
 npm run gate:pay        # day-2 gate: 0.25 USDC pay() -> USDC at seller on Stellar
+npm run passport-fetch -- <url> # SDK client CLI: 402 -> pay -> 202 poll -> 200
 npm run doctor          npm run e2e             npm run demo
 npm run retry-lz -- --invoice <id>
 npm test                npm run typecheck        npm run build
