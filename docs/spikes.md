@@ -272,7 +272,10 @@ smaller options:
   231,279,615 stroops = 23.13 XLM each, paid -> settled 33 s and 28 s,
   end-to-end 39.2 s and 32.9 s. Lesson: during a Stellar surge the owner must
   raise the gas option (which raises the LayerZero native fee) and must retry
-  stuck messages by hand; one fixed option is not enough.
+  stuck messages by hand; one fixed option is not enough. The hand retry is
+  now automated: `npm run retry-lz -- --tx <arbTxHash>` verifies
+  `inbound_payload_hash` against the LayerZero Scan proof hash and calls
+  `lz_receive` from the owner (`scripts/retry-lz.ts`).
 
 ## Day-2 gate — passed (Dec 22, 2026)
 
