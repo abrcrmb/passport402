@@ -9,7 +9,8 @@
     "node": ">=22.12"
   },
   "workspaces": [
-    "packages/*"
+    "packages/*",
+    "apps/*"
   ],
   "scripts": {
     "build:evm": "cd contracts-evm && forge build",
@@ -20,8 +21,10 @@
     "fund": "tsx scripts/fund.ts",
     "gate:pay": "tsx scripts/gate-pay.ts",
     "passport-fetch": "tsx packages/sdk/src/bin/passport-fetch.ts",
+    "dev": "npm run dev -w web",
+    "build": "npm run build -w web",
     "test": "vitest run",
-    "typecheck": "tsc -p packages/sdk/tsconfig.json --noEmit"
+    "typecheck": "npm run typecheck -w @passport402/sdk && npm run typecheck -w web"
   },
   "devDependencies": {
     "@types/node": "^24.0.0",
