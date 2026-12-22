@@ -198,18 +198,55 @@ describe("withPassport", () => {
     expect(isPaid).not.toHaveBeenCalled();
   });
 
-  it("returns 403 when the Stellar payment does not match seller or amount", async () => {
-    const { middleware } = setup({
+  it("binds the invoice to the full URL including the query string", async () => {
+    const { middleware, isPaid } = setup({ paid: true, payment: paymentFor(INVOICE_ID) });
+    const challenge = await middleware(challengeRequest("http://localhost/api/premium/asset-report?asset=A"));
+    const { invoiceId } = (await challenge.json()) as { invoiceId: string };
+    const other = await middleware(
+      proofRequest(invoiceId, "0x" + "11".repeat(32), "http://localhost/api/premium/asset-report?asset=B"),
+    );
+    expect(other.status).toBe(403);
+    expect(isPaid).not.toHaveBeenCalled();
+    const same = await middleware(
+      proofRequest(invoiceId, "0x" + "11".repeat(32), "http://localhost/api/premium/asset-report?asset=A"),
+    );
+    expect(same.status).toBe(200);
+  });
+
+  it("requires the proof tx hash for a cached payload", async () => {
+    const { middleware, handler } = setup({ paid: true, payment: paymentFor(INVOICE_ID) });
+    const challenge = await middleware(challengeRequest());
+    const { invoiceId } = (await challenge.json()) as { invoiceId: string };
+    expect((await middleware(proofRequest(invoiceId))).status).toBe(200);
+    expect(handler).toHaveBeenCalledTimes(1);
+
+    const noTx = new Request("http://localhost/api/premium/asset-report", {
+      headers: { [PAYMENT_SIGNATURE_HEADER]: encodeProof(createProof({ invoiceId })) },
+    });
+    expect((await middleware(noTx)).status).toBe(403);
+    expect((await middleware(proofRequest(invoiceId, "0x" + "22".repeat(32)))).status).toBe(403);
+
+    const retry = await middleware(proofRequest(invoiceId));
+    expect(retry.status).toBe(200);
+    expect(handler).toHaveBeenCalledTimes(1);
+  });
+
+  it("returns a new 402 and marks the invoice failed when the Stellar payment does not match", async () => {
+    const wrongSeller = "GD6VVZJ2KFQEAI742LSWMKBJCICBE2S4KJDJOHHDQUX2N5BBNQ2SJJ27";
+    const { middleware, store } = setup({
       paid: true,
-      payment: paymentFor(INVOICE_ID, { amount7: 1n }),
+      payment: paymentFor(INVOICE_ID, { seller: wrongSeller }),
     });
     const challenge = await middleware(challengeRequest());
     const { invoiceId } = (await challenge.json()) as { invoiceId: string };
     const response = await middleware(proofRequest(invoiceId));
-    expect(response.status).toBe(403);
-    expect((await response.json()) as { error: string }).toMatchObject({
-      error: "Payment does not match this invoice",
-    });
+    expect(response.status).toBe(402);
+    expect(response.headers.get(PAYMENT_REQUIRED_HEADER)).toBeTruthy();
+    const body = (await response.json()) as { error: string; invoiceId: string };
+    expect(body.error).toContain("Payment does not match this invoice");
+    expect(body.invoiceId).not.toBe(invoiceId);
+    expect(store.getInvoice(invoiceId)?.status).toBe("failed");
+    expect(store.getInvoice(body.invoiceId)?.status).toBe("challenged");
   });
 
   it("returns a new 402 for an unknown or invalid proof", async () => {

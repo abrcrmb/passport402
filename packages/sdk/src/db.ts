@@ -38,6 +38,12 @@ CREATE TABLE IF NOT EXISTS kv (
   key TEXT PRIMARY KEY,
   value TEXT NOT NULL
 );
+
+CREATE TABLE IF NOT EXISTS demo_ip_runs (
+  ip_hash TEXT NOT NULL,
+  at INTEGER NOT NULL
+);
+CREATE INDEX IF NOT EXISTS idx_demo_ip_runs ON demo_ip_runs(ip_hash, at);
 `;
 
 interface InvoiceRow {
@@ -104,6 +110,8 @@ export interface InvoiceDatabase extends InvoiceStore {
   listInvoices(limit?: number): Invoice[];
   insertDemoRun(run: { at: number; invoiceId?: string | null; status: string; error?: string | null }): void;
   countDemoRunsSince(since: number): number;
+  insertDemoIpRun(ipHash: string, at: number): void;
+  countDemoIpRunsSince(ipHash: string, since: number): number;
   kvGet(key: string): string | undefined;
   kvSet(key: string, value: string): void;
   close(): void;
@@ -128,6 +136,8 @@ export function openInvoiceDb(path: string = ":memory:"): InvoiceDatabase {
     "INSERT INTO demo_runs (at, invoice_id, status, error) VALUES (?, ?, ?, ?)",
   );
   const countRunsStmt = db.prepare("SELECT COUNT(*) AS n FROM demo_runs WHERE at >= ? AND status != 'running'");
+  const insertIpRunStmt = db.prepare("INSERT INTO demo_ip_runs (ip_hash, at) VALUES (?, ?)");
+  const countIpRunsStmt = db.prepare("SELECT COUNT(*) AS n FROM demo_ip_runs WHERE ip_hash = ? AND at >= ?");
   const kvGetStmt = db.prepare("SELECT value FROM kv WHERE key = ?");
   const kvSetStmt = db.prepare(
     "INSERT INTO kv (key, value) VALUES (?, ?) ON CONFLICT(key) DO UPDATE SET value = excluded.value",
@@ -190,6 +200,15 @@ export function openInvoiceDb(path: string = ":memory:"): InvoiceDatabase {
 
     countDemoRunsSince(since: number): number {
       const row = countRunsStmt.get(since) as { n: number } | undefined;
+      return Number(row?.n ?? 0);
+    },
+
+    insertDemoIpRun(ipHash: string, at: number): void {
+      insertIpRunStmt.run(ipHash, at);
+    },
+
+    countDemoIpRunsSince(ipHash: string, since: number): number {
+      const row = countIpRunsStmt.get(ipHash, since) as { n: number } | undefined;
       return Number(row?.n ?? 0);
     },
 
