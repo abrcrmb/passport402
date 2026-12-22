@@ -71,6 +71,8 @@ export interface Payment {
 export interface PassportChainReader {
   isPaid(invoiceId: string): Promise<boolean>;
   getPayment(invoiceId: string): Promise<Payment | null>;
+  /** Optional: Stellar tx hash that settled this invoice (from the settlement event). */
+  settlementTx?(invoiceId: string): Promise<string | null>;
 }
 
 export interface PassportHandlerResult {
