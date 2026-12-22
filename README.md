@@ -19,7 +19,7 @@ The hosted demo runs the dashboard, the seller API (`/api/premium/asset-report`,
 - SDK: `@passport402/sdk` (codec, x402 challenge helpers, EVM and Stellar readers, seller middleware, SQLite store, `passportFetch` client, `passport-fetch` CLI).
 - Health check: `npm run doctor` (local) and `npm run doctor -- --remote <url>` (hosted).
 - End-to-end test: `npm run e2e` runs the full flow and appends proof to `docs/evidence.md` and a measured row to `docs/cost-latency.md`.
-- Stuck message recovery: `npm run retry-lz -- --tx <arbTxHash>` verifies a pending or failed LayerZero message against Stellar EndpointV2 and delivers it with `lz_receive` from the settlement owner.
+- Stuck message recovery: `npm run retry-lz -- --invoice <invoiceId>` (or `--tx <arbTxHash>`) verifies a pending or failed LayerZero message against Stellar EndpointV2 and delivers it with `lz_receive` from the settlement owner.
 
 ## How it works
 
@@ -109,7 +109,7 @@ After the `npm run fund` top-up on 2026-12-22: router float 0.017642 ETH (floor 
 - **Testnet only.** Arbitrum Sepolia and Stellar testnet with test USDC. Fees, latencies and balances are testnet observations and do not predict mainnet costs.
 - **Custom payment scheme.** The `402` response has the x402 v2 shape, but the only scheme is the custom `passport` scheme. This is not "any x402 API works": the paid resource here is `/api/premium/asset-report` served by the included seller middleware.
 - **Operator-run, not trustless.** The vault and the ETH float are operator-funded. The owner has pause, peer, options, withdrawal and cap powers. The operator also pays the LayerZero delivery fee and, on a manual retry, the Stellar fee.
-- **Stellar testnet fee surges break automatic delivery.** On Dec 22, 2026 the Stellar testnet fee surge made the LayerZero executor simulation fail at the 2M, 100M, 200M and 350M gas options (`Gas limit exceeded: simulated … stroops > profiled … stroops`). Each failed delivery left the invoice `proof_received` and its 0.25 USDC in the router until the owner manually called `lz_receive` (four manual retries: 7.52, 14.46, 20.38 and 23.78 XLM in Stellar fees). The owner raised the option to 700M gas, which raises the LayerZero fee to about 0.00647 ETH per payment, and topped up the float with faucet ETH. The four manual retries during the surge were done with the Stellar CLI; [`scripts/retry-lz.ts`](scripts/retry-lz.ts) (`npm run retry-lz -- --tx <arbTxHash>`) now does the same verification and `lz_receive` call in one command. A stuck invoice can always be settled by the owner, but that needs the owner key, XLM for the fee and operator action.
+- **Stellar testnet fee surges break automatic delivery.** On Dec 22, 2026 the Stellar testnet fee surge made the LayerZero executor simulation fail at the 2M, 100M, 200M and 350M gas options (`Gas limit exceeded: simulated … stroops > profiled … stroops`). Each failed delivery left the invoice `proof_received` and its 0.25 USDC in the router until the owner manually called `lz_receive` (four manual retries: 7.52, 14.46, 20.38 and 23.78 XLM in Stellar fees). The owner raised the option to 700M gas, which raises the LayerZero fee to about 0.00647 ETH per payment, and topped up the float with faucet ETH. The four real retries during the surge were done by hand with the Stellar CLI; [`scripts/retry-lz.ts`](scripts/retry-lz.ts) (`npm run retry-lz -- --invoice <invoiceId>` or `--tx <arbTxHash>`) now does the same verification and `lz_receive` call in one command. A stuck invoice can always be settled by the owner, but that needs the owner key, XLM for the fee and operator action. The script is tested on delivered messages and in a local simulation (mock Scan API and stub `stellar` CLI); it has not yet delivered a real new stuck testnet message.
 - **Contract verification is partial.** `PassportRouter` is verified on Sourcify (exact match). `PassportSettlement` is not source-verified (Stellar CLI 25.1.0 has no verify command; no explorer verification was done).
 - **Not all planned tooling exists.** There is no CI workflow file, no `scripts/build-options.ts` helper and no `npm run demo` one-command script in this repository yet. Tests are run with `npm test` (Vitest, 39 tests in `packages/sdk` and `apps/web`), `npm run typecheck` and `npm run build`.
 - **No stretch features.** Batching, a no-change proxy, CCTP refill, Ethereum Sepolia as a second EVM chain, and gasless permits are not built. One message carries one invoice. The app uses a single Next.js process and a local SQLite file.
@@ -142,7 +142,7 @@ npm run typecheck
 npm run doctor                                   # local health checks
 npm run doctor -- --remote <seller-url>          # hosted health checks
 npm run e2e -- --url <seller-url>                # full testnet flow; appends evidence
-npm run retry-lz -- --tx <arbTxHash>             # deliver a stuck LayerZero message
+npm run retry-lz -- --invoice <invoiceId>        # deliver a stuck LayerZero message (or --tx <arbTxHash>)
 npm run gate:pay                                 # day-2 gate payment
 npm run passport-fetch -- <paid-api-url>         # SDK client CLI
 
@@ -163,15 +163,17 @@ Environment variables (names only; never commit values; copy `.env.example` if p
 
 ### Recover a stuck LayerZero message
 
-`npm run retry-lz -- --tx <arbTxHash>` delivers an Arbitrum payment whose LayerZero message did not arrive (for example after a Stellar fee surge). The script:
+`npm run retry-lz -- --invoice <invoiceId>` (or `--tx <arbTxHash>`) delivers an Arbitrum payment whose LayerZero message did not arrive (for example after a Stellar fee surge). With `--invoice`, the script looks up the invoice in the local seller database (`data/passport.db`; set `DATA_DIR` for another database) and uses its `lzGuid` (Scan `/v1/messages/guid/<guid>`) or `baseTx` (Scan `/v1/messages/tx/<hash>`). With `--tx`, it uses the transaction hash directly. The script:
 
-1. reads the message from LayerZero Scan (`/v1/messages/tx/<hash>`) and stops if it is already `DELIVERED` (add `--force` to re-check it),
+1. reads the message from LayerZero Scan and stops if it is already `DELIVERED` (add `--force` to re-check it),
 2. checks that the origin is `PassportRouter` on EID `40231` with the settlement peer on EID `40600`, and decodes the payload with the SDK codec,
 3. compares the Scan DVN proof hash with `inbound_payload_hash` on Stellar EndpointV2 for that nonce; no match means no send,
 4. simulates `lz_receive` from the settlement owner, then sends it,
 5. waits for `is_paid`, prints the Stellar link and appends a line to `docs/evidence.md` (`--no-record` skips this).
 
-Add `--dry-run` to stop after step 3. The signer is `STELLAR_DEPLOY_SECRET` (the settlement owner) and it needs XLM for the fee. The script never prints a secret.
+Add `--dry-run` to stop after step 3. The signer is `STELLAR_DEPLOY_SECRET` (the settlement owner) and it needs XLM for the fee. The script never prints a secret. `--scan-api`, `--horizon-url` and `LZ_SCAN_API_URL` / `HORIZON_URL` exist for local tests.
+
+**Test status.** Tested on testnet with delivered messages: `--tx` and `--invoice` (local seller DB) report `Already delivered` and the real Stellar link; `--force --dry-run` on a delivered tx stops at the cleared EndpointV2 hash. Tested with a local simulation (mock LayerZero Scan API plus a stub `stellar` CLI; the real payload, invoice and Stellar `is_paid` read were used): the full verify -> simulate -> send -> `is_paid` -> evidence path passed for `--invoice`, and a payload hash mismatch stopped with `Not sending` and exit 1. The local test is recorded in [`docs/evidence.md`](docs/evidence.md) and is labelled as a simulation. The script has not yet delivered a real new stuck testnet message; the four real stuck deliveries on 2026-12-22 were done by hand before the script existed.
 
 ## Repository layout
 
