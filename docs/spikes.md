@@ -240,8 +240,10 @@ smaller options:
   100,000,000 gas (`0x00030100110100000000000000000000000005f5e100`, Arb tx
   `0x675e235d4300f58a3fa3c9a09bc0d159d1a7bfadd16ac2b946836230ff7c88df`).
   The next hosted payment settled in 44 s; the Stellar delivery tx paid
-  21,872,190 stroops. The same 0.25 USDC invoice from the failed message
-  (`0xe430cb44...`) stays undelivered and retryable.
+  21,872,190 stroops. The failed message (`0xe430cb44...`) was later delivered
+  by a manual `lz_receive` call from the Stellar owner with the verified GUID
+  and payload (Stellar tx `88889078...`, see `docs/evidence.md`). LayerZero Scan
+  then changed the message to `DELIVERED`.
 
 ## Day-2 gate — passed (Dec 22, 2026)
 
