@@ -7,6 +7,12 @@ import { createStellarReaderFromDeployment } from "@passport402/sdk/stellar";
 import type { Deployment, Hex, Invoice } from "@passport402/sdk";
 import { deployment } from "./deployment";
 import { getInvoiceDb } from "./db";
+import {
+  cooldownRemaining,
+  dayStartUtc,
+  evaluateDemoGate,
+  DEMO_DAILY_RUNS_DEFAULT,
+} from "./demo-controls";
 import { formatUnits, isoTime, unixNow } from "./format";
 import { links } from "./links";
 
@@ -155,16 +161,19 @@ export function setDemoRunning(running: boolean): void {
   state.__passportDemoRunning = running;
 }
 
-export async function getDashboardState(): Promise<DashboardState> {
+export interface DashboardStateOptions {
+  hostname?: string;
+  hostedDemo?: boolean;
+}
+
+export async function getDashboardState(options: DashboardStateOptions = {}): Promise<DashboardState> {
   const now = unixNow();
   const health = await getHealth();
-  const date = new Date();
-  const dayStart = Math.floor(Date.UTC(date.getUTCFullYear(), date.getUTCMonth(), date.getUTCDate()) / 1000);
-  const dailyCap = Number(process.env.DEMO_DAILY_RUNS || "100");
+  const dailyCap = Number(process.env.DEMO_DAILY_RUNS || DEMO_DAILY_RUNS_DEFAULT);
   const db = getInvoiceDb();
   const lastRunAt = Number(db.kvGet("demo_last_run_at") ?? 0);
-  const cooldownSeconds = lastRunAt ? Math.max(0, 20 - (now - lastRunAt)) : 0;
-  const dailyRuns = db.countDemoRunsSince(dayStart);
+  const cooldownSeconds = cooldownRemaining(now, lastRunAt);
+  const dailyRuns = db.countDemoRunsSince(dayStartUtc(now));
   const invoices = db.listInvoices(10).map((invoice) => ({
     invoiceId: invoice.id,
     status: invoice.status,
@@ -180,15 +189,25 @@ export async function getDashboardState(): Promise<DashboardState> {
       stellar: invoice.stellarTx ? links.stellarTx(invoice.stellarTx) : null,
     },
   }));
-  const fundsOk = health.checks.agentFundsOk;
-  const enabled = fundsOk && dailyRuns < dailyCap;
-  const reason = !health.agent.configured
-    ? "Demo agent key is not set."
-    : !fundsOk
-      ? "Demo paused: low test funds."
-      : dailyRuns >= dailyCap
-        ? "Demo paused: daily run limit reached."
-        : null;
+  const running = getDemoProcessState().running;
+  const gate = evaluateDemoGate({
+    hostname: options.hostname ?? "localhost",
+    hostedDemo: options.hostedDemo ?? process.env.HOSTED_DEMO === "1",
+    running,
+    now,
+    lastRunAt,
+    runsToday: dailyRuns,
+    dailyCap,
+    agentConfigured: health.agent.configured,
+    agentFundsOk: health.checks.agentFundsOk,
+    ethFloatOk: health.checks.ethFloatOk,
+    vault7: BigInt(health.vault7),
+    price7: BigInt(getDeployment().demo.price7),
+  });
+  // Cooldown and a running call drive the button text, not the paused message.
+  const softBlock = !gate.ok && (gate.reason === "cooldown" || gate.reason === "running");
+  const enabled = gate.ok || softBlock;
+  const reason = gate.ok || softBlock ? null : gate.error;
   return {
     fetchedAt: new Date().toISOString(),
     health,
@@ -196,7 +215,7 @@ export async function getDashboardState(): Promise<DashboardState> {
       enabled,
       reason,
       cooldownSeconds,
-      running: getDemoProcessState().running,
+      running,
       dailyRuns,
       dailyCap,
     },
