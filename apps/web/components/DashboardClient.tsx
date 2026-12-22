@@ -234,7 +234,7 @@ export default function DashboardClient() {
             <article className="health-card">
               <span className="k">
                 Router ETH float
-                <span className={`status-tag ${health?.checks.ethFloatOk ? "ok" : "bad"}`}>
+                <span className={`status-tag ${health ? (health.checks.ethFloatOk ? "ok" : "bad") : ""}`}>
                   {health ? healthLabel(health.checks.ethFloatOk) : "…"}
                 </span>
               </span>
@@ -244,7 +244,7 @@ export default function DashboardClient() {
             <article className="health-card">
               <span className="k">
                 Settlement vault
-                <span className={`status-tag ${health?.checks.vaultOk ? "ok" : "bad"}`}>
+                <span className={`status-tag ${health ? (health.checks.vaultOk ? "ok" : "bad") : ""}`}>
                   {health ? healthLabel(health.checks.vaultOk) : "…"}
                 </span>
               </span>
@@ -254,19 +254,19 @@ export default function DashboardClient() {
             <article className="health-card">
               <span className="k">
                 Demo agent
-                <span className={`status-tag ${health?.checks.agentFundsOk ? "ok" : "bad"}`}>
+                <span className={`status-tag ${health ? (health.checks.agentFundsOk ? "ok" : "bad") : ""}`}>
                   {health ? healthLabel(health.checks.agentFundsOk) : "…"}
                 </span>
               </span>
               <span className="v">{health ? formatUsdc6(health.agent.usdc6) : "—"}</span>
               <span className="sub">
-                {health ? formatEth(health.agent.ethWei) : "—"} on Arbitrum · {short(health?.agent.address)}
+                {health ? formatEth(health.agent.ethWei) : "—"} · {short(health?.agent.address)}
               </span>
             </article>
             <article className="health-card">
               <span className="k">
                 Peers
-                <span className={`status-tag ${health?.checks.peersOk ? "ok" : "bad"}`}>
+                <span className={`status-tag ${health ? (health.checks.peersOk ? "ok" : "bad") : ""}`}>
                   {health ? healthLabel(health.checks.peersOk) : "…"}
                 </span>
               </span>

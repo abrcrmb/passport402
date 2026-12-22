@@ -12,8 +12,8 @@
   --border: 3px solid var(--ink);
   --shadow: 6px 6px 0 var(--ink);
   --shadow-sm: 4px 4px 0 var(--ink);
-  --font-display: "Arial Black", "Helvetica Neue", Arial, sans-serif;
-  --font-body: "Helvetica Neue", Helvetica, Arial, sans-serif;
+  --font-display: "Arial Black", "Liberation Sans", "Helvetica Neue", Arial, sans-serif;
+  --font-body: "Helvetica Neue", Helvetica, Arial, "Liberation Sans", sans-serif;
   --font-mono: "Courier New", ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
 }
 
@@ -330,6 +330,8 @@ summary:focus-visible {
 
 .ticket {
   position: relative;
+  display: flex;
+  flex-direction: column;
   background: var(--white);
   border: var(--border);
   box-shadow: 8px 8px 0 var(--ink);
@@ -357,9 +359,9 @@ summary:focus-visible {
   padding: 2px 7px;
 }
 
-.ticket-row {
-  display: grid;
-  grid-template-columns: 38px 1fr auto;
+  .ticket-row {
+    display: grid;
+    grid-template-columns: 34px minmax(0, 1fr) auto;
   align-items: center;
   gap: 12px;
   padding: 13px 16px;
@@ -398,11 +400,16 @@ summary:focus-visible {
 
 .ticket-foot {
   display: flex;
+  flex-wrap: wrap;
   justify-content: space-between;
   align-items: center;
-  gap: 14px;
+  gap: 10px 14px;
   padding: 14px 16px;
   background: var(--paper);
+}
+
+.ticket-foot > span {
+  margin-left: auto;
 }
 
 .barcode {
@@ -997,7 +1004,7 @@ summary:focus-visible {
   font-family: var(--font-mono);
   font-size: 11px;
   color: #3d392f;
-  word-break: break-all;
+  overflow-wrap: anywhere;
   margin-top: auto;
 }
 
@@ -1231,7 +1238,12 @@ summary:focus-visible {
 @media (max-width: 980px) {
   .hero-grid,
   .dash-top {
-    grid-template-columns: 1fr;
+    grid-template-columns: minmax(0, 1fr);
+  }
+
+  .hero-grid > *,
+  .dash-top > * {
+    min-width: 0;
   }
 
   .steps {
@@ -1268,7 +1280,46 @@ summary:focus-visible {
     gap: 2px;
   }
 
+  .site-header .bar {
+    flex-wrap: nowrap;
+    gap: 10px;
+  }
+
+  .brand-tag {
+    display: none;
+  }
+
+  .brand-mark {
+    font-size: 13px;
+    padding: 7px 9px;
+  }
+
+  .site-nav {
+    gap: 8px;
+  }
+
   .site-nav .nav-link.optional {
+    display: none;
+  }
+
+  .stamp {
+    position: static;
+    align-self: flex-end;
+    margin: 10px 14px 14px;
+    transform: rotate(-4deg);
+    font-size: 13px;
+  }
+
+  .ticker-track {
+    width: auto;
+    gap: 0;
+    padding: 8px 12px;
+    font-size: 9px;
+    letter-spacing: 0.04em;
+    justify-content: center;
+  }
+
+  .ticker-track span:nth-child(n + 2) {
     display: none;
   }
 
