@@ -82,6 +82,8 @@ Measured on testnet from the two final `npm run e2e` runs on the hosted seller (
 | e2e hosted run 1 | 0.000006919 | 0.00647384 | 23.1279 (231,279,615 stroops) | 33 | 39.2 |
 | e2e hosted run 2 | 0.000006915 | 0.00647384 | 23.1279 (231,279,615 stroops) | 28 | 32.9 |
 
+The clean-clone judge-path run on 2026-12-22 13:33 UTC (same hosted seller) took 46.2 s end to end: Arbitrum gas 0.000008034 ETH, LayerZero fee 0.00647384 ETH, Stellar fee 31.0399 XLM (310,399,761 stroops), paid -> settled 41 s. The full row is in [`docs/cost-latency.md`](docs/cost-latency.md).
+
 How to read these numbers:
 
 - **Arb gas fee** is paid by the agent (about 7e-6 ETH per `pay()` on Arbitrum Sepolia testnet). The agent pays nothing on Stellar.
@@ -90,7 +92,7 @@ How to read these numbers:
 - **End-to-end** is 402 challenge to 200 body. Earlier runs: 27-31 s (day-2 gate, Arb tx to `is_paid`), 34 s (dashboard demo), 47-49 s (step-3 CLI and hosted demo).
 - **Seller +0.25 USDC** on Stellar for each settled invoice; the vault decreases by 0.25 USDC.
 
-After the `npm run fund` top-up on 2026-12-22: router float 0.017642 ETH (floor 0.005, target 0.01), vault 10 USDC (floor 5, target 10), demo agent 15.5 USDC and 0.001068 ETH, seller 2142.5498777 USDC. The router holds 4.5 USDC collected from all paid attempts (`usdcCollected`); the owner can withdraw it. `npm run doctor` passes with no warnings (local 11 checks 11 ok, remote 8 checks 8 ok).
+After the clean-clone e2e run and the `npm run fund` top-up on 2026-12-22: router float 0.011168 ETH (floor 0.005, target 0.01), vault 10 USDC (floor 5, target 10), demo agent 15.25 USDC and 0.00106 ETH, seller 2142.5498777 USDC. The router holds 4.75 USDC collected from all paid attempts (`usdcCollected`); the owner can withdraw it. `npm run doctor` passes with no warnings (local 11 checks 11 ok, remote 8 checks 8 ok).
 
 ## Trust model
 
@@ -114,12 +116,31 @@ After the `npm run fund` top-up on 2026-12-22: router float 0.017642 ETH (floor 
 - **Not all planned tooling exists.** There is no CI workflow file, no `scripts/build-options.ts` helper and no `npm run demo` one-command script in this repository yet. Tests are run with `npm test` (Vitest, 39 tests in `packages/sdk` and `apps/web`), `npm run typecheck` and `npm run build`.
 - **No stretch features.** Batching, a no-change proxy, CCTP refill, Ethereum Sepolia as a second EVM chain, and gasless permits are not built. One message carries one invoice. The app uses a single Next.js process and a local SQLite file.
 - **Hosted demo limits.** The hosted demo button runs one flow at a time with a 20 s cooldown and a daily cap (`DEMO_DAILY_RUNS=100`). It pauses when the agent has less than 0.25 USDC or no ETH, or when the float/vault falls below the floors, or when LayerZero delivery fails.
-- **The vault drops with each demo run.** Every settled payment moves 0.25 USDC out of the vault. `npm run doctor` warns below 10 USDC and fails below 5 USDC. Run `npm run fund` to top the vault back up to 10 USDC from the Stellar owner's USDC; it moved 2.25 USDC on 2026-12-22 (Stellar tx [`02abca79…`](https://stellar.expert/explorer/testnet/tx/02abca7946c4533c6a8b8d56fb9cc07f398339f17f1a6392c9ded97ffe6e7da7), vault 7.75 -> 10 USDC).
+- **The vault drops with each demo run.** Every settled payment moves 0.25 USDC out of the vault. `npm run doctor` warns below 10 USDC and fails below 5 USDC. Run `npm run fund` to top the vault back up to 10 USDC from the Stellar owner's USDC; it moved 2.25 USDC on 2026-12-22 (Stellar tx [`02abca79…`](https://stellar.expert/explorer/testnet/tx/02abca7946c4533c6a8b8d56fb9cc07f398339f17f1a6392c9ded97ffe6e7da7), vault 7.75 -> 10 USDC) and 0.25 USDC after the clean-clone e2e run (Stellar tx [`b6df8ec8…`](https://stellar.expert/explorer/testnet/tx/b6df8ec83203d1c4c59c62271330bd5138e12138b181d48f980396ff22871f52), vault 9.75 -> 10 USDC).
 - **Observed latency is tens of seconds.** Delivery took 27-49 s in normal runs on Dec 22; during the surge, failed deliveries took up to 180 s to time out at the client (`passportFetch` default) and then needed a manual retry. The seller caps a paid request at 300 s (`maxTimeoutSeconds`).
 
 ## Run it locally
 
-Requirements: Node `>= 22.12`, npm, Foundry (`forge`, `cast`), Rust `1.91.0` with target `wasm32v1-none`, the Stellar CLI (`stellar`), and an Arbitrum Sepolia RPC. The deployment here used Node 24.22.1, Foundry 1.5.1-stable, Rust 1.91.0, Stellar CLI 25.1.0 (docs pin 30.0.1, which was not available in the build environment), Solidity 0.8.24, `@stellar/stellar-sdk` 17.4.x, viem 2.x, zod 3.x, Next.js 16.5.3 and React 19.3.1.
+### Judge quick path (no keys needed)
+
+These steps need only Node `>= 22.12` and npm. They use the deployed testnet contracts and the hosted seller.
+
+```bash
+git clone https://github.com/abrcrmb/passport402.git
+cd passport402
+npm install
+npm test                                        # 5 files, 39 tests
+npm run typecheck
+npm run doctor -- --remote https://web-production-809eb8a8.up.railway.app   # 8 checks, no keys
+```
+
+Then open https://web-production-809eb8a8.up.railway.app and click the "Run paid request" button. It pays on testnet and shows the three explorer links with no wallet.
+
+`npm run doctor` without `--remote` and `npm run e2e` need a testnet key (`DEMO_AGENT_PRIVATE_KEY` in `.env`, see below). Without a key, local doctor fails the `demo agent` check and `e2e` stops with `DEMO_AGENT_PRIVATE_KEY is not set.` `e2e` makes a real testnet payment: 0.25 test USDC from the demo agent plus the LayerZero fee from the router float (about 0.0065 ETH at the current 700M gas option). This path was run from a clean clone on 2026-12-22; the results are in [`docs/evidence.md`](docs/evidence.md).
+
+### Full local setup
+
+Requirements for the full setup: Node `>= 22.12`, npm, Foundry (`forge`, `cast`), Rust `1.91.0` with target `wasm32v1-none`, the Stellar CLI (`stellar`), and an Arbitrum Sepolia RPC. The deployment here used Node 24.22.1, Foundry 1.5.1-stable, Rust 1.91.0, Stellar CLI 25.1.0 (docs pin 30.0.1, which was not available in the build environment), Solidity 0.8.24, `@stellar/stellar-sdk` 17.4.x, viem 2.x, zod 3.x, Next.js 16.5.3 and React 19.3.1.
 
 ```bash
 npm install
@@ -139,27 +160,25 @@ npm run build
 # Checks and evidence
 npm test
 npm run typecheck
-npm run doctor                                   # local health checks
-npm run doctor -- --remote <seller-url>          # hosted health checks
-npm run e2e -- --url <seller-url>                # full testnet flow; appends evidence
+npm run doctor                                   # local health checks (needs DEMO_AGENT_PRIVATE_KEY)
+npm run doctor -- --remote https://web-production-809eb8a8.up.railway.app   # hosted health checks (no key needed)
+npm run e2e -- --url https://web-production-809eb8a8.up.railway.app          # full testnet flow (needs DEMO_AGENT_PRIVATE_KEY and test funds; appends evidence)
 npm run retry-lz -- --invoice <invoiceId>        # deliver a stuck LayerZero message (or --tx <arbTxHash>)
 npm run gate:pay                                 # day-2 gate payment
 npm run passport-fetch -- <paid-api-url>         # SDK client CLI
-
-# Deployed builds
-npm run build:evm && npm run build:stellar
 ```
 
-Environment variables (names only; never commit values; copy `.env.example` if present or create `.env`):
+Environment variables (names only; never commit values; copy `.env.example` to `.env` and fill in testnet values):
 
 - `DEMO_AGENT_PRIVATE_KEY` (Arbitrum Sepolia key for the demo agent; needed by `doctor`, `e2e`, `fund`, `gate:pay` and the web app)
 - `DEPLOYER_PRIVATE_KEY` (Arbitrum Sepolia key of the router owner/deployer; needed by deploy, `set-peers`, `fund` and web3 owner actions)
 - `STELLAR_DEPLOY_SECRET` (Stellar secret of the settlement owner/seller; needed by deploy, `fund` and owner actions)
 - `ARBITRUM_RPC_URL`, `STELLAR_RPC_URL` (optional overrides)
-- `DATA_DIR` (SQLite directory; defaults to `./data`), `PORT`, `PUBLIC_URL`
+- `OPERATOR_STELLAR_SECRET` (optional separate seller/operator Stellar key for `fund`)
+- `DATA_DIR` (SQLite directory; defaults to `./data`), `PORT`, `PUBLIC_URL`, `E2E_TIMEOUT_MS` (default `180000`)
 - `HOSTED_DEMO=1`, `DEMO_DAILY_RUNS` (hosted demo button settings; see `Dockerfile` and `railway.json`)
 
-`npm run doctor` thresholds (AGENTS.md fixed numbers): router float fails below 0.005 ETH and warns below 0.01 ETH; vault fails below 5 USDC and warns below 10 USDC. `e2e` needs the seller to be healthy and funded.
+`npm run doctor` thresholds (AGENTS.md fixed numbers): router float fails below 0.005 ETH and warns below 0.01 ETH; vault fails below 5 USDC and warns below 10 USDC. Local `doctor` needs `DEMO_AGENT_PRIVATE_KEY`; `doctor -- --remote <url>` needs no keys. `e2e` needs the seller to be healthy, `DEMO_AGENT_PRIVATE_KEY` and test funds.
 
 ### Recover a stuck LayerZero message
 
