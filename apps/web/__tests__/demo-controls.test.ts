@@ -1,0 +1,134 @@
+import { describe, expect, it } from "vitest";
+import {
+  DEMO_COOLDOWN_SECONDS,
+  cooldownRemaining,
+  dayStartUtc,
+  evaluateDemoGate,
+  hostnameOf,
+  isAllowedOrigin,
+  isLocalHostname,
+  requestOriginOf,
+  type DemoGateInput,
+} from "../lib/demo-controls";
+
+const NOW = 1_800_000_000;
+
+function okInput(overrides: Partial<DemoGateInput> = {}): DemoGateInput {
+  return {
+    hostname: "passport402-demo.fly.dev",
+    hostedDemo: true,
+    running: false,
+    now: NOW,
+    lastRunAt: 0,
+    runsToday: 0,
+    dailyCap: 100,
+    agentConfigured: true,
+    agentFundsOk: true,
+    ethFloatOk: true,
+    vault7: 100_000_000n,
+    price7: 2_500_000n,
+    ...overrides,
+  };
+}
+
+describe("hosted demo gate", () => {
+  it("allows a funded run on a hosted host with HOSTED_DEMO=1", () => {
+    expect(evaluateDemoGate(okInput())).toEqual({ ok: true });
+  });
+
+  it("blocks a public host when HOSTED_DEMO is off, but allows localhost", () => {
+    const off = evaluateDemoGate(okInput({ hostedDemo: false }));
+    expect(off).toMatchObject({ ok: false, status: 403, reason: "hosted_off" });
+    expect(evaluateDemoGate(okInput({ hostedDemo: false, hostname: "localhost" }))).toEqual({ ok: true });
+    expect(evaluateDemoGate(okInput({ hostedDemo: false, hostname: "127.0.0.1" }))).toEqual({ ok: true });
+  });
+
+  it("allows one run at a time", () => {
+    const result = evaluateDemoGate(okInput({ running: true }));
+    expect(result).toMatchObject({ ok: false, status: 409, reason: "running" });
+  });
+
+  it("enforces the 20 s cooldown and returns the remaining seconds", () => {
+    const blocked = evaluateDemoGate(okInput({ lastRunAt: NOW - 5 }));
+    expect(blocked).toMatchObject({
+      ok: false,
+      status: 429,
+      reason: "cooldown",
+      error: `Cooldown: wait ${DEMO_COOLDOWN_SECONDS - 5} s.`,
+      retryAfter: DEMO_COOLDOWN_SECONDS - 5,
+    });
+    expect(evaluateDemoGate(okInput({ lastRunAt: NOW - DEMO_COOLDOWN_SECONDS }))).toEqual({ ok: true });
+    expect(cooldownRemaining(NOW, 0)).toBe(0);
+    expect(cooldownRemaining(NOW, NOW - 100)).toBe(0);
+  });
+
+  it("enforces the daily cap", () => {
+    const result = evaluateDemoGate(okInput({ runsToday: 100, dailyCap: 100 }));
+    expect(result).toMatchObject({ ok: false, status: 429, reason: "daily_cap" });
+    expect(evaluateDemoGate(okInput({ runsToday: 99, dailyCap: 100 }))).toEqual({ ok: true });
+  });
+
+  it("pauses with clear messages when the key, agent funds, float or vault are low", () => {
+    expect(evaluateDemoGate(okInput({ agentConfigured: false }))).toMatchObject({
+      ok: false,
+      status: 503,
+      reason: "not_configured",
+    });
+    expect(evaluateDemoGate(okInput({ agentFundsOk: false }))).toMatchObject({
+      ok: false,
+      status: 503,
+      reason: "low_funds",
+      error: expect.stringContaining("low test funds"),
+    });
+    expect(evaluateDemoGate(okInput({ ethFloatOk: false }))).toMatchObject({
+      ok: false,
+      status: 503,
+      reason: "low_float",
+    });
+    expect(evaluateDemoGate(okInput({ vault7: 2_499_999n }))).toMatchObject({
+      ok: false,
+      status: 503,
+      reason: "low_vault",
+    });
+    expect(evaluateDemoGate(okInput({ vault7: 2_500_000n }))).toEqual({ ok: true });
+  });
+
+  it("uses UTC midnight for the daily count", () => {
+    const start = dayStartUtc(NOW);
+    expect(start % 86_400).toBe(0);
+    expect(Math.floor(NOW / 86_400) * 86_400).toBe(start);
+    expect(dayStartUtc(start + 86_399)).toBe(start);
+    expect(dayStartUtc(start + 86_400)).toBe(start + 86_400);
+  });
+});
+
+describe("request helpers", () => {
+  it("parses host names with ports and IPv6", () => {
+    expect(hostnameOf("passport402-demo.fly.dev")).toBe("passport402-demo.fly.dev");
+    expect(hostnameOf("localhost:3000")).toBe("localhost");
+    expect(hostnameOf("[::1]:3000")).toBe("[::1]");
+    expect(isLocalHostname("localhost")).toBe(true);
+    expect(isLocalHostname("passport402-demo.fly.dev")).toBe(false);
+  });
+
+  it("reads the public origin from proxy headers", () => {
+    const headers = new Headers({ host: "passport402-demo.fly.dev", "x-forwarded-proto": "https" });
+    expect(requestOriginOf(headers, "http://127.0.0.1:3000/api/demo/run")).toBe(
+      "https://passport402-demo.fly.dev",
+    );
+  });
+
+  it("blocks cross-origin browser POSTs and allows same-origin or script calls", () => {
+    expect(isAllowedOrigin(null, "https://passport402-demo.fly.dev")).toBe(true);
+    expect(isAllowedOrigin("https://passport402-demo.fly.dev", "https://passport402-demo.fly.dev")).toBe(true);
+    expect(isAllowedOrigin("https://evil.example", "https://passport402-demo.fly.dev")).toBe(false);
+    expect(
+      isAllowedOrigin(
+        "https://passport402-demo.fly.dev",
+        "http://internal:3000",
+        "https://passport402-demo.fly.dev",
+      ),
+    ).toBe(true);
+    expect(isAllowedOrigin("not a url", "https://passport402-demo.fly.dev")).toBe(false);
+  });
+});
