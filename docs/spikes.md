@@ -233,6 +233,15 @@ smaller options:
 - `deployments/testnet.json` now stores `0x000301001101000000000000000000000000001e8480`.
 - The two failed messages are still undelivered and retryable. Their 0.5 USDC
   is held by the router and can be withdrawn by the owner.
+- **Dec 22, 2026 follow-up (hosted demo):** Stellar testnet fees rose sharply
+  around 09:50 UTC. A 2,000,000 gas message was rejected by the executor with
+  `Gas limit exceeded: simulated 13919377 stroops > profiled 3802242 stroops`
+  (second attempt: 26,751,710 stroops). The owner raised the option to
+  100,000,000 gas (`0x00030100110100000000000000000000000005f5e100`, Arb tx
+  `0x675e235d4300f58a3fa3c9a09bc0d159d1a7bfadd16ac2b946836230ff7c88df`).
+  The next hosted payment settled in 44 s; the Stellar delivery tx paid
+  21,872,190 stroops. The same 0.25 USDC invoice from the failed message
+  (`0xe430cb44...`) stays undelivered and retryable.
 
 ## Day-2 gate — passed (Dec 22, 2026)
 
