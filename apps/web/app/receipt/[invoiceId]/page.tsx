@@ -4,7 +4,7 @@ import { SiteFooter, SiteHeader } from "@/components/SiteHeader";
 import { getInvoiceDb } from "@/lib/db";
 import { isoTime, shortHex } from "@/lib/format";
 import { links } from "@/lib/links";
-import { buildReceipt } from "@/lib/receipt";
+import { backfillStellarTx, buildReceipt } from "@/lib/receipt";
 
 export const dynamic = "force-dynamic";
 
@@ -14,7 +14,7 @@ export default async function ReceiptPage({ params }: { params: Promise<{ invoic
 
   if (!invoice) notFound();
 
-  const receipt = buildReceipt(invoice);
+  const receipt = buildReceipt(await backfillStellarTx(invoice));
   const amount = `${(Number(receipt.amount6) / 1_000_000).toFixed(2)} USDC`;
 
   return (
