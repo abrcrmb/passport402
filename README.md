@@ -19,6 +19,7 @@ The hosted demo runs the dashboard, the seller API (`/api/premium/asset-report`,
 - SDK: `@passport402/sdk` (codec, x402 challenge helpers, EVM and Stellar readers, seller middleware, SQLite store, `passportFetch` client, `passport-fetch` CLI).
 - Health check: `npm run doctor` (local) and `npm run doctor -- --remote <url>` (hosted).
 - End-to-end test: `npm run e2e` runs the full flow and appends proof to `docs/evidence.md` and a measured row to `docs/cost-latency.md`.
+- Stuck message recovery: `npm run retry-lz -- --tx <arbTxHash>` verifies a pending or failed LayerZero message against Stellar EndpointV2 and delivers it with `lz_receive` from the settlement owner.
 
 ## How it works
 
@@ -89,7 +90,7 @@ How to read these numbers:
 - **End-to-end** is 402 challenge to 200 body. Earlier runs: 27-31 s (day-2 gate, Arb tx to `is_paid`), 34 s (dashboard demo), 47-49 s (step-3 CLI and hosted demo).
 - **Seller +0.25 USDC** on Stellar for each settled invoice; the vault decreases by 0.25 USDC.
 
-At the time of writing the router float is 0.017642 ETH (floor 0.005, target 0.01), the vault is 7.75 USDC (floor 5, target 10, so `npm run doctor` warns), the demo agent has 15.5 USDC and 0.001068 ETH, and the seller has 2144.7998777 USDC. The router holds 4.5 USDC collected from all paid attempts (`usdcCollected`); the owner can withdraw it.
+After the `npm run fund` top-up on 2026-12-22: router float 0.017642 ETH (floor 0.005, target 0.01), vault 10 USDC (floor 5, target 10), demo agent 15.5 USDC and 0.001068 ETH, seller 2142.5498777 USDC. The router holds 4.5 USDC collected from all paid attempts (`usdcCollected`); the owner can withdraw it. `npm run doctor` passes with no warnings (local 11 checks 11 ok, remote 8 checks 8 ok).
 
 ## Trust model
 
@@ -108,12 +109,12 @@ At the time of writing the router float is 0.017642 ETH (floor 0.005, target 0.0
 - **Testnet only.** Arbitrum Sepolia and Stellar testnet with test USDC. Fees, latencies and balances are testnet observations and do not predict mainnet costs.
 - **Custom payment scheme.** The `402` response has the x402 v2 shape, but the only scheme is the custom `passport` scheme. This is not "any x402 API works": the paid resource here is `/api/premium/asset-report` served by the included seller middleware.
 - **Operator-run, not trustless.** The vault and the ETH float are operator-funded. The owner has pause, peer, options, withdrawal and cap powers. The operator also pays the LayerZero delivery fee and, on a manual retry, the Stellar fee.
-- **Stellar testnet fee surges break automatic delivery.** On Dec 22, 2026 the Stellar testnet fee surge made the LayerZero executor simulation fail at the 2M, 100M, 200M and 350M gas options (`Gas limit exceeded: simulated … stroops > profiled … stroops`). Each failed delivery left the invoice `proof_received` and its 0.25 USDC in the router until the owner manually called `lz_receive` (four manual retries: 7.52, 14.46, 20.38 and 23.78 XLM in Stellar fees). The owner raised the option to 700M gas, which raises the LayerZero fee to about 0.00647 ETH per payment, and topped up the float with faucet ETH. There is no automatic retry script in this repo; the manual retry was done with the Stellar CLI (commands described in `docs/evidence.md` and `docs/spikes.md` S5). A stuck invoice can always be settled by the owner, but that needs operator action.
+- **Stellar testnet fee surges break automatic delivery.** On Dec 22, 2026 the Stellar testnet fee surge made the LayerZero executor simulation fail at the 2M, 100M, 200M and 350M gas options (`Gas limit exceeded: simulated … stroops > profiled … stroops`). Each failed delivery left the invoice `proof_received` and its 0.25 USDC in the router until the owner manually called `lz_receive` (four manual retries: 7.52, 14.46, 20.38 and 23.78 XLM in Stellar fees). The owner raised the option to 700M gas, which raises the LayerZero fee to about 0.00647 ETH per payment, and topped up the float with faucet ETH. The four manual retries during the surge were done with the Stellar CLI; [`scripts/retry-lz.ts`](scripts/retry-lz.ts) (`npm run retry-lz -- --tx <arbTxHash>`) now does the same verification and `lz_receive` call in one command. A stuck invoice can always be settled by the owner, but that needs the owner key, XLM for the fee and operator action.
 - **Contract verification is partial.** `PassportRouter` is verified on Sourcify (exact match). `PassportSettlement` is not source-verified (Stellar CLI 25.1.0 has no verify command; no explorer verification was done).
-- **Not all planned tooling exists.** There is no CI workflow file, no `scripts/retry-lz.ts`, no `scripts/build-options.ts` helper and no `npm run demo` one-command script in this repository yet. Tests are run with `npm test` (Vitest, 39 tests in `packages/sdk` and `apps/web`), `npm run typecheck` and `npm run build`.
+- **Not all planned tooling exists.** There is no CI workflow file, no `scripts/build-options.ts` helper and no `npm run demo` one-command script in this repository yet. Tests are run with `npm test` (Vitest, 39 tests in `packages/sdk` and `apps/web`), `npm run typecheck` and `npm run build`.
 - **No stretch features.** Batching, a no-change proxy, CCTP refill, Ethereum Sepolia as a second EVM chain, and gasless permits are not built. One message carries one invoice. The app uses a single Next.js process and a local SQLite file.
 - **Hosted demo limits.** The hosted demo button runs one flow at a time with a 20 s cooldown and a daily cap (`DEMO_DAILY_RUNS=100`). It pauses when the agent has less than 0.25 USDC or no ETH, or when the float/vault falls below the floors, or when LayerZero delivery fails.
-- **The vault is below target at the time of writing.** The vault has 7.75 USDC; the target is 10 USDC, so `npm run doctor` reports one warning (it still passes; the floor is 5 USDC). Run `npm run fund` to top up from the Stellar owner's USDC.
+- **The vault drops with each demo run.** Every settled payment moves 0.25 USDC out of the vault. `npm run doctor` warns below 10 USDC and fails below 5 USDC. Run `npm run fund` to top the vault back up to 10 USDC from the Stellar owner's USDC; it moved 2.25 USDC on 2026-12-22 (Stellar tx [`02abca79…`](https://stellar.expert/explorer/testnet/tx/02abca7946c4533c6a8b8d56fb9cc07f398339f17f1a6392c9ded97ffe6e7da7), vault 7.75 -> 10 USDC).
 - **Observed latency is tens of seconds.** Delivery took 27-49 s in normal runs on Dec 22; during the surge, failed deliveries took up to 180 s to time out at the client (`passportFetch` default) and then needed a manual retry. The seller caps a paid request at 300 s (`maxTimeoutSeconds`).
 
 ## Run it locally
@@ -141,6 +142,7 @@ npm run typecheck
 npm run doctor                                   # local health checks
 npm run doctor -- --remote <seller-url>          # hosted health checks
 npm run e2e -- --url <seller-url>                # full testnet flow; appends evidence
+npm run retry-lz -- --tx <arbTxHash>             # deliver a stuck LayerZero message
 npm run gate:pay                                 # day-2 gate payment
 npm run passport-fetch -- <paid-api-url>         # SDK client CLI
 
@@ -159,13 +161,25 @@ Environment variables (names only; never commit values; copy `.env.example` if p
 
 `npm run doctor` thresholds (AGENTS.md fixed numbers): router float fails below 0.005 ETH and warns below 0.01 ETH; vault fails below 5 USDC and warns below 10 USDC. `e2e` needs the seller to be healthy and funded.
 
+### Recover a stuck LayerZero message
+
+`npm run retry-lz -- --tx <arbTxHash>` delivers an Arbitrum payment whose LayerZero message did not arrive (for example after a Stellar fee surge). The script:
+
+1. reads the message from LayerZero Scan (`/v1/messages/tx/<hash>`) and stops if it is already `DELIVERED` (add `--force` to re-check it),
+2. checks that the origin is `PassportRouter` on EID `40231` with the settlement peer on EID `40600`, and decodes the payload with the SDK codec,
+3. compares the Scan DVN proof hash with `inbound_payload_hash` on Stellar EndpointV2 for that nonce; no match means no send,
+4. simulates `lz_receive` from the settlement owner, then sends it,
+5. waits for `is_paid`, prints the Stellar link and appends a line to `docs/evidence.md` (`--no-record` skips this).
+
+Add `--dry-run` to stop after step 3. The signer is `STELLAR_DEPLOY_SECRET` (the settlement owner) and it needs XLM for the fee. The script never prints a secret.
+
 ## Repository layout
 
 - `contracts-evm/` - `PassportRouter` (Solidity, Foundry tests in `test/`)
 - `contracts-stellar/` - `PassportSettlement` OApp (Rust), plus the day-1 spike crates
 - `packages/sdk/` - shared codec, x402 challenge, EVM and Stellar readers, seller middleware, SQLite store, client, `passport-fetch`
 - `apps/web/` - dashboard, seller API, receipt page/API, demo agent, health route
-- `scripts/` - `deploy-evm`, `deploy-stellar`, `set-peers`, `fund`, `gate-pay`, `doctor`, `e2e`
+- `scripts/` - `deploy-evm`, `deploy-stellar`, `set-peers`, `fund`, `gate-pay`, `doctor`, `e2e`, `retry-lz`
 - `deployments/testnet.json` - public addresses, EIDs, options and demo amounts (no secrets)
 - `docs/` - `evidence.md` (all testnet proofs), `spikes.md` (day-1 spikes and S5 notes), `cost-latency.md` (measured fees and latency)
 - `Dockerfile`, `railway.json` - hosted demo deployment
