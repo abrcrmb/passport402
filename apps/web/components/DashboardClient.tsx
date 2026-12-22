@@ -1,0 +1,321 @@
+"use client";
+
+import { useCallback, useEffect, useRef, useState } from "react";
+
+interface Health {
+  ok: boolean;
+  network: string;
+  router: string;
+  settlement: string;
+  seller: string;
+  ethFloatEth: string;
+  usdcCollected6: string;
+  vaultUsdc: string;
+  vault7: string;
+  peersOk: boolean;
+  agent: { configured: boolean; address: string | null; usdc6: string; ethWei: string };
+  checks: { ethFloatOk: boolean; vaultOk: boolean; peersOk: boolean; agentFundsOk: boolean };
+  errors: string[];
+}
+
+interface InvoiceSummary {
+  invoiceId: string;
+  status: string;
+  amount6: string;
+  createdAtIso: string;
+  baseTx: string | null;
+  receiptPage: string;
+  links: { base: string | null; lzScan: string | null; stellar: string | null };
+}
+
+interface DashboardState {
+  fetchedAt: string;
+  health: Health;
+  demo: {
+    enabled: boolean;
+    reason: string | null;
+    cooldownSeconds: number;
+    running: boolean;
+    dailyRuns: number;
+    dailyCap: number;
+  };
+  invoices: InvoiceSummary[];
+}
+
+interface RunResult {
+  ok: boolean;
+  status?: number;
+  invoiceId?: string | null;
+  baseTx?: string | null;
+  stellarTx?: string | null;
+  error?: string;
+  links?: { base?: string | null; lzScan?: string | null; stellar?: string | null; receipt?: string | null } | null;
+}
+
+function formatUsdc6(raw: string): string {
+  const n = Number(raw) / 1_000_000;
+  return Number.isFinite(n) ? `${n.toFixed(3)} USDC` : "0 USDC";
+}
+
+function formatEth(wei: string): string {
+  const n = Number(wei) / 1e18;
+  return Number.isFinite(n) ? `${n.toFixed(5)} ETH` : "0 ETH";
+}
+
+function short(value: string | null | undefined): string {
+  if (!value) return "—";
+  if (value.length <= 14) return value;
+  return `${value.slice(0, 8)}…${value.slice(-4)}`;
+}
+
+function healthLabel(ok: boolean, low = "LOW", fail = "FAIL"): string {
+  return ok ? "OK" : fail === "FAIL" ? fail : low;
+}
+
+export default function DashboardClient() {
+  const [state, setState] = useState<DashboardState | null>(null);
+  const [loadError, setLoadError] = useState<string | null>(null);
+  const [running, setRunning] = useState(false);
+  const [result, setResult] = useState<RunResult | null>(null);
+  const [runError, setRunError] = useState<string | null>(null);
+  const [localCooldown, setLocalCooldown] = useState(0);
+  const pollRef = useRef<ReturnType<typeof setInterval> | null>(null);
+
+  const load = useCallback(async () => {
+    try {
+      const response = await fetch("/api/dashboard/state", { cache: "no-store" });
+      const data = (await response.json()) as DashboardState & { error?: string };
+      if (!response.ok) throw new Error(data.error || `State request failed (${response.status}).`);
+      setState(data);
+      setLoadError(null);
+    } catch (error) {
+      setLoadError(error instanceof Error ? error.message : String(error));
+    }
+  }, []);
+
+  useEffect(() => {
+    void load();
+    pollRef.current = setInterval(() => {
+      void load();
+    }, 4000);
+    return () => {
+      if (pollRef.current) clearInterval(pollRef.current);
+    };
+  }, [load]);
+
+  useEffect(() => {
+    if (localCooldown <= 0) return;
+    const timer = setTimeout(() => setLocalCooldown((v) => Math.max(0, v - 1)), 1000);
+    return () => clearTimeout(timer);
+  }, [localCooldown]);
+
+  async function runDemo() {
+    if (running) return;
+    setRunning(true);
+    setRunError(null);
+    setResult(null);
+    try {
+      const response = await fetch("/api/demo/run", { method: "POST" });
+      const data = (await response.json()) as RunResult & { retryAfter?: number };
+      if (!response.ok || !data.ok) {
+        setRunError(data.error || `Demo run failed (${response.status}).`);
+        if (data.invoiceId) setResult(data);
+        if (data.retryAfter) setLocalCooldown(data.retryAfter);
+      } else {
+        setResult(data);
+        setLocalCooldown(20);
+      }
+    } catch (error) {
+      setRunError(error instanceof Error ? error.message : String(error));
+    } finally {
+      setRunning(false);
+      void load();
+    }
+  }
+
+  const health = state?.health;
+  const demo = state?.demo;
+  const cooldown = Math.max(localCooldown, demo?.cooldownSeconds ?? 0);
+  const blockedReason = demo?.reason ?? (loadError ? "State is unavailable." : null);
+  const disabled = running || Boolean(demo?.running) || cooldown > 0 || !demo?.enabled || !health;
+
+  const buttonLabel = running || demo?.running
+    ? "Running paid call… (≈ 30 s)"
+    : cooldown > 0
+      ? `Cooldown ${cooldown} s`
+      : "Run paid request →";
+
+  return (
+    <>
+      <div className="dash-top">
+        <section className="run-panel" aria-label="Run a paid request">
+          <div className="run-head">
+            <span>Demo run · 402 → pay → 202 → 200</span>
+            <span className="price">0.25 USDC</span>
+          </div>
+          <div className="run-body">
+            <p>
+              This sends a real testnet payment through the seller API <code className="mono">GET /api/premium/asset-report</code>{" "}
+              and returns a live Stellar asset report. It takes about 30 seconds.
+            </p>
+            <div className="run-actions">
+              <button
+                type="button"
+                className="btn btn-red run-btn"
+                onClick={() => void runDemo()}
+                disabled={disabled}
+              >
+                {buttonLabel}
+              </button>
+              {blockedReason ? <span className="run-hint">{blockedReason}</span> : null}
+              {!blockedReason && demo ? (
+                <span className="run-hint">
+                  {demo.dailyRuns}/{demo.dailyCap} runs today
+                </span>
+              ) : null}
+            </div>
+
+            {runError ? (
+              <div className="run-result">
+                <div className="run-error" role="alert">
+                  {runError}
+                </div>
+                {result?.invoiceId ? (
+                  <div className="run-links">
+                    <a className="btn btn-sm" href={`/receipt/${result.invoiceId}`}>
+                      View receipt
+                    </a>
+                  </div>
+                ) : null}
+              </div>
+            ) : null}
+
+            {result?.ok ? (
+              <div className="run-result" aria-live="polite">
+                <span className="eyebrow">Paid and served</span>
+                <div className="pipeline">
+                  <span className="chip done">402 challenged</span>
+                  <span className="chip arrow">→</span>
+                  <span className="chip done">paid on Arbitrum</span>
+                  <span className="chip arrow">→</span>
+                  <span className="chip done">settled on Stellar</span>
+                  <span className="chip arrow">→</span>
+                  <span className="chip done">200 OK</span>
+                </div>
+                <div className="result-meta">
+                  Invoice: {result.invoiceId}
+                  <br />
+                  Arbitrum tx: {result.baseTx ?? "—"}
+                </div>
+                <div className="run-links">
+                  {result.links?.base ? (
+                    <a className="btn btn-sm" href={result.links.base} target="_blank" rel="noreferrer">
+                      Arbiscan ↗
+                    </a>
+                  ) : null}
+                  {result.links?.lzScan ? (
+                    <a className="btn btn-sm" href={result.links.lzScan} target="_blank" rel="noreferrer">
+                      LayerZero Scan ↗
+                    </a>
+                  ) : null}
+                  {result.invoiceId ? (
+                    <a className="btn btn-sm btn-primary" href={`/receipt/${result.invoiceId}`}>
+                      Receipt →
+                    </a>
+                  ) : null}
+                </div>
+              </div>
+            ) : null}
+          </div>
+        </section>
+
+        <section aria-label="Network health">
+          <div className="health-grid">
+            <article className="health-card">
+              <span className="k">
+                Router ETH float
+                <span className={`status-tag ${health?.checks.ethFloatOk ? "ok" : "bad"}`}>
+                  {health ? healthLabel(health.checks.ethFloatOk) : "…"}
+                </span>
+              </span>
+              <span className="v">{health ? health.ethFloatEth : "—"} ETH</span>
+              <span className="sub">Min 0.005 ETH. Pays the LayerZero fee.</span>
+            </article>
+            <article className="health-card">
+              <span className="k">
+                Settlement vault
+                <span className={`status-tag ${health?.checks.vaultOk ? "ok" : "bad"}`}>
+                  {health ? healthLabel(health.checks.vaultOk) : "…"}
+                </span>
+              </span>
+              <span className="v">{health ? health.vaultUsdc : "—"} USDC</span>
+              <span className="sub">Stellar USDC held by PassportSettlement.</span>
+            </article>
+            <article className="health-card">
+              <span className="k">
+                Demo agent
+                <span className={`status-tag ${health?.checks.agentFundsOk ? "ok" : "bad"}`}>
+                  {health ? healthLabel(health.checks.agentFundsOk) : "…"}
+                </span>
+              </span>
+              <span className="v">{health ? formatUsdc6(health.agent.usdc6) : "—"}</span>
+              <span className="sub">
+                {health ? formatEth(health.agent.ethWei) : "—"} on Arbitrum · {short(health?.agent.address)}
+              </span>
+            </article>
+            <article className="health-card">
+              <span className="k">
+                Peers
+                <span className={`status-tag ${health?.checks.peersOk ? "ok" : "bad"}`}>
+                  {health ? healthLabel(health.checks.peersOk) : "…"}
+                </span>
+              </span>
+              <span className="v">{health ? (health.checks.peersOk ? "Linked" : "Broken") : "—"}</span>
+              <span className="sub">Stellar settlement peer on the Arbitrum router.</span>
+            </article>
+          </div>
+          {health && health.errors.length > 0 ? (
+            <p className="run-hint" style={{ marginTop: 10 }}>
+              Read error: {health.errors[0]}
+            </p>
+          ) : null}
+        </section>
+      </div>
+
+      <section className="panel" aria-label="Recent calls">
+        <div className="panel-head">
+          <span>Recent calls</span>
+          <span className="count">{state ? `${state.invoices.length} shown` : "loading"}</span>
+        </div>
+        {state && state.invoices.length === 0 ? (
+          <div className="empty">No invoices yet. Run a paid request to make the first one.</div>
+        ) : (
+          <div className="invoice-list">
+            {(state?.invoices ?? []).map((invoice) => (
+              <div className="invoice-row" key={invoice.invoiceId}>
+                <span className={`status-badge ${invoice.status}`}>{invoice.status.replace("_", " ")}</span>
+                <span className="id">{short(invoice.invoiceId)}</span>
+                <span className="time">{invoice.createdAtIso}</span>
+                <span className="row-links">
+                  <a className="btn btn-sm" href={invoice.receiptPage}>
+                    Receipt
+                  </a>
+                  {invoice.links.base ? (
+                    <a className="btn btn-sm" href={invoice.links.base} target="_blank" rel="noreferrer">
+                      Arbiscan ↗
+                    </a>
+                  ) : null}
+                  {invoice.links.lzScan ? (
+                    <a className="btn btn-sm" href={invoice.links.lzScan} target="_blank" rel="noreferrer">
+                      LZ Scan ↗
+                    </a>
+                  ) : null}
+                </span>
+              </div>
+            ))}
+          </div>
+        )}
+      </section>
+    </>
+  );
+}
