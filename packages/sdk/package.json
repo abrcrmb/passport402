@@ -1,0 +1,30 @@
+{
+  "name": "@passport402/sdk",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "description": "Passport 402 SDK: codec, x402 challenge helpers, chain readers, seller middleware and passport-fetch client.",
+  "license": "MIT",
+  "main": "./src/index.ts",
+  "exports": {
+    ".": "./src/index.ts",
+    "./codec": "./src/codec.ts",
+    "./challenge": "./src/challenge.ts",
+    "./evm": "./src/evm.ts",
+    "./stellar": "./src/stellar.ts",
+    "./seller": "./src/seller.ts",
+    "./client": "./src/client.ts",
+    "./db": "./src/db.ts"
+  },
+  "bin": {
+    "passport-fetch": "./src/bin/passport-fetch.ts"
+  },
+  "scripts": {
+    "typecheck": "tsc -p tsconfig.json --noEmit"
+  },
+  "dependencies": {
+    "@stellar/stellar-sdk": "^17.4.0",
+    "viem": "^2.58.15",
+    "zod": "^3.25.76"
+  }
+}

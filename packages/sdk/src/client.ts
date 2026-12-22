@@ -1,0 +1,267 @@
+/**
+ * passport-fetch client: 402 -> approve + pay on Arbitrum Sepolia -> 202 poll -> 200.
+ * The client holds no secrets except the caller's testnet agent key.
+ */
+import {
+  ARBITRUM_SEPOLIA_NETWORK,
+  PAYMENT_REQUIRED_HEADER,
+  PAYMENT_SIGNATURE_HEADER,
+  createProof,
+  decodePaymentRequired,
+  encodeProof,
+  type PaymentRequiredAccept,
+} from "./challenge.js";
+import { loadDeployment } from "./deployment.js";
+import { payForInvoice } from "./evm.js";
+import type { Deployment, Hex } from "./types.js";
+
+export interface PassportLinks {
+  base?: string;
+  lzScan?: string;
+  stellar?: string;
+  receipt?: string;
+}
+
+export interface PassportFetchResult<T = unknown> {
+  status: number;
+  ok: boolean;
+  body: T | string | null;
+  text: string;
+  invoiceId?: string;
+  baseTx?: string;
+  stellarTx?: string;
+  lzGuid?: string;
+  links: PassportLinks;
+  receiptUrl?: string;
+}
+
+export interface PassportPayInput {
+  invoiceId: string;
+  seller: string;
+  amount6: bigint;
+  router: string;
+  usdc: string;
+}
+
+export type PassportPayFn = (input: PassportPayInput) => Promise<{ txHash: string }>;
+
+export interface PassportFetchOptions {
+  method?: string;
+  headers?: Record<string, string>;
+  body?: BodyInit | null;
+  /** Testnet agent private key used to pay USDC. Not needed when `pay` is injected. */
+  privateKey?: Hex;
+  timeoutSeconds?: number;
+  pollIntervalMs?: number;
+  fetchImpl?: typeof fetch;
+  pay?: PassportPayFn;
+  deployment?: Deployment;
+  rpcUrl?: string;
+  onProgress?: (event: string, detail?: string) => void;
+}
+
+export class PassportTimeoutError extends Error {
+  readonly receiptUrl?: string;
+  readonly invoiceId?: string;
+  readonly baseTx?: string;
+  readonly links: PassportLinks;
+
+  constructor(message: string, info: { receiptUrl?: string; invoiceId?: string; baseTx?: string; links: PassportLinks }) {
+    super(message);
+    this.name = "PassportTimeoutError";
+    this.receiptUrl = info.receiptUrl;
+    this.invoiceId = info.invoiceId;
+    this.baseTx = info.baseTx;
+    this.links = info.links;
+  }
+}
+
+function sleep(ms: number): Promise<void> {
+  return new Promise((resolveSleep) => setTimeout(resolveSleep, ms));
+}
+
+function buildLinks(baseTx?: string, stellarTx?: string, receiptUrl?: string): PassportLinks {
+  return {
+    ...(baseTx ? { base: `https://sepolia.arbiscan.io/tx/${baseTx}` } : {}),
+    ...(baseTx ? { lzScan: `https://testnet.layerzeroscan.com/tx/${baseTx}` } : {}),
+    ...(stellarTx ? { stellar: `https://stellar.expert/explorer/testnet/tx/${stellarTx}` } : {}),
+    ...(receiptUrl ? { receipt: receiptUrl } : {}),
+  };
+}
+
+async function readBody(response: Response): Promise<{ body: unknown; text: string }> {
+  const text = await response.text();
+  const contentType = response.headers.get("content-type") ?? "";
+  if (contentType.includes("json") && text.length > 0) {
+    try {
+      return { body: JSON.parse(text) as unknown, text };
+    } catch {
+      return { body: text, text };
+    }
+  }
+  return { body: text, text };
+}
+
+function asRecord(value: unknown): Record<string, unknown> {
+  return value && typeof value === "object" ? (value as Record<string, unknown>) : {};
+}
+
+function stringField(value: unknown): string | undefined {
+  return typeof value === "string" && value.length > 0 ? value : undefined;
+}
+
+export async function passportFetch<T = unknown>(
+  url: string,
+  options: PassportFetchOptions = {},
+): Promise<PassportFetchResult<T>> {
+  const fetchImpl = options.fetchImpl ?? globalThis.fetch;
+  if (!fetchImpl) throw new Error("No fetch implementation available.");
+  const deployment = options.deployment ?? loadDeployment();
+  const rpcUrl = options.rpcUrl ?? process.env.ARBITRUM_RPC_URL;
+  const timeoutMs = (options.timeoutSeconds ?? 120) * 1000;
+  const pollIntervalMs = options.pollIntervalMs ?? 2000;
+  const method = options.method ?? "GET";
+  const progress = options.onProgress ?? (() => {});
+
+  async function doFetch(extraHeaders: Record<string, string> = {}): Promise<Response> {
+    const headers = new Headers(options.headers ?? {});
+    for (const [key, value] of Object.entries(extraHeaders)) headers.set(key, value);
+    return fetchImpl(url, {
+      method,
+      headers,
+      ...(options.body !== undefined ? { body: options.body } : {}),
+    });
+  }
+
+  const first = await doFetch();
+  if (first.status !== 402) {
+    const { body, text } = await readBody(first);
+    return { status: first.status, ok: first.ok, body: body as T | string | null, text, links: {} };
+  }
+
+  const requiredHeader = first.headers.get(PAYMENT_REQUIRED_HEADER);
+  const firstBody = asRecord((await readBody(first)).body);
+  if (!requiredHeader) {
+    throw new Error("402 response is missing the PAYMENT-REQUIRED header.");
+  }
+  const challenge = decodePaymentRequired(requiredHeader);
+  const accept: PaymentRequiredAccept | undefined = challenge.accepts.find(
+    (item) => item.scheme === "passport",
+  );
+  if (!accept) {
+    throw new Error("Challenge has no passport payment option.");
+  }
+  if (accept.network !== ARBITRUM_SEPOLIA_NETWORK) {
+    throw new Error(`Unsupported network in challenge: ${accept.network}.`);
+  }
+  if (accept.asset.toLowerCase() !== deployment.arbitrumSepolia.usdc.toLowerCase()) {
+    throw new Error("Challenge asset is not Arbitrum Sepolia USDC from deployments/testnet.json.");
+  }
+  if (accept.payTo.toLowerCase() !== deployment.arbitrumSepolia.router.toLowerCase()) {
+    throw new Error("Challenge payTo is not the PassportRouter from deployments/testnet.json.");
+  }
+
+  let invoiceId = accept.extra.invoiceId;
+  const seller = accept.extra.stellarSeller;
+  const amount6 = BigInt(accept.amount);
+  progress("challenged", invoiceId);
+
+  let receiptUrl = stringField(firstBody.receipt)
+    ? new URL(stringField(firstBody.receipt) as string, url).toString()
+    : undefined;
+  let baseTx: string | undefined;
+  let stellarTx: string | undefined;
+  let lzGuid: string | undefined;
+
+  let payFn = options.pay;
+  if (!payFn) {
+    if (!options.privateKey) {
+      throw new Error(
+        "A testnet agent private key is required to pay. Pass --key, set AGENT_PRIVATE_KEY, or pass privateKey to passportFetch.",
+      );
+    }
+    const privateKey = options.privateKey;
+    payFn = async (input) => {
+      const result = await payForInvoice({
+        privateKey,
+        router: input.router,
+        usdc: input.usdc,
+        invoiceId: input.invoiceId,
+        seller: input.seller,
+        amount6: input.amount6,
+        rpcUrl,
+      });
+      return { txHash: result.txHash };
+    };
+  }
+
+  const paid = await payFn({
+    invoiceId,
+    seller,
+    amount6,
+    router: accept.payTo,
+    usdc: accept.asset,
+  });
+  baseTx = paid.txHash;
+  progress("paid", baseTx);
+
+  const proofHeader = encodeProof(createProof({ invoiceId, txHash: baseTx }));
+  const proofHeaders = { [PAYMENT_SIGNATURE_HEADER]: proofHeader };
+  let response = await doFetch(proofHeaders);
+  const startedAt = Date.now();
+
+  while (response.status === 202) {
+    const location = response.headers.get("location");
+    if (location) receiptUrl = new URL(location, url).toString();
+    progress("pending", response.headers.get("retry-after") ?? undefined);
+
+    const retryAfterText = response.headers.get("retry-after");
+    const retryAfterSeconds = retryAfterText !== null ? Number(retryAfterText) : NaN;
+    const waitMs =
+      Number.isFinite(retryAfterSeconds) && retryAfterSeconds >= 0
+        ? retryAfterSeconds * 1000
+        : pollIntervalMs;
+    if (Date.now() - startedAt + waitMs > timeoutMs) {
+      throw new PassportTimeoutError(
+        `Payment ${invoiceId} not settled after ${Math.round(timeoutMs / 1000)} s.`,
+        { receiptUrl, invoiceId, baseTx, links: buildLinks(baseTx, stellarTx, receiptUrl) },
+      );
+    }
+    await sleep(waitMs > 0 ? waitMs : 1);
+    response = await doFetch(proofHeaders);
+  }
+
+  const { body, text } = await readBody(response);
+  const bodyRecord = asRecord(body);
+  const responseInvoiceId = stringField(bodyRecord.invoiceId);
+  if (responseInvoiceId) invoiceId = responseInvoiceId;
+
+  if (response.status === 200 && receiptUrl) {
+    try {
+      const receiptResponse = await fetchImpl(receiptUrl);
+      if (receiptResponse.ok) {
+        const receipt = asRecord((await readBody(receiptResponse)).body);
+        baseTx = stringField(receipt.baseTx) ?? baseTx;
+        stellarTx = stringField(receipt.stellarTx);
+        lzGuid = stringField(receipt.lzGuid);
+      }
+    } catch {
+      // Receipt lookup is best-effort; the paid 200 body is still returned.
+    }
+  }
+
+  if (response.status === 200) progress("served", responseInvoiceId ?? invoiceId);
+
+  return {
+    status: response.status,
+    ok: response.ok,
+    body: body as T | string | null,
+    text,
+    invoiceId: responseInvoiceId ?? invoiceId,
+    ...(baseTx ? { baseTx } : {}),
+    ...(stellarTx ? { stellarTx } : {}),
+    ...(lzGuid ? { lzGuid } : {}),
+    links: buildLinks(baseTx, stellarTx, receiptUrl),
+    ...(receiptUrl ? { receiptUrl } : {}),
+  };
+}
