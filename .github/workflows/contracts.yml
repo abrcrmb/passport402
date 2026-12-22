@@ -2,6 +2,7 @@ name: Contracts
 
 on:
   push:
+    branches: [main]
   pull_request:
 
 permissions:
