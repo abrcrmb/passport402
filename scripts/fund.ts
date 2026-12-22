@@ -151,6 +151,20 @@ function accountFromSecret(secret: string): string {
   return base32Encode(Buffer.concat([body, Buffer.from([crc & 0xff, (crc >> 8) & 0xff])]));
 }
 
+function redactSecrets(text: string): string {
+  let out = text;
+  for (const name of [
+    "DEPLOYER_PRIVATE_KEY",
+    "STELLAR_DEPLOY_SECRET",
+    "DEMO_AGENT_PRIVATE_KEY",
+    "OPERATOR_STELLAR_SECRET",
+  ]) {
+    const value = process.env[name];
+    if (value) out = out.split(value).join("<redacted>");
+  }
+  return out;
+}
+
 function firstUint(output: string): bigint {
   const token = output.trim().split(/\s+/)[0] ?? "";
   if (!/^\d+$/.test(token)) {
@@ -461,13 +475,19 @@ async function main(): Promise<void> {
   // 1. Arbitrum Sepolia: router ETH float.
   console.log("1/4 Check PassportRouter ETH float on Arbitrum Sepolia...");
   let ethFloat = firstUint(castCall(arbRpcUrl, arb.router, "ethFloat()(uint256)"));
-  if (ethFloat < ETH_FLOAT_TARGET_WEI) {
-    const topUp = ETH_FLOAT_TARGET_WEI - ethFloat;
-    const deployerBalance = castBalanceWei(arbRpcUrl, deployer);
+  if (ethFloat < ETH_FLOAT_MIN_WEI) {
     const gasReserve = 500_000_000_000_000n; // 0.0005 ETH
-    if (deployerBalance < topUp + gasReserve) {
+    const toTarget = ETH_FLOAT_TARGET_WEI - ethFloat;
+    const toMinimum = ETH_FLOAT_MIN_WEI - ethFloat;
+    const deployerBalance = castBalanceWei(arbRpcUrl, deployer);
+    let topUp: bigint;
+    if (deployerBalance >= toTarget + gasReserve) {
+      topUp = toTarget;
+    } else if (deployerBalance >= toMinimum + gasReserve) {
+      topUp = toMinimum;
+    } else {
       throw new Error(
-        `Deployer ${deployer} has ${formatUnits(deployerBalance, 18)} ETH on Arbitrum Sepolia. It needs at least ${formatUnits(topUp + gasReserve, 18)} ETH (router float top-up plus gas). Get test ETH from a faucet, for example https://www.alchemy.com/faucets/arbitrum-sepolia , https://faucet.quicknode.com/arbitrum/sepolia or https://faucets.chain.link/arbitrum-sepolia , then run npm run fund again.`,
+        `Deployer ${deployer} has ${formatUnits(deployerBalance, 18)} ETH on Arbitrum Sepolia. It needs at least ${formatUnits(toMinimum + gasReserve, 18)} ETH (router float top-up to the 0.005 ETH minimum plus gas). Get test ETH from a faucet, for example https://www.alchemy.com/faucets/arbitrum-sepolia , https://faucet.quicknode.com/arbitrum/sepolia or https://faucets.chain.link/arbitrum-sepolia , then run npm run fund again.`,
       );
     }
     console.log(
@@ -615,6 +635,6 @@ async function main(): Promise<void> {
 }
 
 main().catch((error: unknown) => {
-  console.error(error instanceof Error ? error.message : String(error));
+  console.error(redactSecrets(error instanceof Error ? error.message : String(error)));
   process.exit(1);
 });
