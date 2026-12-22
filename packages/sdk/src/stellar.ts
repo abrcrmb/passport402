@@ -25,6 +25,7 @@ export interface StellarConfig {
 export interface StellarReader extends PassportChainReader {
   vaultBalance(): Promise<bigint>;
   readConfig(): Promise<StellarConfig>;
+  settlementTx(invoiceId: string): Promise<string | null>;
 }
 
 export interface StellarReaderOptions {
@@ -111,6 +112,24 @@ export function createStellarReader(options: StellarReaderOptions): StellarReade
     async vaultBalance(): Promise<bigint> {
       const value = await simulate(options.settlement, "vault_balance", []);
       return BigInt(value as bigint | number | string);
+    },
+
+    async settlementTx(invoiceId: string): Promise<string | null> {
+      const wanted = invoiceId.toLowerCase();
+      const latest = await server.getLatestLedger();
+      const startLedger = Math.max(1, latest.sequence - 500);
+      const response = await server.getEvents({
+        startLedger,
+        filters: [{ type: "contract", contractIds: [options.settlement] }],
+        limit: 200,
+      });
+      for (const event of response.events) {
+        if (event.topic.length < 2) continue;
+        const name = scValToNative(event.topic[0]);
+        if (name !== "payment_settled") continue;
+        if (hexFromNative(scValToNative(event.topic[1]), 32) === wanted) return event.txHash;
+      }
+      return null;
     },
 
     async readConfig(): Promise<StellarConfig> {

@@ -8,6 +8,7 @@ import { INVOICE_ID, ROUTER, SELLER, SETTLEMENT, USDC, USDC_SAC, paymentFor, tes
 interface SetupOptions {
   paid?: boolean;
   payment?: Payment | null;
+  settlementTx?: (invoiceId: string) => Promise<string | null>;
   handler?: () => Promise<{ status?: number; body?: unknown }> | { status?: number; body?: unknown };
 }
 
@@ -15,7 +16,8 @@ function setup(options: SetupOptions = {}) {
   let clock = 1_000_000;
   const isPaid = vi.fn(async () => options.paid ?? false);
   const getPayment = vi.fn(async () => options.payment ?? null);
-  const chain: PassportChainReader = { isPaid, getPayment };
+  const settlementTx = options.settlementTx ? vi.fn(options.settlementTx) : undefined;
+  const chain: PassportChainReader = { isPaid, getPayment, ...(settlementTx ? { settlementTx } : {}) };
   const store = createMemoryInvoiceStore();
   const handler = vi.fn(
     options.handler ??
@@ -40,6 +42,7 @@ function setup(options: SetupOptions = {}) {
     store,
     isPaid,
     getPayment,
+    settlementTx,
     advance: (seconds: number) => {
       clock += seconds;
     },
@@ -152,6 +155,36 @@ describe("withPassport", () => {
     expect(again.status).toBe(200);
     expect(handler).toHaveBeenCalledTimes(2);
     expect(store.getInvoice(invoiceId)?.status).toBe("served");
+  });
+
+  it("stores the Stellar settlement tx on the served invoice", async () => {
+    const txHash = "5452d48d47b7d939e08f218294c1c2c2c8038404f79d0f5eab64534f237980a2";
+    const { middleware, store, settlementTx } = setup({
+      paid: true,
+      payment: paymentFor(INVOICE_ID),
+      settlementTx: async () => txHash,
+    });
+    const challenge = await middleware(challengeRequest());
+    const { invoiceId } = (await challenge.json()) as { invoiceId: string };
+    const response = await middleware(proofRequest(invoiceId));
+    expect(response.status).toBe(200);
+    expect(settlementTx).toHaveBeenCalledWith(invoiceId);
+    expect(store.getInvoice(invoiceId)?.stellarTx).toBe(txHash);
+  });
+
+  it("serves when the settlement tx lookup fails", async () => {
+    const { middleware, store } = setup({
+      paid: true,
+      payment: paymentFor(INVOICE_ID),
+      settlementTx: async () => {
+        throw new Error("rpc down");
+      },
+    });
+    const challenge = await middleware(challengeRequest());
+    const { invoiceId } = (await challenge.json()) as { invoiceId: string };
+    const response = await middleware(proofRequest(invoiceId));
+    expect(response.status).toBe(200);
+    expect(store.getInvoice(invoiceId)?.stellarTx).toBeNull();
   });
 
   it("returns 403 for a resource mismatch", async () => {

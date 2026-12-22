@@ -276,7 +276,20 @@ export function withPassport(handler: PassportHandler, options: WithPassportOpti
       );
     }
 
-    store.updateInvoice(invoice.id, { status: "paid", paidAt: now() });
+    let settlementTx: string | null = null;
+    const chain = getChain();
+    if (typeof chain.settlementTx === "function") {
+      try {
+        settlementTx = await chain.settlementTx(invoice.id);
+      } catch {
+        settlementTx = null;
+      }
+    }
+    store.updateInvoice(invoice.id, {
+      status: "paid",
+      paidAt: now(),
+      ...(settlementTx ? { stellarTx: settlementTx } : {}),
+    });
 
     let result: Response | PassportHandlerResult;
     try {
