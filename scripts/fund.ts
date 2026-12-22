@@ -475,31 +475,35 @@ async function main(): Promise<void> {
   // 1. Arbitrum Sepolia: router ETH float.
   console.log("1/4 Check PassportRouter ETH float on Arbitrum Sepolia...");
   let ethFloat = firstUint(castCall(arbRpcUrl, arb.router, "ethFloat()(uint256)"));
-  if (ethFloat < ETH_FLOAT_MIN_WEI) {
+  if (ethFloat < ETH_FLOAT_TARGET_WEI) {
     const gasReserve = 500_000_000_000_000n; // 0.0005 ETH
     const toTarget = ETH_FLOAT_TARGET_WEI - ethFloat;
     const toMinimum = ETH_FLOAT_MIN_WEI - ethFloat;
     const deployerBalance = castBalanceWei(arbRpcUrl, deployer);
-    let topUp: bigint;
+    let topUp: bigint | null = null;
     if (deployerBalance >= toTarget + gasReserve) {
       topUp = toTarget;
-    } else if (deployerBalance >= toMinimum + gasReserve) {
-      topUp = toMinimum;
-    } else {
-      throw new Error(
-        `Deployer ${deployer} has ${formatUnits(deployerBalance, 18)} ETH on Arbitrum Sepolia. It needs at least ${formatUnits(toMinimum + gasReserve, 18)} ETH (router float top-up to the 0.005 ETH minimum plus gas). Get test ETH from a faucet, for example https://www.alchemy.com/faucets/arbitrum-sepolia , https://faucet.quicknode.com/arbitrum/sepolia or https://faucets.chain.link/arbitrum-sepolia , then run npm run fund again.`,
-      );
+    } else if (ethFloat < ETH_FLOAT_MIN_WEI) {
+      if (deployerBalance >= toMinimum + gasReserve) {
+        topUp = toMinimum;
+      } else {
+        throw new Error(
+          `Deployer ${deployer} has ${formatUnits(deployerBalance, 18)} ETH on Arbitrum Sepolia. It needs at least ${formatUnits(toMinimum + gasReserve, 18)} ETH (router float top-up to the 0.005 ETH minimum plus gas). Get test ETH from a faucet, for example https://www.alchemy.com/faucets/arbitrum-sepolia , https://faucet.quicknode.com/arbitrum/sepolia or https://faucets.chain.link/arbitrum-sepolia , then run npm run fund again.`,
+        );
+      }
     }
-    console.log(
-      `  Funding router with ${formatUnits(topUp, 18)} ETH from ${deployer}...`,
-    );
-    castSend(arbRpcUrl, evmPrivateKey, [
-      arb.router,
-      "fundGas()",
-      "--value",
-      topUp.toString(),
-    ]);
-    ethFloat = firstUint(castCall(arbRpcUrl, arb.router, "ethFloat()(uint256)"));
+    if (topUp !== null) {
+      console.log(
+        `  Funding router with ${formatUnits(topUp, 18)} ETH from ${deployer}...`,
+      );
+      castSend(arbRpcUrl, evmPrivateKey, [
+        arb.router,
+        "fundGas()",
+        "--value",
+        topUp.toString(),
+      ]);
+      ethFloat = firstUint(castCall(arbRpcUrl, arb.router, "ethFloat()(uint256)"));
+    }
   }
   console.log(
     `  Router ETH float: ${formatUnits(ethFloat, 18)} ETH${ethFloat < ETH_FLOAT_MIN_WEI ? " (below 0.005 ETH minimum)" : ""}`,
