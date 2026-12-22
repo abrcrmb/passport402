@@ -113,6 +113,7 @@ passport402/
 │   ├── deploy-stellar.ts            # deploy PassportSettlement
 │   ├── set-peers.ts                 # EVM setPeer + Stellar set_peer
 │   ├── fund.ts                      # router ETH float, vault USDC, seller trustline, agent USDC+ETH
+│   ├── gate-pay.ts                  # day-2 gate: real 0.25 USDC pay() -> USDC at seller on Stellar
 │   ├── doctor.ts                    # R14 checks (+ --remote <url>)
 │   ├── e2e.ts                       # full testnet flows + latency/fee logging + evidence
 │   ├── retry-lz.ts                  # re-drive a failed message
@@ -189,6 +190,7 @@ scripts       ──> packages/sdk, deployments, forge/cast, stellar CLI, docs/e
 | `deploy:stellar` | `tsx scripts/deploy-stellar.ts` |
 | `set-peers` | `tsx scripts/set-peers.ts` |
 | `fund` | `tsx scripts/fund.ts` |
+| `gate:pay` | `tsx scripts/gate-pay.ts` |
 | `doctor` | `tsx scripts/doctor.ts` |
 | `e2e` | `tsx scripts/e2e.ts` |
 | `retry-lz` | `tsx scripts/retry-lz.ts` |
