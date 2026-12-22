@@ -1,5 +1,5 @@
 import { getInvoiceDb } from "@/lib/db";
-import { buildReceipt } from "@/lib/receipt";
+import { backfillStellarTx, buildReceipt } from "@/lib/receipt";
 
 export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
@@ -13,7 +13,8 @@ export async function GET(
   if (!invoice) {
     return Response.json({ error: "Receipt not found." }, { status: 404 });
   }
-  return Response.json(buildReceipt(invoice), {
+  const receipt = buildReceipt(await backfillStellarTx(invoice));
+  return Response.json(receipt, {
     headers: { "cache-control": "no-store" },
   });
 }
