@@ -65,6 +65,7 @@ npm run deploy:evm           # PassportRouter on Arbitrum Sepolia
 npm run deploy:stellar       # PassportSettlement on Stellar testnet
 npm run set-peers            # EVM setPeer + Stellar set_peer
 npm run fund                 # ETH float, USDC vault, seller trustline, demo agent funds
+npm run gate:pay             # day-2 gate: real 0.25 USDC pay() -> USDC at seller on Stellar
 npm run doctor               # health checks; exit 1 on failure (supports --remote <url>)
 npm run e2e                  # full testnet flows + evidence + latency/fees
 npm run retry-lz -- --invoice <id>
