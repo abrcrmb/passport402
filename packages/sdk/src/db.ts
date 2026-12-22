@@ -5,7 +5,7 @@
 import { mkdirSync } from "node:fs";
 import { dirname } from "node:path";
 import { DatabaseSync, type SQLInputValue } from "node:sqlite";
-import type { Invoice, InvoicePatch, InvoiceStatus, InvoiceStore } from "./types.js";
+import type { Invoice, InvoicePatch, InvoiceStatus, InvoiceStore } from "./types.ts";
 
 const SCHEMA = `
 CREATE TABLE IF NOT EXISTS invoices (
@@ -127,7 +127,7 @@ export function openInvoiceDb(path: string = ":memory:"): InvoiceDatabase {
   const insertRunStmt = db.prepare(
     "INSERT INTO demo_runs (at, invoice_id, status, error) VALUES (?, ?, ?, ?)",
   );
-  const countRunsStmt = db.prepare("SELECT COUNT(*) AS n FROM demo_runs WHERE at >= ?");
+  const countRunsStmt = db.prepare("SELECT COUNT(*) AS n FROM demo_runs WHERE at >= ? AND status != 'running'");
   const kvGetStmt = db.prepare("SELECT value FROM kv WHERE key = ?");
   const kvSetStmt = db.prepare(
     "INSERT INTO kv (key, value) VALUES (?, ?) ON CONFLICT(key) DO UPDATE SET value = excluded.value",

@@ -4,7 +4,7 @@
  * version(1) | invoiceId(32) | seller_len(1) | seller(seller_len) |
  * amount6(8, big-endian) | payer(20). Total length = 62 + seller_len.
  */
-import type { Hex } from "./types.js";
+import type { Hex } from "./types.ts";
 
 export const MESSAGE_VERSION = 1;
 export const MAX_SELLER_LEN = 64;

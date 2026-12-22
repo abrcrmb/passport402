@@ -6,7 +6,7 @@
  */
 import { randomBytes } from "node:crypto";
 import { resolve } from "node:path";
-import { isValidSellerStrKey } from "./codec.js";
+import { isValidSellerStrKey } from "./codec.ts";
 import {
   PAYMENT_REQUIRED_HEADER,
   PAYMENT_SIGNATURE_HEADER,
@@ -14,10 +14,10 @@ import {
   decodeProof,
   encodePaymentRequired,
   parseUsdc6,
-} from "./challenge.js";
-import { openInvoiceDb } from "./db.js";
-import { loadDeployment } from "./deployment.js";
-import { createStellarReaderFromDeployment } from "./stellar.js";
+} from "./challenge.ts";
+import { openInvoiceDb } from "./db.ts";
+import { loadDeployment } from "./deployment.ts";
+import { createStellarReaderFromDeployment } from "./stellar.ts";
 import type {
   Deployment,
   Hex,
@@ -26,7 +26,7 @@ import type {
   PassportChainReader,
   PassportHandlerContext,
   PassportHandlerResult,
-} from "./types.js";
+} from "./types.ts";
 
 export type PassportHandler = (
   request: Request,

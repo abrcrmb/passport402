@@ -14,7 +14,8 @@
     "./stellar": "./src/stellar.ts",
     "./seller": "./src/seller.ts",
     "./client": "./src/client.ts",
-    "./db": "./src/db.ts"
+    "./db": "./src/db.ts",
+    "./deployment": "./src/deployment.ts"
   },
   "bin": {
     "passport-fetch": "./src/bin/passport-fetch.ts"

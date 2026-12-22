@@ -11,7 +11,7 @@ import {
   rpc,
   type Transaction,
 } from "@stellar/stellar-sdk";
-import type { Deployment, PassportChainReader, Payment } from "./types.js";
+import type { Deployment, PassportChainReader, Payment } from "./types.ts";
 
 export interface StellarConfig {
   owner: string;

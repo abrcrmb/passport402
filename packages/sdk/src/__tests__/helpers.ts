@@ -1,5 +1,5 @@
-import { createPaymentRequired, encodePaymentRequired } from "../challenge.js";
-import type { Deployment, Payment } from "../types.js";
+import { createPaymentRequired, encodePaymentRequired } from "../challenge.ts";
+import type { Deployment, Payment } from "../types.ts";
 
 export const ROUTER = "0xe2c21c28542aef3709c57f18d4286b492a42b0ad";
 export const USDC = "0x75faf114eafb1BDbe2F0316DF893fd58CE46AA4d";

@@ -1,8 +1,8 @@
 import { describe, expect, it, vi } from "vitest";
-import { runCli } from "../bin/passport-fetch.js";
-import { PAYMENT_REQUIRED_HEADER, PAYMENT_SIGNATURE_HEADER, createProof, decodeHeaderJson, decodeProof } from "../challenge.js";
-import { PassportTimeoutError, passportFetch } from "../client.js";
-import { ROUTER, USDC, challengeFor, jsonResponse, testDeployment } from "./helpers.js";
+import { runCli } from "../bin/passport-fetch.ts";
+import { PAYMENT_REQUIRED_HEADER, PAYMENT_SIGNATURE_HEADER, createProof, decodeHeaderJson, decodeProof } from "../challenge.ts";
+import { PassportTimeoutError, passportFetch } from "../client.ts";
+import { ROUTER, USDC, challengeFor, jsonResponse, testDeployment } from "./helpers.ts";
 
 const URL_UNDER_TEST = "http://localhost/api/premium/asset-report";
 const INVOICE_ID = "0x00112233445566778899aabbccddeeff00112233445566778899aabbccddeeff";

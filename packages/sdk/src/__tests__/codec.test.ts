@@ -1,7 +1,7 @@
 import { readFileSync } from "node:fs";
 import { describe, expect, it } from "vitest";
-import { amount6To7, decodeMessage, encodeMessage, encodeMessageHex, isValidSellerStrKey } from "../codec.js";
-import { SELLER, USDC_SAC } from "./helpers.js";
+import { amount6To7, decodeMessage, encodeMessage, encodeMessageHex, isValidSellerStrKey } from "../codec.ts";
+import { SELLER, USDC_SAC } from "./helpers.ts";
 
 interface Golden {
   version: number;

@@ -2,9 +2,9 @@
 /** passport-fetch CLI: pay a 402 Passport API from Arbitrum Sepolia and print the result. */
 import { resolve } from "node:path";
 import { pathToFileURL } from "node:url";
-import { PassportTimeoutError, passportFetch, type PassportPayFn } from "../client.js";
-import { loadDeployment } from "../deployment.js";
-import type { Deployment, Hex } from "../types.js";
+import { PassportTimeoutError, passportFetch, type PassportPayFn } from "../client.ts";
+import { loadDeployment } from "../deployment.ts";
+import type { Deployment, Hex } from "../types.ts";
 
 const USAGE = `Usage: passport-fetch <url> [options]
 

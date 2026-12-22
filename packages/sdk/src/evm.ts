@@ -9,7 +9,7 @@ import {
 } from "viem";
 import { privateKeyToAccount } from "viem/accounts";
 import { arbitrumSepolia } from "viem/chains";
-import type { Hex } from "./types.js";
+import type { Hex } from "./types.ts";
 
 export const DEFAULT_ARBITRUM_RPC_URL = "https://sepolia-rollup.arbitrum.io/rpc";
 
