@@ -181,6 +181,17 @@ Keep these in the build; they are why this idea can score ~92:
 - Update `README.md` whenever a claim about "what works" changes.
 - Keep `CLAUDE.md` in sync with this file. If you change one, change both.
 
+### Commit structure (so judges can follow the build)
+
+- Commit in small, single-purpose steps. One concern per commit. Do not mix contracts, SDK, scripts, web and docs in one commit unless a change needs them together.
+- Subject: `<scope>: <imperative summary>` in 72 characters or less. Use these scopes: `contracts-evm`, `contracts-stellar`, `sdk`, `web`, `scripts`, `deploy`, `docs`, `evidence`, `ci`, `chore`. Example: `sdk: add seller middleware and invoice store`.
+- Body (when useful): short bullets for what changed and why, plus the checks run (for example `npm run typecheck`, `npx vitest run`).
+- Commit code with its tests and the smallest doc update it needs. Put testnet deployment updates (`deployments/testnet.json`) and `docs/evidence.md` proofs in separate `deploy:` / `evidence:` commits.
+- Author is always `abrcrmb <abrcrmb@users.noreply.github.com>` via `git -c user.name="abrcrmb" -c user.email="abrcrmb@users.noreply.github.com" commit`.
+- No trailers of any kind: no `Co-Authored-By`, `Signed-off-by`, or `Generated with` lines. No other contributor names.
+- Prefer 1–5 files per commit. Split a large feature by layer (codec, chain reads, middleware, client, tests, docs).
+- Never rewrite or force-push history that is already on `origin/main`. Add new commits instead.
+
 ## 14. Never do
 
 - Never add a second rail (no Axelar in the MVP), a second EVM chain, or mainnet.
