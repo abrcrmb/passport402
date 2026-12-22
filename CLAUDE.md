@@ -144,6 +144,17 @@ Run the smallest check that covers a change. Solidity → `cd contracts-evm && f
 - Update `README.md` when "what works" changes.
 - Changed this file? Change `AGENTS.md` too (and the reverse).
 
+## Commit structure (so judges can follow the build)
+
+- Commit in small, single-purpose steps. One concern per commit. Do not mix contracts, SDK, scripts, web and docs in one commit unless a change needs them together.
+- Subject: `<scope>: <imperative summary>` in 72 characters or less. Scopes: `contracts-evm`, `contracts-stellar`, `sdk`, `web`, `scripts`, `deploy`, `docs`, `evidence`, `ci`, `chore`.
+- Add short body bullets for what changed, why, and the checks run.
+- Commit code with its tests and the smallest doc update it needs. Keep `deployments/testnet.json` deployment changes and `docs/evidence.md` proofs in separate `deploy:` / `evidence:` commits.
+- Author is always `abrcrmb <abrcrmb@users.noreply.github.com>`.
+- No trailers of any kind: no `Co-Authored-By`, `Signed-off-by`, or `Generated with` lines. No other contributor names.
+- Prefer 1–5 files per commit. Split a large feature by layer (codec, chain reads, middleware, client, tests, docs).
+- Never rewrite or force-push history that is already on `origin/main`. Add new commits instead.
+
 ## Never do
 
 - No second rail (no Axelar in the MVP), no second EVM chain, no mainnet.
