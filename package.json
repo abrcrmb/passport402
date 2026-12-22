@@ -20,6 +20,8 @@
     "set-peers": "tsx scripts/set-peers.ts",
     "fund": "tsx scripts/fund.ts",
     "gate:pay": "tsx scripts/gate-pay.ts",
+    "doctor": "tsx scripts/doctor.ts",
+    "e2e": "tsx scripts/e2e.ts",
     "passport-fetch": "tsx packages/sdk/src/bin/passport-fetch.ts",
     "dev": "npm run dev -w web",
     "build": "npm run build -w web",
