@@ -78,30 +78,29 @@ passport402/
 │       ├── package.json
 │       ├── next.config.ts
 │       ├── tsconfig.json
-│       ├── tailwind.config.ts
-│       ├── postcss.config.mjs
 │       ├── app/
 │       │   ├── layout.tsx
-│       │   ├── page.tsx             # landing
-│       │   ├── globals.css
-│       │   ├── dashboard/page.tsx   # health + one-button run + pipeline
+│       │   ├── globals.css          # neo-brutalist "cross-border receipt" theme
+│       │   ├── page.tsx             # landing: hero, how it works, proof, rules, FAQ
+│       │   ├── not-found.tsx
+│       │   ├── dashboard/page.tsx   # health + one-button run + pipeline + recent calls
 │       │   ├── receipt/[invoiceId]/page.tsx
 │       │   └── api/
 │       │       ├── premium/asset-report/route.ts   # paid demo API (withPassport)
 │       │       ├── passport/receipt/[invoiceId]/route.ts
 │       │       ├── dashboard/state/route.ts
-│       │       ├── demo/run/route.ts
+│       │       ├── demo/run/route.ts               # cooldown, daily cap, one run at a time
 │       │       └── health/route.ts
 │       ├── components/
-│       │   ├── HealthCards.tsx
-│       │   ├── RunButton.tsx
-│       │   ├── PipelineTable.tsx
-│       │   ├── StepChips.tsx
-│       │   └── ReceiptView.tsx
+│       │   ├── SiteHeader.tsx       # header, nav, footer
+│       │   └── DashboardClient.tsx  # live health cards, run button, pipeline, recent calls
 │       ├── lib/
-│       │   ├── env.ts               # zod-validated server env
+│       │   ├── env.ts               # server env helpers
+│       │   ├── deployment.ts        # bundles deployments/testnet.json at build time
 │       │   ├── db.ts                # opens data/passport.db via sdk db helper
-│       │   ├── horizon.ts           # asset report data from Horizon testnet
+│       │   ├── chain.ts             # health reads for dashboard, health route, demo pre-check
+│       │   ├── receipt.ts           # receipt JSON builder
+│       │   ├── horizon.ts           # live asset report from Horizon testnet
 │       │   ├── demo-agent.ts        # server demo agent (uses passportFetch + DEMO_AGENT_PRIVATE_KEY)
 │       │   ├── links.ts             # Arbiscan / LZ Scan / Stellar Expert URL builders
 │       │   └── format.ts
@@ -198,7 +197,7 @@ scripts       ──> packages/sdk, deployments, forge/cast, stellar CLI, docs/e
 | `retry-lz` | `tsx scripts/retry-lz.ts` |
 | `demo` | `tsx scripts/demo.ts` (starts web) |
 | `dev` | `npm run dev -w web` |
-| `build` | build sdk, then web |
+| `build` | `npm run build -w web` (Next.js build; bundles SDK source via `transpilePackages`) |
 | `typecheck` | tsc for sdk + web |
 | `test` | vitest + forge test + cargo test |
 
