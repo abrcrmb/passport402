@@ -273,9 +273,12 @@ smaller options:
   end-to-end 39.2 s and 32.9 s. Lesson: during a Stellar surge the owner must
   raise the gas option (which raises the LayerZero native fee) and must retry
   stuck messages by hand; one fixed option is not enough. The hand retry is
-  now automated: `npm run retry-lz -- --tx <arbTxHash>` verifies
-  `inbound_payload_hash` against the LayerZero Scan proof hash and calls
-  `lz_receive` from the owner (`scripts/retry-lz.ts`).
+  now automated: `npm run retry-lz -- --invoice <invoiceId>` (or
+  `--tx <arbTxHash>`) verifies `inbound_payload_hash` against the LayerZero
+  Scan proof hash and calls `lz_receive` from the owner
+  (`scripts/retry-lz.ts`). Tested on delivered messages and in a local
+  simulation (mock Scan API + stub `stellar` CLI); a real new stuck message
+  has not been delivered by the script yet.
 
 ## Day-2 gate — passed (Dec 22, 2026)
 
