@@ -10,10 +10,10 @@ import {
   decodePaymentRequired,
   encodeProof,
   type PaymentRequiredAccept,
-} from "./challenge.js";
-import { loadDeployment } from "./deployment.js";
-import { payForInvoice } from "./evm.js";
-import type { Deployment, Hex } from "./types.js";
+} from "./challenge.ts";
+import { loadDeployment } from "./deployment.ts";
+import { payForInvoice } from "./evm.ts";
+import type { Deployment, Hex } from "./types.ts";
 
 export interface PassportLinks {
   base?: string;

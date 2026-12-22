@@ -1,9 +1,9 @@
 import { describe, expect, it, vi } from "vitest";
-import { PAYMENT_REQUIRED_HEADER, PAYMENT_SIGNATURE_HEADER, decodePaymentRequired, encodeProof, createProof } from "../challenge.js";
-import { createMemoryInvoiceStore, openInvoiceDb } from "../db.js";
-import { withPassport } from "../seller.js";
-import type { PassportChainReader, Payment } from "../types.js";
-import { INVOICE_ID, ROUTER, SELLER, SETTLEMENT, USDC, USDC_SAC, paymentFor, testDeployment } from "./helpers.js";
+import { PAYMENT_REQUIRED_HEADER, PAYMENT_SIGNATURE_HEADER, decodePaymentRequired, encodeProof, createProof } from "../challenge.ts";
+import { createMemoryInvoiceStore, openInvoiceDb } from "../db.ts";
+import { withPassport } from "../seller.ts";
+import type { PassportChainReader, Payment } from "../types.ts";
+import { INVOICE_ID, ROUTER, SELLER, SETTLEMENT, USDC, USDC_SAC, paymentFor, testDeployment } from "./helpers.ts";
 
 interface SetupOptions {
   paid?: boolean;

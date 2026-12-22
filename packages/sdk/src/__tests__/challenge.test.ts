@@ -11,8 +11,8 @@ import {
   encodePaymentRequired,
   encodeProof,
   parseUsdc6,
-} from "../challenge.js";
-import { INVOICE_ID, ROUTER, SELLER, SETTLEMENT, USDC, USDC_SAC } from "./helpers.js";
+} from "../challenge.ts";
+import { INVOICE_ID, ROUTER, SELLER, SETTLEMENT, USDC, USDC_SAC } from "./helpers.ts";
 
 const challenge = createPaymentRequired({
   invoiceId: INVOICE_ID,
