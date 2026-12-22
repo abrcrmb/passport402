@@ -19,6 +19,9 @@ passport402/
 ├── LICENSE                        # MIT
 ├── package.json                   # npm workspaces + root scripts
 ├── package-lock.json
+├── Dockerfile                     # single Node host image with /data volume
+├── .dockerignore
+├── railway.json                   # Railway Dockerfile deploy config
 ├── .env.example                   # names + safe defaults, no secrets
 ├── .gitignore                     # .env, data/, node_modules/, .next/, out/, cache/, target/
 │
@@ -98,12 +101,15 @@ passport402/
 │       │   ├── env.ts               # server env helpers
 │       │   ├── deployment.ts        # bundles deployments/testnet.json at build time
 │       │   ├── db.ts                # opens data/passport.db via sdk db helper
+│       │   ├── demo-controls.ts     # hosted demo gate, cooldown, daily cap, origin check
 │       │   ├── chain.ts             # health reads for dashboard, health route, demo pre-check
 │       │   ├── receipt.ts           # receipt JSON builder
 │       │   ├── horizon.ts           # live asset report from Horizon testnet
 │       │   ├── demo-agent.ts        # server demo agent (uses passportFetch + DEMO_AGENT_PRIVATE_KEY)
 │       │   ├── links.ts             # Arbiscan / LZ Scan / Stellar Expert URL builders
 │       │   └── format.ts
+│       ├── __tests__/
+│       │   └── demo-controls.test.ts
 │       └── public/
 │
 ├── scripts/
