@@ -156,7 +156,30 @@ function appendEvidence(line: string): void {
   writeFileSync(evidencePath, `${current}${prefix}${line}\n`);
 }
 
+function redactSecrets(text: string): string {
+  let out = text;
+  for (const name of [
+    "DEPLOYER_PRIVATE_KEY",
+    "STELLAR_DEPLOY_SECRET",
+    "DEMO_AGENT_PRIVATE_KEY",
+    "OPERATOR_STELLAR_SECRET",
+  ]) {
+    const value = process.env[name];
+    if (value) out = out.split(value).join("<redacted>");
+  }
+  return out;
+}
+
 loadEnv();
+
+process.on("uncaughtException", (error: unknown) => {
+  console.error(redactSecrets(error instanceof Error ? error.message : String(error)));
+  process.exit(1);
+});
+process.on("unhandledRejection", (error: unknown) => {
+  console.error(redactSecrets(error instanceof Error ? error.message : String(error)));
+  process.exit(1);
+});
 
 const deployments = JSON.parse(readFileSync(deploymentsPath, "utf8")) as Deployments;
 const arb = deployments.arbitrumSepolia;

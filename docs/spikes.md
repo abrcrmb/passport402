@@ -194,6 +194,66 @@ Next steps once LayerZero enables the Base Sepolia pathway: set the send library
 and ULN config (or rely on defaults), call `sendHello(bytes("hello"))`, and
 check `count()` and `last()` on Stellar.
 
-## S3–S7
+## S3 — Stellar test USDC, trustline and vault funding
+
+**Result: done — test USDC was bought on the Stellar DEX and the settlement
+vault was funded (Dec 22, 2026).**
+
+- Seller for the gate: the Stellar owner `GD6VVZJ2KFQEAI742LSWMKBJCICBE2S4KJDJOHHDQUX2N5BBNQ2SJJ26`
+  (test XLM from Friendbot: 10,000 XLM).
+- Trustline (`change-trust --line USDC:GBBD47IF6LWK7P7MDEVSCWR7DPUWV3NY3DTQEVFL4NAT4AQH3ZLLFLA5`):
+  Stellar tx `1ae300d52f8ed887b6f2079eb0b77cd613b4adc5bed36dcd37fb037360af9ad5`.
+- DEX swap (`stellar tx new path-payment-strict-send`, native XLM -> USDC):
+  Stellar tx `ac336c94da677332d51a7872bcb54437ded29d764339f1997bc04650c06dfdb7`.
+  The script sent 1000 XLM and received about 2142.55 USDC (order book ask size).
+  Known limit: `scripts/fund.ts` takes whole asks, so it buys more USDC than the
+  vault target when the first ask is large.
+- Vault funding (`fund --amount7 100000000`, 10 USDC): Stellar tx
+  `9b8714de409b41046252db9ee74b96a94d3d76d3dbd3279fc738eef9abb5236f`.
+  Vault balance after funding: `100000000` (10 USDC).
+- Recipe for a reset: run `npm run fund`. It adds the trustline, swaps test XLM
+  to test USDC when the owner is short, and moves up to 10 USDC into the vault.
+
+## S5 — Product OApp gas options
+
+**Result: done — the settlement needs a `lzReceive` gas option of 2,000,000.**
+
+The simple S2 hello OApp worked with 500,000 gas. `PassportSettlement` does more
+work (codec, StrKey check, USDC transfer, storage), so the executor rejected
+smaller options:
+
+| `lzReceive.gas` | Options hex | Result |
+|---|---|---|
+| 500,000 | `0x0003010011010000000000000000000000000007a120` | Failed: simulated 2,956,552 stroops > profiled 2,302,242 (Arb tx `0xbc14db0c99013c33abf5d6948819ba26bc11487a1ec33af79be9136ba94e871a`, GUID `0xd63828bb6cd147369a3ffa9f8e6b9aed68f5e587393453e58a9dd32351ad9b62`) |
+| 1,000,000 | `0x000301001101000000000000000000000000000f4240` | Failed: simulated 2,958,024 stroops > profiled 2,802,242 (Arb tx `0xed8aef4d8889bf77a028cc72dd3481ae8a417afc5a173c2384a9c8a0eab13f50`, GUID `0x0467408a64607c00543d25271e4d8d7035c0d71c2013fb17bd7d610d532dd1bc`) |
+| 2,000,000 | `0x000301001101000000000000000000000000001e8480` | Succeeded (gate payment below) |
+
+- `setOptions` tx for 1,000,000: `0x3801c53defbcf3b7666a0d3c0db9522540fdf4b1c17c642629279d8a88ca4b24`.
+- `setOptions` tx for 2,000,000: `0xd8485ea803e3dc640aa1b4654b4b1a9500dbd8b43bb32665d56ec8c931fb7e8d`.
+- `deployments/testnet.json` now stores `0x000301001101000000000000000000000000001e8480`.
+- The two failed messages are still undelivered and retryable. Their 0.5 USDC
+  is held by the router and can be withdrawn by the owner.
+
+## Day-2 gate — passed (Dec 22, 2026)
+
+- PassportRouter (Arbitrum Sepolia): `0xe2c21c28542aef3709c57f18d4286b492a42b0ad`
+  (deploy tx `0xe9ffc501040ec7429b00559fb3853d0055bee615a9e20ad2e18710f8e8dc9326`).
+- PassportSettlement (Stellar testnet): `CBYEBMJ7JN42OLTMZR5D2A52WM6X53U7ETTPN5HHD25YEQ6SBVG6UVE4`
+  (deploy tx `eaf870239b2347b2eb395f1bb9781273e05c01930322bb512cf88a8bf4e50b70`).
+- Peers: EVM `setPeer` tx `0x0959cc52d9680163cf4f30f1f9d2e425023e54417cdc2cc01d7a073489696cd3`;
+  Stellar `set_peer` tx `3b7a12782729af8b2c61d7a42a4122cf7d6cb0b4b2e3d7703eb2ea2c5bce2f3b`.
+- Funding: router float 0.005 ETH; seller trustline; vault 10 USDC
+  (`npm run fund`).
+- Payment: invoice `0x3a61a3f675e78ad76a3e7b525de54ab1095eae7d1679a8247dc6635199e66df3`,
+  0.25 USDC from demo agent `0x449FE2D2c2f40223Ca2F9AF1e181b58D7307bD1c`.
+- Arbitrum tx: `0x54a107cdf7d868c1c3262488a6fd77d295ace333b5c47da74b9e0901be0a5e65`
+  (https://sepolia.arbiscan.io/tx/0x54a107cdf7d868c1c3262488a6fd77d295ace333b5c47da74b9e0901be0a5e65).
+- LayerZero Scan: https://testnet.layerzeroscan.com/tx/0x54a107cdf7d868c1c3262488a6fd77d295ace333b5c47da74b9e0901be0a5e65.
+- Result: `is_paid` true after 31 s; seller USDC +0.25 (2142.549877 -> 2142.799877);
+  vault 10 -> 9.75 USDC. Full line in `docs/evidence.md`.
+- Note: the Stellar seller received about 2142 USDC from the S3 swap, so the
+  gate seller balance is large. Use a fresh seller or smaller swap for the demo.
+
+## S4, S6, S7
 
 Not started.
