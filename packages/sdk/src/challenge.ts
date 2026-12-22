@@ -4,7 +4,7 @@
  * Both are base64 JSON.
  */
 import { z } from "zod";
-import type { Hex } from "./types.js";
+import type { Hex } from "./types.ts";
 
 export const PAYMENT_REQUIRED_HEADER = "PAYMENT-REQUIRED";
 export const PAYMENT_SIGNATURE_HEADER = "PAYMENT-SIGNATURE";
