@@ -36,10 +36,11 @@ These are recorded with transaction links in `docs/evidence.md`:
 - Dashboard demo run (`POST /api/demo/run`): 34 s.
 - Hosted demo runs on `https://web-production-809eb8a8.up.railway.app`: end-to-end 47-48 s; Stellar fee observed at 21,870,000 stroops (2.19 XLM), 51,970,000 stroops (5.20 XLM) and 75,198,570 stroops (7.52 XLM, manual retry) earlier during the Stellar fee surge.
 
-## Balances at the time of writing (2026-12-22, about 12:40 UTC)
+## Balances at the time of writing (2026-12-22, after the vault top-up)
 
 - Router ETH float: 0.017642 ETH (floor 0.005, target 0.01).
-- Settlement vault: 7.75 USDC (floor 5, target 10; `npm run doctor` warns below 10).
-- Seller: 2144.7998777 USDC on Stellar testnet.
+- Settlement vault: 10 USDC (floor 5, target 10). `npm run fund` moved 2.25 USDC from the seller/owner into the vault on 2026-12-22 (Stellar tx `02abca7946c4533c6a8b8d56fb9cc07f398339f17f1a6392c9ded97ffe6e7da7`), raising it from 7.75 to 10 USDC.
+- Seller: 2142.5498777 USDC on Stellar testnet (after the 2.25 USDC top-up) and 8834.2151407 XLM.
 - Demo agent: 15.5 USDC and 0.001068 ETH on Arbitrum Sepolia.
 - Router `usdcCollected`: 4.5 USDC.
+- `npm run doctor`: local 11 checks, 11 ok, 0 warn, 0 fail; remote 8 checks, 8 ok, 0 warn, 0 fail.
