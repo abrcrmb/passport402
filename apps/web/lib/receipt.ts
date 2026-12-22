@@ -1,4 +1,7 @@
 import type { Invoice } from "@passport402/sdk";
+import { createStellarReaderFromDeployment } from "@passport402/sdk/stellar";
+import { deployment } from "./deployment";
+import { getInvoiceDb } from "./db";
 import { links } from "./links";
 
 export interface ReceiptLinks {
@@ -22,6 +25,20 @@ export interface Receipt {
   servedAt: number | null;
   links: ReceiptLinks;
   payload: unknown;
+}
+
+/** Read the Stellar settlement tx from the contract event when an older row lacks it. */
+export async function backfillStellarTx(invoice: Invoice): Promise<Invoice> {
+  if (invoice.stellarTx || (invoice.status !== "paid" && invoice.status !== "served")) return invoice;
+  try {
+    const reader = createStellarReaderFromDeployment(deployment, deployment.stellar.seller);
+    const tx = await reader.settlementTx(invoice.id);
+    if (!tx) return invoice;
+    getInvoiceDb().updateInvoice(invoice.id, { stellarTx: tx });
+    return { ...invoice, stellarTx: tx };
+  } catch {
+    return invoice;
+  }
 }
 
 export function buildReceipt(invoice: Invoice): Receipt {
