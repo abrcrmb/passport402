@@ -162,9 +162,37 @@ describe("request helpers", () => {
 
   it("reads the client IP and stores only a hash", () => {
     expect(clientIpOf(new Headers({ "x-forwarded-for": "198.51.100.7, 10.0.0.1" }))).toBe("198.51.100.7");
+    expect(clientIpOf(new Headers({ "x-real-ip": "198.51.100.7" }))).toBe("198.51.100.7");
     expect(clientIpOf(new Headers())).toBe("");
     const hash = ipHashOf("198.51.100.7", "salt");
     expect(hash).toMatch(/^[0-9a-f]{64}$/);
     expect(hash).not.toContain("198.51.100.7");
+  });
+
+  it("uses the edge X-Real-IP over a spoofed X-Forwarded-For so the per-client cap holds", () => {
+    // Railway's edge sets X-Real-IP and overwrites X-Forwarded-For. A caller
+    // that sends a forged X-Forwarded-For still gets the edge-set address.
+    const first = clientIpOf(
+      new Headers({
+        "x-real-ip": "198.51.100.7",
+        "x-forwarded-for": "203.0.113.7, 10.0.0.1",
+      }),
+    );
+    const second = clientIpOf(
+      new Headers({
+        "x-real-ip": "198.51.100.7",
+        "x-forwarded-for": "192.0.2.99, 10.0.0.1",
+      }),
+    );
+    expect(first).toBe("198.51.100.7");
+    expect(second).toBe("198.51.100.7");
+    const salt = "https://web-production-809eb8a8.up.railway.app";
+    expect(ipHashOf(first, salt)).toBe(ipHashOf(second, salt));
+
+    // The same client hits its cap on the third run, whatever X-Forwarded-For says.
+    const gate = evaluateDemoGate(okInput({ ipRunsToday: 2, ipDailyCap: 3 }));
+    expect(gate).toEqual({ ok: true });
+    const capped = evaluateDemoGate(okInput({ ipRunsToday: 3, ipDailyCap: 3 }));
+    expect(capped).toMatchObject({ ok: false, status: 429, reason: "ip_cap" });
   });
 });
