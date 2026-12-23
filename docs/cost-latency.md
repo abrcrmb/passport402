@@ -38,12 +38,12 @@ These are recorded with transaction links in `docs/evidence.md`:
 - Dashboard demo run (`POST /api/demo/run`): 34 s.
 - Hosted demo runs on `https://web-production-809eb8a8.up.railway.app`: end-to-end 47-48 s; Stellar fee observed at 21,870,000 stroops (2.19 XLM), 51,970,000 stroops (5.20 XLM) and 75,198,570 stroops (7.52 XLM, manual retry) earlier during the Stellar fee surge.
 
-## Balances at the time of writing (2026-12-23, after the router float top-ups)
+## Balances at the time of writing (2026-12-23, after the final hosted smoke test and refill)
 
-- Router ETH float: 0.101 ETH (floor 0.005, target 0.01). Covers about 15 demo runs at 0.00647384 ETH each before the floor. The second 2026-12-23 top-up used an OpenFaucet claim of 0.042 ETH to the demo agent and one `fundGas()` call of 0.036 ETH from the demo agent (float 0.065 -> 0.101 ETH). The first 2026-12-23 top-up used an OpenFaucet claim of 0.05 ETH to the demo agent and two `fundGas()` calls (0.047 ETH from the demo agent, 0.008 ETH from the deployer); transactions are in `docs/evidence.md`. Before it, the accidental hosted run and `npm run fund` left the float at 0.01 ETH (the clean-clone e2e run on 2026-12-22 took it from 0.017642 to 0.011168 ETH).
-- Settlement vault: 10 USDC (floor 5, target 10). `npm run fund` moved 2.25 USDC into the vault earlier on 2026-12-22 (Stellar tx `02abca7946c4533c6a8b8d56fb9cc07f398339f17f1a6392c9ded97ffe6e7da7`, 7.75 -> 10 USDC) and another 0.25 USDC after the clean-clone e2e run (Stellar tx `b6df8ec83203d1c4c59c62271330bd5138e12138b181d48f980396ff22871f52`, 9.75 -> 10 USDC).
-- Seller: 2142.5498777 USDC and 8834.2137627 XLM on Stellar testnet.
-- Demo agent: 15 USDC and 0.010052 ETH on Arbitrum Sepolia.
+- Router ETH float: 0.101 ETH (floor 0.005, target 0.01). Covers about 15 demo runs at 0.00647384 ETH each before the floor. After the final hosted smoke test (`npm run e2e` on 2026-12-23 20:40 UTC, float 0.101 -> 0.094526 ETH) two `fundGas()` calls from the demo agent restored it to 0.1010001 ETH. The second 2026-12-23 top-up used an OpenFaucet claim of 0.042 ETH to the demo agent and one `fundGas()` call of 0.036 ETH from the demo agent (float 0.065 -> 0.101 ETH). The first 2026-12-23 top-up used an OpenFaucet claim of 0.05 ETH to the demo agent and two `fundGas()` calls (0.047 ETH from the demo agent, 0.008 ETH from the deployer); transactions are in `docs/evidence.md`. Before it, the accidental hosted run and `npm run fund` left the float at 0.01 ETH (the clean-clone e2e run on 2026-12-22 took it from 0.017642 to 0.011168 ETH).
+- Settlement vault: 10 USDC (floor 5, target 10). `npm run fund` moved 2.25 USDC into the vault earlier on 2026-12-22 (Stellar tx `02abca7946c4533c6a8b8d56fb9cc07f398339f17f1a6392c9ded97ffe6e7da7`, 7.75 -> 10 USDC) and another 0.25 USDC after the clean-clone e2e run (Stellar tx `b6df8ec83203d1c4c59c62271330bd5138e12138b181d48f980396ff22871f52`, 9.75 -> 10 USDC), and 0.25 USDC after the final hosted smoke test (Stellar tx `8fb47963f833e2ea5409d5112685a23a317b142275ce7d5e89f41f69b04b81fe`, 9.75 -> 10 USDC).
+- Seller: 2142.5498777 USDC and 8834.2130737 XLM on Stellar testnet.
+- Demo agent: 14.75 USDC and 0.003571 ETH on Arbitrum Sepolia.
 - Deployer: 0.000655 ETH on Arbitrum Sepolia.
-- Router `usdcCollected`: 5 USDC.
+- Router `usdcCollected`: 5.25 USDC.
 - `npm run doctor`: remote 8 checks, 8 ok, 0 warn, 0 fail (2026-12-23, after the top-up); local 11 checks, 11 ok, 0 warn, 0 fail (2026-12-22).

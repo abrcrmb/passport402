@@ -96,7 +96,7 @@ How to read these numbers:
 - **End-to-end** is 402 challenge to 200 body. Earlier runs: 27-31 s (day-2 gate, Arb tx to `is_paid`), 34 s (dashboard demo), 47-49 s (step-3 CLI and hosted demo).
 - **Seller +0.25 USDC** on Stellar for each settled invoice; the vault decreases by 0.25 USDC.
 
-After the 2026-12-23 float top-ups (see [`docs/evidence.md`](docs/evidence.md)): router float 0.101 ETH (floor 0.005, target 0.01; about 15 demo runs at 0.00647384 ETH each before the floor), vault 10 USDC (floor 5, target 10), demo agent 15 USDC and 0.010052 ETH, seller 2142.5498777 USDC, deployer 0.000655 ETH. The router holds 5 USDC collected from all paid attempts (`usdcCollected`); the owner can withdraw it. `npm run doctor -- --remote` passes with no warnings (8 checks, 8 ok); local doctor passed on 2026-12-22 (11 checks, 11 ok).
+After the 2026-12-23 float top-ups and the final hosted smoke test with its refill (see [`docs/evidence.md`](docs/evidence.md)): router float 0.101 ETH (floor 0.005, target 0.01; about 15 demo runs at 0.00647384 ETH each before the floor), vault 10 USDC (floor 5, target 10), demo agent 14.75 USDC and 0.003571 ETH, seller 2142.5498777 USDC, deployer 0.000655 ETH. The router holds 5.25 USDC collected from all paid attempts (`usdcCollected`); the owner can withdraw it. `npm run doctor -- --remote` passes with no warnings (8 checks, 8 ok); local doctor passed on 2026-12-22 (11 checks, 11 ok).
 
 ## Trust model
 
