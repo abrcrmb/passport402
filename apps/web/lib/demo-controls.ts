@@ -86,14 +86,26 @@ export function trustedHostnameOf(publicUrl: string, hostHeader: string): string
   return hostnameOf(hostHeader);
 }
 
-/** Client IP from proxy headers. Empty when no header is present. */
+/**
+ * Client IP from proxy headers. Empty when no header is present.
+ *
+ * Railway's public edge overwrites both headers and sets X-Real-IP to the
+ * client address. Railway recommends X-Real-IP for rate limits because the
+ * X-Forwarded-For chain has no fixed hop count. Read X-Real-IP first, then
+ * the first X-Forwarded-For entry. A forged header does not survive the edge.
+ */
 export function clientIpOf(headers: Headers): string {
+  const real = headers.get("x-real-ip");
+  if (real) {
+    const first = real.split(",")[0]?.trim();
+    if (first) return first;
+  }
   const forwarded = headers.get("x-forwarded-for");
   if (forwarded) {
     const first = forwarded.split(",")[0]?.trim();
     if (first) return first;
   }
-  return headers.get("x-real-ip")?.trim() ?? "";
+  return "";
 }
 
 /** Stable, non-reversible key for a client IP. The raw IP is never stored. */
