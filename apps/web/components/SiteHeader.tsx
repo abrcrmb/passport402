@@ -1,9 +1,10 @@
 import Link from "next/link";
+import { links } from "@/lib/links";
 
 export function SiteHeader() {
   return (
     <header className="site-header">
-      <div className="wrap bar">
+      <div className="bar">
         <Link href="/" className="brand" aria-label="Passport 402 home">
           <span className="brand-mark">Passport 402</span>
           <span className="brand-tag">Testnet</span>
@@ -18,7 +19,7 @@ export function SiteHeader() {
           <a className="nav-link optional" href="/#faq">
             FAQ
           </a>
-          <Link className="btn btn-primary btn-sm" href="/dashboard">
+          <Link className="btn btn-primary" href="/dashboard">
             Open the app →
           </Link>
         </nav>
@@ -31,30 +32,17 @@ export function SiteFooter() {
   return (
     <footer className="site-footer">
       <div className="wrap footer-row">
-        <span>Passport 402 — Stellar Hacks: Full Orbit 2026</span>
-        <span>
-          <a className="text-link" href="https://github.com/abrcrmb/passport402" target="_blank" rel="noreferrer">
+        <span>Passport 402 · Testnet only · Stellar Hacks: Full Orbit 2026</span>
+        <span className="footer-links">
+          <a className="text-link" href={links.repo} target="_blank" rel="noreferrer">
             GitHub ↗
-          </a>{" "}
-          ·{" "}
-          <a
-            className="text-link"
-            href="https://github.com/abrcrmb/passport402/blob/main/docs/demo.mp4"
-            target="_blank"
-            rel="noreferrer"
-          >
+          </a>
+          <a className="text-link" href={links.demoVideo} target="_blank" rel="noreferrer">
             Demo video ↗
-          </a>{" "}
-          ·{" "}
-          <a
-            className="text-link"
-            href="https://github.com/abrcrmb/passport402/blob/main/docs/security.md"
-            target="_blank"
-            rel="noreferrer"
-          >
+          </a>
+          <a className="text-link" href={links.securityNote} target="_blank" rel="noreferrer">
             Security note ↗
-          </a>{" "}
-          · Testnet only
+          </a>
         </span>
       </div>
     </footer>
