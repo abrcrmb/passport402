@@ -36,6 +36,24 @@ export function SiteFooter() {
           <a className="text-link" href="https://github.com/abrcrmb/passport402" target="_blank" rel="noreferrer">
             GitHub ↗
           </a>{" "}
+          ·{" "}
+          <a
+            className="text-link"
+            href="https://github.com/abrcrmb/passport402/blob/main/docs/demo.mp4"
+            target="_blank"
+            rel="noreferrer"
+          >
+            Demo video ↗
+          </a>{" "}
+          ·{" "}
+          <a
+            className="text-link"
+            href="https://github.com/abrcrmb/passport402/blob/main/docs/security.md"
+            target="_blank"
+            rel="noreferrer"
+          >
+            Security note ↗
+          </a>{" "}
           · Testnet only
         </span>
       </div>
