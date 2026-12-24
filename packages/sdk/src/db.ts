@@ -107,6 +107,8 @@ function rowToInvoice(row: InvoiceRow): Invoice {
 }
 
 export interface InvoiceDatabase extends InvoiceStore {
+  pruneUnpaidInvoices(before: number): number;
+  countInvoicesSince(since: number): number;
   listInvoices(limit?: number): Invoice[];
   insertDemoRun(run: { at: number; invoiceId?: string | null; status: string; error?: string | null }): void;
   countDemoRunsSince(since: number): number;
@@ -132,6 +134,10 @@ export function openInvoiceDb(path: string = ":memory:"): InvoiceDatabase {
   );
   const getStmt = db.prepare("SELECT * FROM invoices WHERE id = ?");
   const listStmt = db.prepare("SELECT * FROM invoices ORDER BY created_at DESC, rowid DESC LIMIT ?");
+  const pruneStmt = db.prepare(
+    "DELETE FROM invoices WHERE status IN ('challenged','proof_received') AND created_at < ?",
+  );
+  const countSinceStmt = db.prepare("SELECT COUNT(*) AS n FROM invoices WHERE created_at >= ?");
   const insertRunStmt = db.prepare(
     "INSERT INTO demo_runs (at, invoice_id, status, error) VALUES (?, ?, ?, ?)",
   );
@@ -169,6 +175,16 @@ export function openInvoiceDb(path: string = ":memory:"): InvoiceDatabase {
     getInvoice(id: string): Invoice | undefined {
       const row = getStmt.get(id) as InvoiceRow | undefined;
       return row ? rowToInvoice(row) : undefined;
+    },
+
+    pruneUnpaidInvoices(before: number): number {
+      const result = pruneStmt.run(before);
+      return Number(result.changes);
+    },
+
+    countInvoicesSince(since: number): number {
+      const row = countSinceStmt.get(since) as { n: number } | undefined;
+      return Number(row?.n ?? 0);
     },
 
     updateInvoice(id: string, patch: InvoicePatch): void {
@@ -242,6 +258,23 @@ export function createMemoryInvoiceStore(): InvoiceStore {
       const current = invoices.get(id);
       if (!current) return;
       invoices.set(id, { ...current, ...patch, id });
+    },
+    pruneUnpaidInvoices(before: number): number {
+      let removed = 0;
+      for (const [id, invoice] of invoices) {
+        if ((invoice.status === "challenged" || invoice.status === "proof_received") && invoice.createdAt < before) {
+          invoices.delete(id);
+          removed += 1;
+        }
+      }
+      return removed;
+    },
+    countInvoicesSince(since: number): number {
+      let count = 0;
+      for (const invoice of invoices.values()) {
+        if (invoice.createdAt >= since) count += 1;
+      }
+      return count;
     },
   };
 }
