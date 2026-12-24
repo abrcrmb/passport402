@@ -22,10 +22,10 @@ This note describes the trust model, owner powers and limits of Passport 402. It
 
 ## Operator-funded vault and ETH float
 
-- **Stellar vault.** `PassportSettlement` holds test USDC that the operator funded. Each settled payment pays the seller 0.25 USDC from this vault. Target is 10 USDC; the doctor warns below 5 USDC. `npm run fund` tops the vault up from the Stellar owner's USDC.
-- **Router ETH float.** The router holds test ETH that the operator funded. It pays the LayerZero native fee for each message, so agents pay only USDC. Target is at least 0.01 ETH; the doctor warns below 0.01 ETH and the button pauses below the floor of 0.005 ETH. With the current 700,000,000 gas `lzReceive` option, the quote is about 0.00647384 ETH per payment. `PassportRouter.fundGas()` lets anyone add ETH to the float.
+- **Stellar vault.** `PassportSettlement` holds test USDC that the operator funded. Each settled payment pays the seller 0.25 USDC from this vault. The doctor passes at 10 USDC or more, warns below 10 USDC and fails below 5 USDC. `npm run fund` tops the vault up from the Stellar owner's USDC.
+- **Router ETH float.** The router holds test ETH that the operator funded. It pays the LayerZero native fee for each message, so agents pay only USDC. The doctor passes at 0.01 ETH or more, warns below 0.01 ETH and fails below 0.005 ETH. The button pauses below 0.005 ETH. With the current 700,000,000 gas `lzReceive` option, the quote is about 0.00647384 ETH per payment. `PassportRouter.fundGas()` lets anyone add ETH to the float.
 - **Operator also pays Stellar fees.** On the normal path the LayerZero executor pays the Stellar fee. On a manual `lz_receive` retry, the settlement owner pays it. Manual retries during the Dec 22, 2026 fee surge cost 7.52, 14.46, 20.38 and 23.78 XLM.
-- **Hosted demo runs.** The hosted demo agent is funded by the operator with test USDC and test ETH. It is an Arbitrum-only key, held as a server secret and never sent to the browser. Demo runs are limited to one at a time, a 20 s cooldown, `DEMO_DAILY_RUNS` per UTC day and `DEMO_IP_DAILY_RUNS` per client address. The button pauses when the agent has less than 0.25 USDC or no ETH, or when the float or vault is below its floor.
+- **Hosted demo runs.** The hosted demo agent is funded by the operator with test USDC and test ETH. It is an Arbitrum-only key, held as a server secret and never sent to the browser. Demo runs are limited to one at a time, a 20 s cooldown, `DEMO_DAILY_RUNS` per UTC day and `DEMO_IP_DAILY_RUNS` per client address. The button pauses when the agent has less than 0.25 USDC or no ETH, when the router float is below 0.005 ETH, or when the vault holds less than 0.25 USDC.
 
 ## Owner powers (trusted operator)
 
