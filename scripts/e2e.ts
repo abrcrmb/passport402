@@ -2,8 +2,8 @@
  * Passport 402 e2e: full testnet flow against a running seller.
  *
  * Run twice in a row:
- *   npm run e2e -- --url https://web-production-809eb8a8.up.railway.app
- *   npm run e2e -- --url https://web-production-809eb8a8.up.railway.app
+ *   npm run e2e -- --url https://passport402.up.railway.app
+ *   npm run e2e -- --url https://passport402.up.railway.app
  * Default URL: E2E_BASE_URL or http://localhost:3000.
  *
  * Each run checks:
