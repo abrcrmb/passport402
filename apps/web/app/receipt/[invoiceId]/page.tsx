@@ -30,7 +30,6 @@ export default async function ReceiptPage({ params }: { params: Promise<{ invoic
             <div className="receipt-body">
               <div className="receipt-status-row">
                 <span className="big-status">{receipt.status === "served" ? "Paid & served" : receipt.status.replace("_", " ")}</span>
-                <span className={`status-badge ${receipt.status}`}>{receipt.status.replace("_", " ")}</span>
               </div>
 
               <div className="kv-list">
@@ -81,29 +80,27 @@ export default async function ReceiptPage({ params }: { params: Promise<{ invoic
               <div className="receipt-links">
                 {receipt.links.base ? (
                   <a className="btn btn-sm" href={receipt.links.base} target="_blank" rel="noreferrer">
-                    Arbiscan ↗
+                    Arbiscan
                   </a>
                 ) : null}
                 {receipt.links.lzScan ? (
                   <a className="btn btn-sm" href={receipt.links.lzScan} target="_blank" rel="noreferrer">
-                    LayerZero Scan ↗
+                    LayerZero Scan
                   </a>
                 ) : null}
                 {receipt.links.stellar ? (
                   <a className="btn btn-sm" href={receipt.links.stellar} target="_blank" rel="noreferrer">
-                    Stellar Expert ↗
+                    Stellar Expert
                   </a>
                 ) : null}
                 <a className="btn btn-sm btn-lime" href={links.receiptApi(receipt.invoiceId)}>
-                  Receipt JSON ↗
+                  Receipt JSON
                 </a>
               </div>
 
               {receipt.payload ? (
                 <>
-                  <span className="eyebrow" style={{ marginTop: 24, display: "inline-flex" }}>
-                    Served payload
-                  </span>
+                  <span className="receipt-label">Served payload</span>
                   <pre className="receipt-payload">{JSON.stringify(receipt.payload, null, 2)}</pre>
                 </>
               ) : null}
@@ -112,7 +109,7 @@ export default async function ReceiptPage({ params }: { params: Promise<{ invoic
 
           <div style={{ display: "flex", gap: 12, marginTop: 26, flexWrap: "wrap" }}>
             <Link className="btn" href="/dashboard">
-              ← Back to dashboard
+              Back to dashboard
             </Link>
             <Link className="btn" href="/">
               Home

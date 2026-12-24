@@ -9,11 +9,10 @@ export default function DashboardPage() {
       <SiteHeader />
       <div className="page-head">
         <div className="wrap">
-          <span className="eyebrow">Main product · Testnet</span>
           <h1>Run a paid request.</h1>
           <p className="lead">
-            No wallet needed. The server demo agent pays 0.25 test USDC on Arbitrum Sepolia, waits for Stellar
-            settlement, and shows the receipt.
+            No wallet needed. The server demo agent pays 0.25 test USDC on Arbitrum Sepolia and shows the
+            receipt after Stellar settles.
           </p>
         </div>
       </div>

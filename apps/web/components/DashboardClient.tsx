@@ -146,7 +146,7 @@ export default function DashboardClient() {
     ? "Running paid call… (≈ 30 s)"
     : cooldown > 0
       ? `Cooldown ${cooldown} s`
-      : "Run paid request →";
+      : "Run a paid request";
 
   return (
     <>
@@ -175,13 +175,13 @@ export default function DashboardClient() {
             </div>
           ) : null}
           <div className="run-head">
-            <span>Demo run · 402 → pay → 202 → 200</span>
+            <span>Demo run</span>
             <span className="price">0.25 USDC</span>
           </div>
           <div className="run-body">
             <p>
-              This sends a real testnet payment through the seller API <code className="mono">GET /api/premium/asset-report</code>{" "}
-              and returns a live Stellar asset report. It takes about 30 seconds.
+              Calls <code className="mono">GET /api/premium/asset-report</code> and returns a Stellar asset
+              report. Takes about 30 seconds.
             </p>
             <div className="run-actions">
               <button
@@ -208,7 +208,7 @@ export default function DashboardClient() {
                 {result?.invoiceId ? (
                   <div className="run-links">
                     <a className="btn btn-sm" href={`/receipt/${result.invoiceId}`}>
-                      View receipt
+                      Receipt
                     </a>
                   </div>
                 ) : null}
@@ -217,14 +217,10 @@ export default function DashboardClient() {
 
             {result?.ok ? (
               <div className="run-result" aria-live="polite">
-                <span className="eyebrow">Paid and served</span>
                 <div className="pipeline">
                   <span className="chip done">402 challenged</span>
-                  <span className="chip arrow">→</span>
                   <span className="chip done">paid on Arbitrum</span>
-                  <span className="chip arrow">→</span>
                   <span className="chip done">settled on Stellar</span>
-                  <span className="chip arrow">→</span>
                   <span className="chip done">200 OK</span>
                 </div>
                 <div className="result-meta">
@@ -235,17 +231,17 @@ export default function DashboardClient() {
                 <div className="run-links">
                   {result.links?.base ? (
                     <a className="btn btn-sm" href={result.links.base} target="_blank" rel="noreferrer">
-                      Arbiscan ↗
+                      Arbiscan
                     </a>
                   ) : null}
                   {result.links?.lzScan ? (
                     <a className="btn btn-sm" href={result.links.lzScan} target="_blank" rel="noreferrer">
-                      LayerZero Scan ↗
+                      LayerZero Scan
                     </a>
                   ) : null}
                   {result.invoiceId ? (
                     <a className="btn btn-sm btn-primary" href={`/receipt/${result.invoiceId}`}>
-                      Receipt →
+                      Receipt
                     </a>
                   ) : null}
                 </div>
@@ -327,12 +323,12 @@ export default function DashboardClient() {
                   </a>
                   {invoice.links.base ? (
                     <a className="btn btn-sm" href={invoice.links.base} target="_blank" rel="noreferrer">
-                      Arbiscan ↗
+                      Arbiscan
                     </a>
                   ) : null}
                   {invoice.links.lzScan ? (
                     <a className="btn btn-sm" href={invoice.links.lzScan} target="_blank" rel="noreferrer">
-                      LZ Scan ↗
+                      LZ Scan
                     </a>
                   ) : null}
                 </span>
