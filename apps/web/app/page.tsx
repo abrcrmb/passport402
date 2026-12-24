@@ -72,6 +72,9 @@ export default function LandingPage() {
                 <a className="btn" href="#how-it-works">
                   See how it works
                 </a>
+                <a className="btn" href={links.demoVideo} target="_blank" rel="noreferrer">
+                  Watch the 90 s demo ↗
+                </a>
               </div>
               <div className="hero-meta">
                 <span className="pill pill-blue">0.25 test USDC per call</span>
@@ -240,7 +243,10 @@ export default function LandingPage() {
                 <span className="tag">Testnet</span>
                 <h3>Test USDC only</h3>
                 <p>
-                  Arbitrum Sepolia and Stellar testnet. The contracts are not audited and not ready for mainnet.
+                  Arbitrum Sepolia and Stellar testnet. The contracts are not audited and not ready for mainnet.{" "}
+                  <a className="text-link" href={links.securityNote} target="_blank" rel="noreferrer">
+                    Security note ↗
+                  </a>
                 </p>
               </article>
               <article className="trust-item">
