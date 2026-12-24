@@ -100,6 +100,8 @@ After the 2026-12-23 float top-ups and the final hosted smoke test with its refi
 
 ## Trust model
 
+Full trust model and limits: [security note](docs/security.md).
+
 - **The Stellar contract decides what is paid.** The seller reads `is_paid(invoiceId)` and `get_payment(invoiceId)` from `PassportSettlement` and checks that the seller and amount7 match the invoice. The `PAYMENT-SIGNATURE` header is only a hint; the seller never serves on a header alone.
 - **The router builds the message.** The agent sends only `(invoiceId, stellarSeller, amount6)`. It cannot choose the destination contract, peer, options or message layout.
 - **LayerZero peer check is the gate.** On Stellar, only the configured router peer on the configured source EID `40231` can call `__lz_receive` (the OApp checks executor auth, origin and peer, and clears the payload from EndpointV2). The payload hash on EndpointV2 was matched against the LayerZero proof hash on manual retries.
@@ -108,7 +110,7 @@ After the 2026-12-23 float top-ups and the final hosted smoke test with its refi
 - **Operator-funded liquidity.** The Stellar vault is funded with test USDC from the operator (target 10 USDC, floor 5). The router ETH float that pays LayerZero fees is also funded by the operator (target 0.01 ETH, floor 0.005). The seller and the settlement owner are the same Stellar account in this deployment.
 - **Owner powers.** The router owner (`0x30d1…`) can call `setPeer`, `setOptions`, `pause`/`unpause`, `withdrawGas` and `withdrawUSDC`. The Stellar owner (the seller account) can call `set_peer`, `set_paused`, `set_max_invoice_amount` and `withdraw` from the vault. These are trusted operator powers; there is no governance, timelock or multi-sig.
 - **Refunds.** There is no automatic refund path. If delivery fails, the funds stay in the router; recovery is manual by the owner (deliver the message or `withdrawUSDC`).
-- **No audit, no mainnet.** The contracts, scripts and app have not been audited. Full details are in the [security note](docs/security.md).
+- **No audit, no mainnet.** The contracts, scripts and app have not been audited.
 
 ## Honest limits
 
