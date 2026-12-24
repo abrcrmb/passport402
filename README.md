@@ -4,7 +4,7 @@
 
 > **Testnet only.** Arbitrum Sepolia + Stellar testnet, test USDC only, no real funds. This is an operator-run MVP. It is not audited and not ready for mainnet. It uses a custom `passport` payment scheme, an operator-funded vault and ETH float, and owner powers (see [Trust model](#trust-model) and the [security note](docs/security.md)).
 
-**Hosted demo:** https://web-production-809eb8a8.up.railway.app
+**Hosted demo:** https://passport402.up.railway.app
 
 **Demo video (90 s):** [docs/demo.mp4](docs/demo.mp4). Silent, with on-screen captions. It shows the hosted run flow with the real values from the 2026-12-23 hosted smoke test.
 
@@ -99,7 +99,7 @@ How to read these numbers:
 - **End-to-end** is 402 challenge to 200 body. Earlier runs: 27-31 s (day-2 gate, Arb tx to `is_paid`), 34 s (dashboard demo), 47-49 s (step-3 CLI and hosted demo).
 - **Seller +0.25 USDC** on Stellar for each settled invoice; the vault decreases by 0.25 USDC.
 
-After the 2026-12-24 hosted demo button run and its refill (see [`docs/evidence.md`](docs/evidence.md)): router float 0.094526 ETH (floor 0.005, target 0.01; about 13 demo runs at 0.00647384 ETH each before the floor), vault 10 USDC (floor 5, target 10), demo agent 14.5 USDC and 0.003563 ETH, seller 2142.5498777 USDC, deployer 0.000655 ETH. The router holds 5.5 USDC collected from all paid attempts (`usdcCollected`); the owner can withdraw it. `npm run doctor -- --remote` passes with no warnings (8 checks, 8 ok, 2026-12-24); local doctor passed on 2026-12-22 (11 checks, 11 ok).
+After the 2026-12-24 hosted demo runs on `passport402.up.railway.app` and their refills (see [`docs/evidence.md`](docs/evidence.md)): router float 0.088052 ETH (floor 0.005, target 0.01; about 12 demo runs at 0.00647384 ETH each before the floor), vault 10 USDC (floor 5, target 10), demo agent 14.25 USDC and 0.003556 ETH, seller 2142.5498777 USDC, deployer 0.000655 ETH. The router holds 5.75 USDC collected from all paid attempts (`usdcCollected`); the owner can withdraw it. `npm run doctor -- --remote` passes with no warnings (8 checks, 8 ok, on `passport402.up.railway.app`, 2026-12-24); local doctor passed on 2026-12-22 (11 checks, 11 ok).
 
 ## Trust model
 
@@ -140,10 +140,10 @@ cd passport402
 npm install
 npm test                                        # 5 files, 49 tests
 npm run typecheck
-npm run doctor -- --remote https://web-production-809eb8a8.up.railway.app   # 8 checks, no keys
+npm run doctor -- --remote https://passport402.up.railway.app   # 8 checks, no keys
 ```
 
-Then open https://web-production-809eb8a8.up.railway.app and click the "Run paid request" button. It pays on testnet and shows the three explorer links with no wallet.
+Then open https://passport402.up.railway.app and click the "Run paid request" button. It pays on testnet and shows the three explorer links with no wallet.
 
 `npm run doctor` without `--remote` and `npm run e2e` need a testnet key (`DEMO_AGENT_PRIVATE_KEY` in `.env`, see below). Without a key, local doctor fails the `demo agent` check and `e2e` stops with `DEMO_AGENT_PRIVATE_KEY is not set.` `e2e` makes a real testnet payment: 0.25 test USDC from the demo agent plus the LayerZero fee from the router float (about 0.0065 ETH at the current 700M gas option). This path was run from a clean clone on 2026-12-22; the results are in [`docs/evidence.md`](docs/evidence.md).
 
@@ -170,8 +170,8 @@ npm run build
 npm test
 npm run typecheck
 npm run doctor                                   # local health checks (needs DEMO_AGENT_PRIVATE_KEY)
-npm run doctor -- --remote https://web-production-809eb8a8.up.railway.app   # hosted health checks (no key needed)
-npm run e2e -- --url https://web-production-809eb8a8.up.railway.app          # full testnet flow (needs DEMO_AGENT_PRIVATE_KEY and test funds; appends evidence)
+npm run doctor -- --remote https://passport402.up.railway.app   # hosted health checks (no key needed)
+npm run e2e -- --url https://passport402.up.railway.app          # full testnet flow (needs DEMO_AGENT_PRIVATE_KEY and test funds; appends evidence)
 npm run retry-lz -- --invoice <invoiceId>        # deliver a stuck LayerZero message (or --tx <arbTxHash>)
 npm run gate:pay                                 # day-2 gate payment
 npm run passport-fetch -- <paid-api-url>         # SDK client CLI

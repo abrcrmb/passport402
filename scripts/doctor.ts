@@ -9,7 +9,7 @@
  *   - local SQLite write/read
  *   - in-process x402 seller self-test (402 challenge -> 202 unpaid proof -> 402 unknown proof)
  *
- * Remote mode: `npm run doctor -- --remote https://web-production-809eb8a8.up.railway.app`
+ * Remote mode: `npm run doctor -- --remote https://passport402.up.railway.app`
  *   - deployment fields, hosted /api/health and a live 402 challenge on the premium API
  *
  * Thresholds (AGENTS.md fixed numbers): router float fails below 0.005 ETH, warns below
