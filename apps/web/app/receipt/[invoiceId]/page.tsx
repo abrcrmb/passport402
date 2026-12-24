@@ -24,7 +24,7 @@ export default async function ReceiptPage({ params }: { params: Promise<{ invoic
         <div className="receipt-wrap">
           <article className="receipt-ticket">
             <div className="ticket-head">
-              <span>Passport 402 · Testnet</span>
+              <span>Passport 402 testnet</span>
               <span className="code">{shortHex(receipt.invoiceId, 8, 6)}</span>
             </div>
             <div className="receipt-body">
@@ -44,7 +44,7 @@ export default async function ReceiptPage({ params }: { params: Promise<{ invoic
                 <div className="kv">
                   <span className="k">Amount</span>
                   <span className="v">
-                    {amount} (price6 {receipt.amount6} · price7 {receipt.amount7})
+                    {amount}. Price is {receipt.amount6} with 6 decimals and {receipt.amount7} with 7 decimals.
                   </span>
                 </div>
                 <div className="kv">
@@ -110,9 +110,6 @@ export default async function ReceiptPage({ params }: { params: Promise<{ invoic
           <div style={{ display: "flex", gap: 12, marginTop: 26, flexWrap: "wrap" }}>
             <Link className="btn" href="/dashboard">
               Back to dashboard
-            </Link>
-            <Link className="btn" href="/">
-              Home
             </Link>
           </div>
         </div>
