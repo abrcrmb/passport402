@@ -49,11 +49,21 @@ export interface WithPassportOptions {
   chain?: PassportChainReader;
   /** Unix seconds clock. Default: Date.now()/1000. */
   now?: () => number;
+  /** Delete unpaid invoice rows older than this. Default: 900 (15 min). */
+  unpaidInvoiceTtlSeconds?: number;
+  /** Max new invoices per window before the seller answers 429. Default: 60. Set 0 to disable. */
+  maxNewInvoicesPerWindow?: number;
+  /** Window for the new-invoice limit, in seconds. Default: 60. */
+  invoiceWindowSeconds?: number;
 }
 
 const SERVED_CACHE_SECONDS = 15 * 60;
 const PAID_READ_CACHE_MS = 1_000;
 const RETRY_AFTER_SECONDS = 2;
+const UNPAID_INVOICE_TTL_SECONDS = 15 * 60;
+const MAX_NEW_INVOICES_PER_WINDOW = 60;
+const INVOICE_WINDOW_SECONDS = 60;
+const RATE_LIMIT_RETRY_AFTER_SECONDS = 10;
 
 let defaultStore: InvoiceStore | null = null;
 
@@ -101,6 +111,9 @@ export function withPassport(handler: PassportHandler, options: WithPassportOpti
     return chainCache;
   };
   const paidCache = new Map<string, { value: boolean; atMs: number }>();
+  const unpaidTtlSeconds = options.unpaidInvoiceTtlSeconds ?? UNPAID_INVOICE_TTL_SECONDS;
+  const maxNewInvoices = options.maxNewInvoicesPerWindow ?? MAX_NEW_INVOICES_PER_WINDOW;
+  const invoiceWindowSeconds = options.invoiceWindowSeconds ?? INVOICE_WINDOW_SECONDS;
 
   const seller = options.stellarAddress;
 
@@ -144,6 +157,18 @@ export function withPassport(handler: PassportHandler, options: WithPassportOpti
   }
 
   function createChallengeInvoice(request: Request, resource: string, error?: string): Response {
+    // Unpaid rows expire after the proof retry window (15 min). Paid rows stay.
+    store.pruneUnpaidInvoices?.(now() - unpaidTtlSeconds);
+    if (store.countInvoicesSince && maxNewInvoices > 0 && invoiceWindowSeconds > 0) {
+      const recent = store.countInvoicesSince(now() - invoiceWindowSeconds);
+      if (recent >= maxNewInvoices) {
+        return jsonResponse(
+          { error: "Too many new invoices; try again shortly", payWith: "passport-fetch" },
+          429,
+          { "Retry-After": String(RATE_LIMIT_RETRY_AFTER_SECONDS) },
+        );
+      }
+    }
     let invoiceId: Hex;
     do {
       invoiceId = `0x${randomBytes(32).toString("hex")}` as Hex;

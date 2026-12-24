@@ -57,6 +57,10 @@ export interface InvoiceStore {
   createInvoice(invoice: Invoice): void;
   getInvoice(id: string): Invoice | undefined;
   updateInvoice(id: string, patch: InvoicePatch): void;
+  /** Optional: delete unpaid invoices created before `before` (unix seconds). Returns the row count removed. */
+  pruneUnpaidInvoices?(before: number): number;
+  /** Optional: count invoices created at or after `since` (unix seconds). */
+  countInvoicesSince?(since: number): number;
 }
 
 export interface Payment {

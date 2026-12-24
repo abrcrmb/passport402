@@ -301,4 +301,71 @@ describe("withPassport", () => {
     db.close();
     clock += 1;
   });
+
+  it("prunes unpaid invoices after 15 minutes and keeps served rows", async () => {
+    const { middleware, store, advance } = setup({ paid: true, payment: paymentFor(INVOICE_ID) });
+    const first = await middleware(challengeRequest());
+    const { invoiceId: oldUnpaid } = (await first.json()) as { invoiceId: string };
+    const second = await middleware(challengeRequest());
+    const { invoiceId: oldPaid } = (await second.json()) as { invoiceId: string };
+    expect((await middleware(proofRequest(oldPaid))).status).toBe(200);
+    advance(15 * 60 + 1);
+    const third = await middleware(challengeRequest());
+    expect(third.status).toBe(402);
+    expect(store.getInvoice(oldUnpaid)).toBeUndefined();
+    expect(store.getInvoice(oldPaid)?.status).toBe("served");
+  });
+
+  it("returns 429 when too many new invoices are created in the window", async () => {
+    let clock = 1_000_000;
+    const store = createMemoryInvoiceStore();
+    const middleware = withPassport(async () => ({ status: 200, body: { ok: true } }), {
+      price: "0.25",
+      stellarAddress: SELLER,
+      deployment: testDeployment,
+      store,
+      chain: { isPaid: async () => false, getPayment: async () => null },
+      now: () => clock,
+      maxNewInvoicesPerWindow: 2,
+      invoiceWindowSeconds: 60,
+    });
+    expect((await middleware(challengeRequest())).status).toBe(402);
+    expect((await middleware(challengeRequest())).status).toBe(402);
+    const limited = await middleware(challengeRequest());
+    expect(limited.status).toBe(429);
+    expect(limited.headers.get("Retry-After")).toBe("10");
+    const body = (await limited.json()) as { error: string };
+    expect(body.error).toContain("Too many new invoices");
+    clock += 61;
+    expect((await middleware(challengeRequest())).status).toBe(402);
+  });
+
+  it("prunes stale unpaid rows and counts recent invoices in SQLite", () => {
+    const db = openInvoiceDb(":memory:");
+    const base = {
+      resource: "/api/premium/asset-report",
+      seller: SELLER,
+      price6: "250000",
+      price7: "2500000",
+      proofAt: null,
+      paidAt: null,
+      servedAt: null,
+      baseTx: null,
+      lzGuid: null,
+      stellarTx: null,
+      servedPayload: null,
+    };
+    db.createInvoice({ ...base, id: "0x" + "aa".repeat(32), status: "challenged", createdAt: 100 });
+    db.createInvoice({ ...base, id: "0x" + "bb".repeat(32), status: "proof_received", createdAt: 100 });
+    db.createInvoice({ ...base, id: "0x" + "cc".repeat(32), status: "served", createdAt: 100 });
+    db.createInvoice({ ...base, id: "0x" + "dd".repeat(32), status: "challenged", createdAt: 500 });
+    expect(db.countInvoicesSince(400)).toBe(1);
+    expect(db.pruneUnpaidInvoices(400)).toBe(2);
+    expect(db.getInvoice("0x" + "aa".repeat(32))).toBeUndefined();
+    expect(db.getInvoice("0x" + "bb".repeat(32))).toBeUndefined();
+    expect(db.getInvoice("0x" + "cc".repeat(32))?.status).toBe("served");
+    expect(db.getInvoice("0x" + "dd".repeat(32))?.status).toBe("challenged");
+    expect(db.countInvoicesSince(0)).toBe(2);
+    db.close();
+  });
 });
