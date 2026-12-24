@@ -7,13 +7,10 @@ export default function NotFound() {
       <SiteHeader />
       <main className="wrap receipt-page">
         <div className="not-found">
-          <span className="eyebrow">404</span>
           <h1>Not found.</h1>
-          <p className="lead" style={{ marginBottom: 18 }}>
-            This page does not exist. Check the link, or run a new paid request.
-          </p>
+          <p className="lead">This page does not exist. Check the link.</p>
           <Link className="btn btn-primary" href="/dashboard">
-            Back to the dashboard →
+            Go to dashboard
           </Link>
         </div>
       </main>

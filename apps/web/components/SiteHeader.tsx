@@ -7,7 +7,6 @@ export function SiteHeader() {
       <div className="bar">
         <Link href="/" className="brand" aria-label="Passport 402 home">
           <span className="brand-mark">Passport 402</span>
-          <span className="brand-tag">Testnet</span>
         </Link>
         <nav className="site-nav" aria-label="Main">
           <a className="nav-link optional" href="/#how-it-works">
@@ -20,7 +19,7 @@ export function SiteHeader() {
             FAQ
           </a>
           <Link className="btn btn-primary" href="/dashboard">
-            Open the app →
+            Run a paid request
           </Link>
         </nav>
       </div>
@@ -35,13 +34,13 @@ export function SiteFooter() {
         <span>Passport 402 · Testnet only · Stellar Hacks: Full Orbit 2026</span>
         <span className="footer-links">
           <a className="text-link" href={links.repo} target="_blank" rel="noreferrer">
-            GitHub ↗
+            GitHub
           </a>
           <a className="text-link" href={links.demoVideo} target="_blank" rel="noreferrer">
-            Demo video ↗
+            Demo video
           </a>
           <a className="text-link" href={links.securityNote} target="_blank" rel="noreferrer">
-            Security note ↗
+            Security note
           </a>
         </span>
       </div>
