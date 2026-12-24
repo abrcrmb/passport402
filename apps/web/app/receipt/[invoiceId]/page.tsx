@@ -8,6 +8,22 @@ import { backfillStellarTx, buildReceipt } from "@/lib/receipt";
 
 export const dynamic = "force-dynamic";
 
+function statusTitle(status: string): string {
+  if (status === "served") return "Paid and served";
+  if (status === "paid") return "Paid on Arbitrum";
+  if (status === "proof_received") return "Payment proven";
+  if (status === "failed") return "Payment failed";
+  return "Waiting for payment";
+}
+
+function statusNote(status: string): string {
+  if (status === "served") return "The API returned the report after Stellar confirmed the payment.";
+  if (status === "paid") return "Payment arrived on Arbitrum. Waiting for Stellar settlement.";
+  if (status === "proof_received") return "The router verified the payment proof. Waiting for Stellar to settle.";
+  if (status === "failed") return "The API did not return the report for this invoice.";
+  return "The API returned HTTP 402 for this request. No payment arrived.";
+}
+
 export default async function ReceiptPage({ params }: { params: Promise<{ invoiceId: string }> }) {
   const { invoiceId } = await params;
   const invoice = getInvoiceDb().getInvoice(invoiceId.toLowerCase());
@@ -29,7 +45,10 @@ export default async function ReceiptPage({ params }: { params: Promise<{ invoic
             </div>
             <div className="receipt-body">
               <div className="receipt-status-row">
-                <span className="big-status">{receipt.status === "served" ? "Paid & served" : receipt.status.replace("_", " ")}</span>
+                <div>
+                  <span className="big-status">{statusTitle(receipt.status)}</span>
+                  <p>{statusNote(receipt.status)}</p>
+                </div>
               </div>
 
               <div className="kv-list">
@@ -65,15 +84,15 @@ export default async function ReceiptPage({ params }: { params: Promise<{ invoic
                 </div>
                 <div className="kv">
                   <span className="k">Arbitrum tx</span>
-                  <span className="v">{receipt.baseTx ?? "No data"}</span>
+                  <span className="v">{receipt.baseTx ?? "Not recorded"}</span>
                 </div>
                 <div className="kv">
                   <span className="k">LayerZero GUID</span>
-                  <span className="v">{receipt.lzGuid ?? "No data"}</span>
+                  <span className="v">{receipt.lzGuid ?? "Not recorded"}</span>
                 </div>
                 <div className="kv">
                   <span className="k">Stellar tx</span>
-                  <span className="v">{receipt.stellarTx ?? "No data (settled, read from contract state)"}</span>
+                  <span className="v">{receipt.stellarTx ?? "Not recorded (settled state is read from the contract)"}</span>
                 </div>
               </div>
 
