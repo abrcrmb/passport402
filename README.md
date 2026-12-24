@@ -6,6 +6,8 @@
 
 **Hosted demo:** https://web-production-809eb8a8.up.railway.app
 
+**Demo video (90 s):** [docs/demo.mp4](docs/demo.mp4). Silent, with on-screen captions. It shows the hosted run flow with the real values from the 2026-12-23 hosted smoke test.
+
 **CI:** [![CI](https://github.com/abrcrmb/passport402/actions/workflows/ci.yml/badge.svg)](https://github.com/abrcrmb/passport402/actions/workflows/ci.yml) [![Contracts](https://github.com/abrcrmb/passport402/actions/workflows/contracts.yml/badge.svg)](https://github.com/abrcrmb/passport402/actions/workflows/contracts.yml)
 
 The hosted demo runs the dashboard, the seller API (`/api/premium/asset-report`, 0.25 test USDC), the receipt page (`/receipt/<invoiceId>`), `/api/health`, and a no-wallet demo button that makes the server demo agent pay one invoice and shows the three explorer links (Arbitrum, LayerZero Scan, Stellar).
