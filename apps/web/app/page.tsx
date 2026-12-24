@@ -122,7 +122,7 @@ export default function LandingPage() {
                   <div className="passport-rows">
                     <div className="passport-row">
                       <span>Resource</span>
-                      <b>/api/premium/asset-report</b>
+                      <b>asset-report</b>
                     </div>
                     <div className="passport-row">
                       <span>Settlement</span>
