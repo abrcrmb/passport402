@@ -1,6 +1,9 @@
 "use client";
 
 import { useCallback, useEffect, useRef, useState } from "react";
+import type { CSSProperties } from "react";
+
+const CONFETTI_COLORS = ["#ff7a1a", "#3d9ad0", "#17191b", "#1c7c4a", "#ffd166"];
 
 interface Health {
   ok: boolean;
@@ -149,6 +152,28 @@ export default function DashboardClient() {
     <>
       <div className="dash-top">
         <section className="run-panel" aria-label="Run a paid request">
+          {result?.ok ? (
+            <div className="confetti" aria-hidden="true">
+              {Array.from({ length: 22 }).map((_, i) => {
+                const angle = (i / 22) * Math.PI * 2;
+                const distance = 70 + (i % 3) * 38;
+                return (
+                  <i
+                    key={i}
+                    style={
+                      {
+                        "--dx": `${Math.cos(angle) * distance + 60}px`,
+                        "--dy": `${Math.sin(angle) * distance - 24}px`,
+                        "--rot": `${(i % 2 ? 1 : -1) * (160 + i * 14)}deg`,
+                        "--delay": `${(i % 4) * 35}ms`,
+                        "--c": CONFETTI_COLORS[i % CONFETTI_COLORS.length],
+                      } as CSSProperties
+                    }
+                  />
+                );
+              })}
+            </div>
+          ) : null}
           <div className="run-head">
             <span>Demo run · 402 → pay → 202 → 200</span>
             <span className="price">0.25 USDC</span>
@@ -161,7 +186,7 @@ export default function DashboardClient() {
             <div className="run-actions">
               <button
                 type="button"
-                className="btn btn-red run-btn"
+                className={`btn btn-red run-btn${running ? " is-running" : ""}`}
                 onClick={() => void runDemo()}
                 disabled={disabled}
               >

@@ -1731,3 +1731,893 @@ summary:focus-visible {
     transition: none;
   }
 }
+
+/* ============================================================
+   Motion layer: entrance, scroll reveals, hover, live effects
+   ============================================================ */
+
+@keyframes heroIn {
+  from {
+    opacity: 0;
+    transform: translateY(18px);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0);
+  }
+}
+
+@keyframes riseIn {
+  from {
+    opacity: 0;
+    transform: translateY(24px) scale(0.985);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0) scale(1);
+  }
+}
+
+@keyframes fadeUp {
+  from {
+    opacity: 0;
+    transform: translateY(10px);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0);
+  }
+}
+
+@keyframes headerDrop {
+  from {
+    opacity: 0;
+    transform: translateY(-16px);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0);
+  }
+}
+
+@keyframes skyBreath {
+  from {
+    background-position: 50% 0%;
+  }
+  to {
+    background-position: 50% 26%;
+  }
+}
+
+@keyframes orbDrift {
+  from {
+    transform: translate3d(0, 0, 0) scale(1);
+  }
+  to {
+    transform: translate3d(-26px, 22px, 0) scale(1.12);
+  }
+}
+
+@keyframes orbDriftAlt {
+  from {
+    transform: translate3d(0, 0, 0) scale(1.05);
+  }
+  to {
+    transform: translate3d(30px, -18px, 0) scale(0.95);
+  }
+}
+
+@keyframes lineGrow {
+  from {
+    transform: scaleX(0);
+    opacity: 0;
+  }
+  to {
+    transform: scaleX(1);
+    opacity: 1;
+  }
+}
+
+@keyframes cardFloat {
+  from {
+    transform: translateY(0);
+  }
+  to {
+    transform: translateY(-10px);
+  }
+}
+
+@keyframes cardEnter {
+  from {
+    opacity: 0;
+    transform: translateY(30px) scale(0.96);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0) scale(1);
+  }
+}
+
+@keyframes pulseDot {
+  0%,
+  100% {
+    box-shadow: 0 0 0 0 rgba(255, 122, 26, 0.45);
+    opacity: 1;
+  }
+  50% {
+    box-shadow: 0 0 0 5px rgba(255, 122, 26, 0);
+    opacity: 0.65;
+  }
+}
+
+@keyframes routeDash {
+  from {
+    background-position: 0 0;
+  }
+  to {
+    background-position: 8px 0;
+  }
+}
+
+@keyframes stampIn {
+  0% {
+    opacity: 0;
+    transform: rotate(-26deg) scale(1.6);
+  }
+  65% {
+    opacity: 1;
+  }
+  100% {
+    opacity: 1;
+    transform: rotate(-9deg) scale(1);
+  }
+}
+
+@keyframes stampPulse {
+  0% {
+    box-shadow: 0 0 0 0 rgba(255, 122, 26, 0.3);
+  }
+  70% {
+    box-shadow: 0 0 0 13px rgba(255, 122, 26, 0);
+  }
+  100% {
+    box-shadow: 0 0 0 0 rgba(255, 122, 26, 0);
+  }
+}
+
+@keyframes railRun {
+  0% {
+    left: 5%;
+    opacity: 0;
+  }
+  8% {
+    opacity: 1;
+  }
+  92% {
+    opacity: 1;
+  }
+  100% {
+    left: 94%;
+    opacity: 0;
+  }
+}
+
+@keyframes activeGlow {
+  0%,
+  100% {
+    box-shadow: 0 0 0 0 rgba(255, 122, 26, 0);
+  }
+  50% {
+    box-shadow: 0 0 0 7px rgba(255, 122, 26, 0.16);
+  }
+}
+
+@keyframes chipPop {
+  0% {
+    opacity: 0;
+    transform: scale(0.7);
+  }
+  70% {
+    transform: scale(1.06);
+  }
+  100% {
+    opacity: 1;
+    transform: scale(1);
+  }
+}
+
+@keyframes shimmer {
+  from {
+    transform: translateX(-120%) skewX(-18deg);
+  }
+  to {
+    transform: translateX(260%) skewX(-18deg);
+  }
+}
+
+@keyframes confettiBurst {
+  0% {
+    opacity: 1;
+    transform: translate(-50%, -50%) rotate(0deg) scale(0.5);
+  }
+  70% {
+    opacity: 1;
+  }
+  100% {
+    opacity: 0;
+    transform: translate(calc(-50% + var(--dx)), calc(-50% + var(--dy) + 60px)) rotate(var(--rot)) scale(1);
+  }
+}
+
+/* Header and buttons */
+
+.site-header {
+  animation: headerDrop 0.65s cubic-bezier(0.2, 0.8, 0.2, 1) both;
+}
+
+.btn {
+  position: relative;
+  overflow: hidden;
+  transition:
+    transform 120ms ease,
+    translate 180ms cubic-bezier(0.2, 0.8, 0.2, 1),
+    background 120ms ease,
+    box-shadow 180ms ease;
+}
+
+.btn:hover:not(:disabled) {
+  translate: 0 -2px;
+}
+
+.btn:active:not(:disabled) {
+  translate: 0 0;
+}
+
+.btn-primary:hover:not(:disabled),
+.btn-red:hover:not(:disabled) {
+  box-shadow: 0 10px 24px rgba(23, 25, 27, 0.2);
+}
+
+.btn-primary::after,
+.btn-red::after {
+  content: "";
+  position: absolute;
+  top: 0;
+  left: 0;
+  width: 45%;
+  height: 100%;
+  background: linear-gradient(100deg, transparent, rgba(255, 255, 255, 0.28), transparent);
+  transform: translateX(-120%) skewX(-18deg);
+  pointer-events: none;
+}
+
+.btn-primary:hover::after,
+.btn-red:hover::after {
+  animation: shimmer 0.75s ease;
+}
+
+.btn:disabled::after,
+.btn[aria-disabled="true"]::after {
+  display: none;
+}
+
+/* Hero sky, glow, copy */
+
+.hero-backdrop {
+  background-size: 100% 130%;
+  animation: skyBreath 16s ease-in-out infinite alternate;
+}
+
+.hero-glow::before {
+  animation: orbDrift 15s ease-in-out infinite alternate;
+}
+
+.hero-glow::after {
+  animation: orbDriftAlt 12s ease-in-out infinite alternate;
+}
+
+.hero-badge {
+  animation: heroIn 0.7s 0.05s cubic-bezier(0.2, 0.8, 0.2, 1) both;
+}
+
+.hero-badge i {
+  animation: pulseDot 2.4s ease-in-out infinite;
+}
+
+.hero h1 {
+  animation: heroIn 0.8s 0.12s cubic-bezier(0.2, 0.8, 0.2, 1) both;
+}
+
+.hero h1 span::after {
+  content: "";
+  display: block;
+  width: clamp(96px, 16vw, 190px);
+  height: 6px;
+  margin-top: 12px;
+  border-radius: 999px;
+  background: linear-gradient(90deg, var(--amber), #ffc07a);
+  transform-origin: left center;
+  animation: lineGrow 0.8s 0.7s cubic-bezier(0.2, 0.8, 0.2, 1) both;
+}
+
+.hero-lead {
+  animation: heroIn 0.8s 0.24s cubic-bezier(0.2, 0.8, 0.2, 1) both;
+}
+
+.hero-actions {
+  animation: heroIn 0.8s 0.34s cubic-bezier(0.2, 0.8, 0.2, 1) both;
+}
+
+.hero-actions .btn {
+  animation: fadeUp 0.55s both;
+}
+
+.hero-actions .btn:nth-child(1) {
+  animation-delay: 0.42s;
+}
+
+.hero-actions .btn:nth-child(2) {
+  animation-delay: 0.52s;
+}
+
+.hero-actions .btn:nth-child(3) {
+  animation-delay: 0.62s;
+}
+
+/* Passport card */
+
+.passport-wrap {
+  animation:
+    cardEnter 0.9s 0.25s cubic-bezier(0.2, 0.8, 0.2, 1) both,
+    cardFloat 6.5s 1.4s ease-in-out infinite alternate;
+}
+
+.passport-card {
+  overflow: hidden;
+  transform: perspective(1000px) rotateX(var(--rx, 0deg)) rotateY(var(--ry, 0deg)) rotateZ(1.2deg);
+  transition: transform 0.25s ease-out;
+  will-change: transform;
+}
+
+.passport-card::after {
+  content: "";
+  position: absolute;
+  inset: 0;
+  border-radius: inherit;
+  background: radial-gradient(340px circle at var(--mx, 50%) var(--my, 30%), rgba(255, 255, 255, 0.42), transparent 62%);
+  opacity: 0;
+  transition: opacity 0.3s ease;
+  pointer-events: none;
+}
+
+.passport-card:hover::after {
+  opacity: 1;
+}
+
+.passport-cover-top b::before {
+  content: "";
+  display: inline-block;
+  width: 6px;
+  height: 6px;
+  margin-right: 6px;
+  border-radius: 50%;
+  background: var(--amber);
+  vertical-align: 1px;
+  animation: pulseDot 2s ease-in-out infinite;
+}
+
+.passport-route i {
+  background-image: linear-gradient(90deg, rgba(255, 255, 255, 0.55) 50%, transparent 50%);
+  background-size: 8px 1px;
+  animation: routeDash 1.3s linear infinite;
+}
+
+.passport-rows .passport-row,
+.passport-rows .passport-bars {
+  animation: fadeUp 0.55s both;
+}
+
+.passport-rows .passport-row:nth-child(1) {
+  animation-delay: 0.9s;
+}
+
+.passport-rows .passport-row:nth-child(2) {
+  animation-delay: 1s;
+}
+
+.passport-rows .passport-row:nth-child(3) {
+  animation-delay: 1.1s;
+}
+
+.passport-rows .passport-bars {
+  animation-delay: 1.2s;
+}
+
+.passport-stamp {
+  animation:
+    stampIn 0.7s 0.85s cubic-bezier(0.2, 1.35, 0.4, 1) both,
+    stampPulse 3.2s 1.8s ease-out infinite;
+}
+
+/* Scroll reveals (only hidden after MotionBoot adds motion-ready) */
+
+.motion-ready [data-reveal] {
+  opacity: 0;
+  transform: translateY(24px);
+  transition:
+    opacity 0.7s cubic-bezier(0.2, 0.7, 0.2, 1),
+    transform 0.65s cubic-bezier(0.2, 0.7, 0.2, 1);
+  transition-delay: var(--reveal-delay, 0ms);
+}
+
+.motion-ready [data-reveal].in-view {
+  opacity: 1;
+  transform: translateY(0);
+}
+
+.steps .step:nth-child(2),
+.rules .trust-item:nth-child(2),
+.proof-grid .proof-card:nth-child(2) {
+  --reveal-delay: 90ms;
+}
+
+.steps .step:nth-child(3),
+.rules .trust-item:nth-child(3) {
+  --reveal-delay: 180ms;
+}
+
+.steps .step:nth-child(4) {
+  --reveal-delay: 270ms;
+}
+
+.faq-list .faq-item:nth-child(2) {
+  --reveal-delay: 50ms;
+}
+
+.faq-list .faq-item:nth-child(3) {
+  --reveal-delay: 100ms;
+}
+
+.faq-list .faq-item:nth-child(4) {
+  --reveal-delay: 150ms;
+}
+
+.faq-list .faq-item:nth-child(5) {
+  --reveal-delay: 200ms;
+}
+
+.faq-list .faq-item:nth-child(6) {
+  --reveal-delay: 250ms;
+}
+
+/* Steps hover */
+
+.step {
+  transition:
+    translate 0.32s cubic-bezier(0.2, 0.8, 0.2, 1),
+    box-shadow 0.32s ease;
+}
+
+.step:hover {
+  translate: 0 -6px;
+  box-shadow: 0 18px 36px rgba(20, 41, 56, 0.1);
+}
+
+.step-num {
+  transition:
+    transform 0.32s cubic-bezier(0.2, 1.2, 0.4, 1),
+    background 0.25s ease,
+    color 0.25s ease;
+}
+
+.step:hover .step-num {
+  transform: rotate(-8deg) scale(1.08);
+  background: var(--ink);
+  color: #fff;
+}
+
+/* Rail panel motion */
+
+.rail-panel {
+  overflow: hidden;
+}
+
+.rail-track {
+  position: relative;
+}
+
+.rail-beacon {
+  position: absolute;
+  bottom: -17px;
+  left: 5%;
+  width: 10px;
+  height: 10px;
+  border-radius: 50%;
+  background: var(--amber);
+  box-shadow: 0 0 0 5px rgba(255, 122, 26, 0.18);
+  animation: railRun 5.6s cubic-bezier(0.45, 0.05, 0.55, 0.95) infinite;
+  z-index: 2;
+}
+
+.rail-foot {
+  margin-top: 36px;
+}
+
+.rail-stop {
+  transition:
+    translate 0.3s cubic-bezier(0.2, 0.8, 0.2, 1),
+    box-shadow 0.3s ease;
+}
+
+.rail-stop:hover {
+  translate: 0 -4px;
+  box-shadow: 0 12px 24px rgba(20, 41, 56, 0.08);
+}
+
+.rail-stop.active {
+  animation: activeGlow 3.4s ease-in-out infinite;
+}
+
+/* Proof cards, trust cards, FAQ, CTA */
+
+.sky-band::before {
+  animation: orbDrift 13s ease-in-out infinite alternate;
+}
+
+.sky-band::after {
+  animation: orbDriftAlt 10s 1s ease-in-out infinite alternate;
+}
+
+.proof-card {
+  transition:
+    translate 0.3s cubic-bezier(0.2, 0.8, 0.2, 1),
+    box-shadow 0.3s ease;
+}
+
+.proof-card:hover {
+  translate: 0 -5px;
+  box-shadow: 0 20px 40px rgba(17, 67, 96, 0.16);
+}
+
+.proof-links .btn:hover,
+.run-links .btn:hover,
+.receipt-links .btn:hover {
+  translate: 0 -2px;
+}
+
+.trust-item {
+  transition:
+    translate 0.3s cubic-bezier(0.2, 0.8, 0.2, 1),
+    box-shadow 0.3s ease;
+}
+
+.trust-item:hover {
+  translate: 0 -4px;
+  box-shadow: 0 14px 28px rgba(20, 41, 56, 0.07);
+}
+
+.faq-item {
+  transition: background 0.25s ease, box-shadow 0.25s ease;
+}
+
+.faq-item:hover {
+  background: #eef0ed;
+}
+
+.faq-item[open] {
+  background: #eef0ed;
+  box-shadow: 0 10px 26px rgba(20, 41, 56, 0.06);
+}
+
+.faq-item .faq-body {
+  animation: fadeUp 0.35s cubic-bezier(0.2, 0.8, 0.2, 1) both;
+}
+
+.faq-item summary::after {
+  transition: transform 0.25s ease;
+}
+
+.faq-item:hover summary::after {
+  transform: rotate(90deg);
+}
+
+.faq-item[open] summary::after {
+  transform: rotate(180deg);
+}
+
+.cta-band {
+  background-size: 140% 140%;
+  animation: skyBreath 13s ease-in-out infinite alternate;
+}
+
+.cta-band::before {
+  animation: orbDriftAlt 12s ease-in-out infinite alternate;
+}
+
+.cta-band::after {
+  animation: orbDrift 15s 0.8s ease-in-out infinite alternate;
+}
+
+/* Dashboard and receipt entrances */
+
+.page-head .eyebrow,
+.page-head h1,
+.page-head .lead {
+  animation: heroIn 0.7s cubic-bezier(0.2, 0.8, 0.2, 1) both;
+}
+
+.page-head .eyebrow {
+  animation-delay: 0.05s;
+}
+
+.page-head h1 {
+  animation-delay: 0.12s;
+}
+
+.page-head .lead {
+  animation-delay: 0.22s;
+}
+
+.run-panel {
+  position: relative;
+  animation: riseIn 0.7s 0.1s cubic-bezier(0.2, 0.8, 0.2, 1) both;
+}
+
+.health-card {
+  animation: riseIn 0.6s cubic-bezier(0.2, 0.8, 0.2, 1) both;
+  transition:
+    translate 0.3s cubic-bezier(0.2, 0.8, 0.2, 1),
+    box-shadow 0.3s ease;
+}
+
+.health-card:nth-child(1) {
+  animation-delay: 0.16s;
+}
+
+.health-card:nth-child(2) {
+  animation-delay: 0.24s;
+}
+
+.health-card:nth-child(3) {
+  animation-delay: 0.32s;
+}
+
+.health-card:nth-child(4) {
+  animation-delay: 0.4s;
+}
+
+.health-card:hover {
+  translate: 0 -3px;
+  box-shadow: 0 12px 26px rgba(20, 41, 56, 0.08);
+}
+
+.panel {
+  animation: riseIn 0.7s 0.3s cubic-bezier(0.2, 0.8, 0.2, 1) both;
+}
+
+.invoice-row {
+  animation: fadeUp 0.45s both;
+  transition: background 0.2s ease;
+}
+
+.invoice-row:nth-child(1) {
+  animation-delay: 0.36s;
+}
+
+.invoice-row:nth-child(2) {
+  animation-delay: 0.42s;
+}
+
+.invoice-row:nth-child(3) {
+  animation-delay: 0.48s;
+}
+
+.invoice-row:nth-child(4) {
+  animation-delay: 0.54s;
+}
+
+.invoice-row:nth-child(n + 5) {
+  animation-delay: 0.6s;
+}
+
+.invoice-row:hover {
+  background: #fafbfa;
+}
+
+.status-badge {
+  position: relative;
+}
+
+.status-badge.served::before {
+  content: "";
+  display: inline-block;
+  width: 5px;
+  height: 5px;
+  margin-right: 5px;
+  border-radius: 50%;
+  background: var(--green);
+  vertical-align: 1px;
+  animation: pulseDot 2.4s ease-in-out infinite;
+}
+
+.run-result {
+  animation: fadeUp 0.45s cubic-bezier(0.2, 0.8, 0.2, 1) both;
+}
+
+.pipeline .chip.done {
+  animation: chipPop 0.45s cubic-bezier(0.2, 1.2, 0.4, 1) both;
+}
+
+.pipeline .chip.done:nth-child(1) {
+  animation-delay: 0.05s;
+}
+
+.pipeline .chip.done:nth-child(3) {
+  animation-delay: 0.2s;
+}
+
+.pipeline .chip.done:nth-child(5) {
+  animation-delay: 0.35s;
+}
+
+.pipeline .chip.done:nth-child(7) {
+  animation-delay: 0.5s;
+}
+
+.run-btn.is-running::after {
+  content: "";
+  display: block;
+  position: absolute;
+  top: 0;
+  left: 0;
+  width: 40%;
+  height: 100%;
+  background: linear-gradient(100deg, transparent, rgba(255, 255, 255, 0.24), transparent);
+  transform: translateX(-120%) skewX(-18deg);
+  animation: shimmer 1.3s linear infinite;
+  pointer-events: none;
+}
+
+.run-btn.is-running {
+  background: #26292c;
+  color: #fff;
+  border-color: #26292c;
+}
+
+.confetti {
+  position: absolute;
+  inset: 0;
+  overflow: hidden;
+  pointer-events: none;
+  z-index: 5;
+}
+
+.confetti i {
+  position: absolute;
+  left: 34%;
+  top: 60%;
+  width: 8px;
+  height: 8px;
+  border-radius: 2px;
+  background: var(--c, var(--amber));
+  opacity: 0;
+  animation: confettiBurst 1s var(--delay, 0ms) cubic-bezier(0.15, 0.7, 0.3, 1) both;
+}
+
+.confetti i:nth-child(3n) {
+  border-radius: 50%;
+  width: 6px;
+  height: 6px;
+}
+
+.confetti i:nth-child(4n) {
+  width: 5px;
+  height: 12px;
+}
+
+.receipt-ticket {
+  animation: riseIn 0.7s 0.08s cubic-bezier(0.2, 0.8, 0.2, 1) both;
+}
+
+.kv {
+  animation: fadeUp 0.45s both;
+}
+
+.kv:nth-child(1) {
+  animation-delay: 0.14s;
+}
+
+.kv:nth-child(2) {
+  animation-delay: 0.19s;
+}
+
+.kv:nth-child(3) {
+  animation-delay: 0.24s;
+}
+
+.kv:nth-child(4) {
+  animation-delay: 0.29s;
+}
+
+.kv:nth-child(5) {
+  animation-delay: 0.34s;
+}
+
+.kv:nth-child(6) {
+  animation-delay: 0.39s;
+}
+
+.kv:nth-child(7) {
+  animation-delay: 0.44s;
+}
+
+.kv:nth-child(8) {
+  animation-delay: 0.49s;
+}
+
+.kv:nth-child(9) {
+  animation-delay: 0.54s;
+}
+
+.kv:nth-child(10) {
+  animation-delay: 0.59s;
+}
+
+.receipt-status-row {
+  animation: fadeUp 0.45s 0.12s both;
+}
+
+.receipt-links {
+  animation: fadeUp 0.45s 0.62s both;
+}
+
+.receipt-payload {
+  animation: fadeUp 0.5s 0.7s both;
+}
+
+.not-found {
+  animation: riseIn 0.65s cubic-bezier(0.2, 0.8, 0.2, 1) both;
+}
+
+@media (max-width: 1000px) {
+  .rail-beacon {
+    display: none;
+  }
+
+  .rail-foot {
+    margin-top: 24px;
+  }
+}
+
+@media (max-width: 720px) {
+  .hero h1 span::after {
+    margin-left: auto;
+    margin-right: auto;
+    transform-origin: center;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  *,
+  *::before,
+  *::after {
+    animation-duration: 0.001ms !important;
+    animation-delay: 0ms !important;
+    animation-iteration-count: 1 !important;
+    transition-duration: 0.001ms !important;
+  }
+
+  html {
+    scroll-behavior: auto;
+  }
+
+  .motion-ready [data-reveal] {
+    opacity: 1 !important;
+    transform: none !important;
+  }
+
+  .rail-beacon,
+  .confetti {
+    display: none !important;
+  }
+}

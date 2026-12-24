@@ -149,7 +149,7 @@ export default function LandingPage() {
         </section>
 
         <section className="hero-after">
-          <div className="wrap">
+          <div className="wrap" data-reveal>
             <p>
               No wallet popup. No bridge to trust. One click runs the whole path and shows the receipt on both
               chains.
@@ -167,7 +167,7 @@ export default function LandingPage() {
 
         <section className="section" id="how-it-works">
           <div className="wrap">
-            <div className="section-head">
+            <div className="section-head" data-reveal>
               <h2>One call, four moves.</h2>
               <p>
                 The seller keeps its API on Stellar. The agent keeps its USDC on Arbitrum. Passport 402 carries
@@ -176,7 +176,7 @@ export default function LandingPage() {
             </div>
             <div className="steps">
               {MOVES.map((move) => (
-                <article className="step" key={move.n}>
+                <article className="step" key={move.n} data-reveal>
                   <span className="step-num">{move.n}</span>
                   <h3>{move.title}</h3>
                   <p>{move.body}</p>
@@ -188,7 +188,7 @@ export default function LandingPage() {
 
         <section className="section-tight" aria-label="Payment rail">
           <div className="wrap">
-            <div className="rail-panel">
+            <div className="rail-panel" data-reveal>
               <div className="section-head">
                 <h2>The whole route, on one rail.</h2>
                 <p>
@@ -197,6 +197,7 @@ export default function LandingPage() {
                 </p>
               </div>
               <div className="rail-track">
+                <span className="rail-beacon" aria-hidden="true" />
                 {RAIL.map((stop, index) => (
                   <div className="rail-step" key={stop.title}>
                     <div className={`rail-stop${stop.active ? " active" : ""}`}>
@@ -225,7 +226,7 @@ export default function LandingPage() {
         <section className="section" id="proof">
           <div className="wrap">
             <div className="sky-band">
-              <div className="section-head">
+              <div className="section-head" data-reveal>
                 <span className="eyebrow">Live on testnet</span>
                 <h2>Real payment, real settlement.</h2>
                 <p>
@@ -234,7 +235,7 @@ export default function LandingPage() {
                 </p>
               </div>
               <div className="proof-grid">
-                <article className="proof-card">
+                <article className="proof-card" data-reveal>
                   <span className="proof-label">Arbitrum Sepolia · Router</span>
                   <h3>PassportRouter</h3>
                   <code className="addr">{router}</code>
@@ -247,7 +248,7 @@ export default function LandingPage() {
                     </a>
                   </div>
                 </article>
-                <article className="proof-card">
+                <article className="proof-card" data-reveal>
                   <span className="proof-label">Stellar testnet · Settlement</span>
                   <h3>PassportSettlement</h3>
                   <code className="addr">{settlement}</code>
@@ -267,7 +268,7 @@ export default function LandingPage() {
 
         <section className="section">
           <div className="wrap">
-            <div className="section-head">
+            <div className="section-head" data-reveal>
               <span className="eyebrow">Read this first</span>
               <h2>Plain rules.</h2>
               <p>
@@ -275,7 +276,7 @@ export default function LandingPage() {
               </p>
             </div>
             <div className="rules">
-              <article className="trust-item">
+              <article className="trust-item" data-reveal>
                 <span className="tag">Testnet</span>
                 <h3>Test USDC only</h3>
                 <p>
@@ -285,14 +286,14 @@ export default function LandingPage() {
                   </a>
                 </p>
               </article>
-              <article className="trust-item">
+              <article className="trust-item" data-reveal>
                 <span className="tag">Operator funded</span>
                 <h3>Vault and ETH float</h3>
                 <p>
                   The operator funds the Stellar USDC vault and the Arbitrum ETH float that pays LayerZero fees.
                 </p>
               </article>
-              <article className="trust-item">
+              <article className="trust-item" data-reveal>
                 <span className="tag">Owner powers</span>
                 <h3>Pause and config</h3>
                 <p>
@@ -306,12 +307,12 @@ export default function LandingPage() {
 
         <section className="section" id="faq">
           <div className="wrap">
-            <div className="section-head left">
+            <div className="section-head left" data-reveal>
               <h2>Questions</h2>
             </div>
             <div className="faq-list">
               {FAQ.map((item) => (
-                <details className="faq-item" key={item.q}>
+                <details className="faq-item" key={item.q} data-reveal>
                   <summary>{item.q}</summary>
                   <div className="faq-body">{item.a}</div>
                 </details>
@@ -322,7 +323,7 @@ export default function LandingPage() {
 
         <section className="cta-wrap">
           <div className="wrap">
-            <div className="cta-band">
+            <div className="cta-band" data-reveal>
               <h2>Send your agent with a passport.</h2>
               <p>One button runs a real testnet payment and shows the receipt from both chains.</p>
               <Link className="btn btn-primary btn-lg" href="/dashboard">
