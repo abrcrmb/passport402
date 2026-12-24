@@ -1203,10 +1203,19 @@ summary:focus-visible {
 }
 
 .receipt-status-row .big-status {
+  display: block;
   font-size: clamp(28px, 4vw, 40px);
   font-weight: 600;
   letter-spacing: -0.035em;
   line-height: 1.05;
+}
+
+.receipt-status-row p {
+  margin-top: 8px;
+  max-width: 560px;
+  font-size: 15px;
+  line-height: 1.55;
+  color: var(--muted);
 }
 
 .kv-list {
