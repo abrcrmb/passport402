@@ -135,7 +135,7 @@ export default function LandingPage() {
 
         <section className="section" id="how-it-works">
           <div className="wrap">
-            <div className="section-head" data-reveal>
+            <div className="section-head">
               <h2>One call, four moves.</h2>
               <p>
                 The API stays on Stellar. The agent keeps its USDC on Arbitrum. Passport carries the payment
@@ -144,7 +144,7 @@ export default function LandingPage() {
             </div>
             <div className="steps">
               {MOVES.map((move) => (
-                <article className="step" key={move.title} data-reveal>
+                <article className="step" key={move.title}>
                   <h3>{move.title}</h3>
                   <p>{move.body}</p>
                 </article>
@@ -155,7 +155,7 @@ export default function LandingPage() {
 
         <section className="section-tight" aria-label="Payment rail">
           <div className="wrap">
-            <div className="rail-panel" data-reveal>
+            <div className="rail-panel">
               <div className="section-head">
                 <h2>The whole route, on one rail.</h2>
                 <p>Each paid call leaves a public trail on both chains.</p>
@@ -184,7 +184,7 @@ export default function LandingPage() {
         <section className="section" id="proof">
           <div className="wrap">
             <div className="sky-band">
-              <div className="section-head" data-reveal>
+              <div className="section-head">
                 <h2>Real payment, real settlement.</h2>
                 <p>
                   The contracts are live on testnet. A 0.25 test USDC payment on Arbitrum Sepolia settled to
@@ -192,7 +192,7 @@ export default function LandingPage() {
                 </p>
               </div>
               <div className="proof-grid">
-                <article className="proof-card" data-reveal>
+                <article className="proof-card">
                   <span className="proof-label">Arbitrum Sepolia router</span>
                   <h3>PassportRouter</h3>
                   <code className="addr">{router}</code>
@@ -205,7 +205,7 @@ export default function LandingPage() {
                     </a>
                   </div>
                 </article>
-                <article className="proof-card" data-reveal>
+                <article className="proof-card">
                   <span className="proof-label">Stellar testnet settlement</span>
                   <h3>PassportSettlement</h3>
                   <code className="addr">{settlement}</code>
@@ -225,11 +225,11 @@ export default function LandingPage() {
 
         <section className="section">
           <div className="wrap">
-            <div className="section-head" data-reveal>
+            <div className="section-head">
               <h2>Limits.</h2>
             </div>
             <div className="rule-list">
-              <article className="rule" data-reveal>
+              <article className="rule">
                 <h3>Test USDC only</h3>
                 <p>
                   Arbitrum Sepolia and Stellar testnet. Not audited. Not ready for mainnet.{" "}
@@ -238,11 +238,11 @@ export default function LandingPage() {
                   </a>
                 </p>
               </article>
-              <article className="rule" data-reveal>
+              <article className="rule">
                 <h3>Operator funded</h3>
                 <p>The operator pays for the Stellar USDC vault and the Arbitrum ETH float.</p>
               </article>
-              <article className="rule" data-reveal>
+              <article className="rule">
                 <h3>Owner powers</h3>
                 <p>The owner can pause the contracts, change the peer, and set the price.</p>
               </article>
@@ -252,12 +252,12 @@ export default function LandingPage() {
 
         <section className="section" id="faq">
           <div className="wrap">
-            <div className="section-head left" data-reveal>
+            <div className="section-head left">
               <h2>Questions</h2>
             </div>
             <div className="faq-list">
               {FAQ.map((item) => (
-                <details className="faq-item" key={item.q} data-reveal>
+                <details className="faq-item" key={item.q}>
                   <summary>{item.q}</summary>
                   <div className="faq-body">{item.a}</div>
                 </details>
@@ -268,7 +268,7 @@ export default function LandingPage() {
 
         <section className="cta-wrap">
           <div className="wrap">
-            <div className="cta-band" data-reveal>
+            <div className="cta-band">
               <h2>Try it on testnet.</h2>
               <p>One button runs a real payment and shows both receipts.</p>
               <Link className="btn btn-primary btn-lg" href="/dashboard">

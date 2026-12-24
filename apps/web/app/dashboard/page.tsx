@@ -6,7 +6,7 @@ export const dynamic = "force-dynamic";
 export default function DashboardPage() {
   return (
     <>
-      <SiteHeader />
+      <SiteHeader cta={false} />
       <div className="page-head">
         <div className="wrap">
           <h1>Run a paid request.</h1>

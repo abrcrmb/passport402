@@ -26,6 +26,7 @@
 
 html {
   scroll-behavior: smooth;
+  scroll-padding-top: 96px;
 }
 
 body {
@@ -235,10 +236,8 @@ summary:focus-visible {
   bottom: 104px;
   overflow: hidden;
   background: linear-gradient(180deg, #3d9ad0 0%, #79bfe6 36%, #cfe9f7 76%, #e8f4fb 100%);
-  background-size: 100% 130%;
   border-radius: 0 0 50% 50% / 0 0 82px 82px;
   pointer-events: none;
-  animation: skyBreath 16s ease-in-out infinite alternate;
 }
 
 .hero-grid {
@@ -264,7 +263,6 @@ summary:focus-visible {
 
 .hero h1 span {
   display: block;
-  color: #0e3a51;
 }
 
 .hero-lead {
@@ -363,7 +361,6 @@ summary:focus-visible {
   height: 1px;
   background-image: linear-gradient(90deg, rgba(255, 255, 255, 0.55) 50%, transparent 50%);
   background-size: 8px 1px;
-  animation: routeDash 1.3s linear infinite;
 }
 
 .passport-route b {
@@ -508,14 +505,6 @@ summary:focus-visible {
   gap: 10px;
 }
 
-.step:nth-child(2) {
-  background: var(--sky-pale);
-}
-
-.step:nth-child(4) {
-  background: var(--amber-soft);
-}
-
 .step h3 {
   font-size: 20px;
   font-weight: 600;
@@ -613,8 +602,6 @@ summary:focus-visible {
 .sky-band {
   border-radius: 36px;
   background: linear-gradient(180deg, #4aa2d5 0%, #8ac8e9 58%, #e8f4fb 100%);
-  background-size: 100% 130%;
-  animation: skyBreath 15s ease-in-out infinite alternate;
   padding: 56px 28px 60px;
 }
 
@@ -707,6 +694,10 @@ summary:focus-visible {
   color: var(--muted);
 }
 
+.rule p .text-link {
+  white-space: nowrap;
+}
+
 /* FAQ */
 
 .faq-list {
@@ -773,10 +764,8 @@ summary:focus-visible {
 
 .cta-band {
   border-radius: 36px;
-  background: linear-gradient(180deg, #3d9ad0 0%, #79bfe6 52%, #e8f4fb 100%);
-  background-size: 140% 140%;
-  animation: skyBreath 14s ease-in-out infinite alternate;
-  padding: 72px 24px 66px;
+  background: var(--soft);
+  padding: 64px 24px 58px;
   text-align: center;
 }
 
@@ -792,7 +781,7 @@ summary:focus-visible {
   max-width: 480px;
   font-size: 17px;
   line-height: 1.55;
-  color: #17323f;
+  color: var(--muted);
 }
 
 /* Footer */
@@ -978,15 +967,32 @@ summary:focus-visible {
   margin-top: 14px;
 }
 
-.result-meta {
-  font-family: var(--font-mono);
-  font-size: 12px;
-  line-height: 1.75;
+.result-title {
+  font-size: 21px;
+  font-weight: 600;
+  letter-spacing: -0.02em;
+}
+
+.result-summary {
+  margin: 6px 0 16px;
+  font-size: 15px;
+  line-height: 1.55;
   color: var(--muted);
-  word-break: break-all;
-  background: var(--soft);
-  border-radius: 12px;
-  padding: 10px 12px;
+}
+
+.run-progress {
+  margin-top: 14px;
+  font-size: 14px;
+  color: var(--muted);
+}
+
+.spinner {
+  width: 14px;
+  height: 14px;
+  border-radius: 50%;
+  border: 2px solid rgba(255, 255, 255, 0.35);
+  border-top-color: #fff;
+  animation: spin 0.8s linear infinite;
 }
 
 .health-grid {
@@ -1003,14 +1009,6 @@ summary:focus-visible {
   flex-direction: column;
   gap: 6px;
   min-height: 132px;
-}
-
-.health-card:nth-child(1) {
-  background: var(--sky-pale);
-}
-
-.health-card:nth-child(3) {
-  background: var(--amber-soft);
 }
 
 .health-card .k {
@@ -1331,21 +1329,12 @@ summary:focus-visible {
   }
 }
 
-@keyframes skyBreath {
+@keyframes spin {
   from {
-    background-position: 50% 0%;
+    transform: rotate(0deg);
   }
   to {
-    background-position: 50% 26%;
-  }
-}
-
-@keyframes cardFloat {
-  from {
-    transform: translateY(0);
-  }
-  to {
-    transform: translateY(-10px);
+    transform: rotate(360deg);
   }
 }
 
@@ -1372,15 +1361,6 @@ summary:focus-visible {
   }
 }
 
-@keyframes routeDash {
-  from {
-    background-position: 0 0;
-  }
-  to {
-    background-position: 8px 0;
-  }
-}
-
 @keyframes stampIn {
   0% {
     opacity: 0;
@@ -1392,18 +1372,6 @@ summary:focus-visible {
   100% {
     opacity: 1;
     transform: rotate(-9deg) scale(1);
-  }
-}
-
-@keyframes stampPulse {
-  0% {
-    box-shadow: 0 0 0 0 rgba(255, 122, 26, 0.3);
-  }
-  70% {
-    box-shadow: 0 0 0 13px rgba(255, 122, 26, 0);
-  }
-  100% {
-    box-shadow: 0 0 0 0 rgba(255, 122, 26, 0);
   }
 }
 
@@ -1421,16 +1389,6 @@ summary:focus-visible {
   100% {
     left: 94%;
     opacity: 0;
-  }
-}
-
-@keyframes activeGlow {
-  0%,
-  100% {
-    box-shadow: 0 0 0 0 rgba(255, 122, 26, 0);
-  }
-  50% {
-    box-shadow: 0 0 0 7px rgba(255, 122, 26, 0.16);
   }
 }
 
@@ -1511,9 +1469,7 @@ summary:focus-visible {
 }
 
 .passport-wrap {
-  animation:
-    cardEnter 0.9s 0.2s cubic-bezier(0.2, 0.8, 0.2, 1) both,
-    cardFloat 6.5s 1.4s ease-in-out infinite alternate;
+  animation: cardEnter 0.9s 0.2s cubic-bezier(0.2, 0.8, 0.2, 1) both;
 }
 
 .passport-card::after {
@@ -1553,63 +1509,7 @@ summary:focus-visible {
 }
 
 .passport-stamp {
-  animation:
-    stampIn 0.7s 0.8s cubic-bezier(0.2, 1.35, 0.4, 1) both,
-    stampPulse 3.2s 1.75s ease-out infinite;
-}
-
-.motion-ready [data-reveal] {
-  opacity: 0;
-  transform: translateY(24px);
-  transition:
-    opacity 0.7s cubic-bezier(0.2, 0.7, 0.2, 1),
-    transform 0.65s cubic-bezier(0.2, 0.7, 0.2, 1);
-  transition-delay: var(--reveal-delay, 0ms);
-}
-
-.motion-ready [data-reveal].in-view {
-  opacity: 1;
-  transform: translateY(0);
-}
-
-.steps .step:nth-child(2),
-.proof-grid .proof-card:nth-child(2) {
-  --reveal-delay: 90ms;
-}
-
-.steps .step:nth-child(3) {
-  --reveal-delay: 180ms;
-}
-
-.steps .step:nth-child(4) {
-  --reveal-delay: 270ms;
-}
-
-.faq-list .faq-item:nth-child(2) {
-  --reveal-delay: 50ms;
-}
-
-.faq-list .faq-item:nth-child(3) {
-  --reveal-delay: 100ms;
-}
-
-.faq-list .faq-item:nth-child(4) {
-  --reveal-delay: 150ms;
-}
-
-.faq-list .faq-item:nth-child(5) {
-  --reveal-delay: 200ms;
-}
-
-.step {
-  transition:
-    translate 0.32s cubic-bezier(0.2, 0.8, 0.2, 1),
-    box-shadow 0.32s ease;
-}
-
-.step:hover {
-  translate: 0 -6px;
-  box-shadow: 0 18px 36px rgba(20, 41, 56, 0.1);
+  animation: stampIn 0.7s 0.8s cubic-bezier(0.2, 1.35, 0.4, 1) both;
 }
 
 .rail-beacon {
@@ -1625,32 +1525,7 @@ summary:focus-visible {
   z-index: 2;
 }
 
-.rail-stop {
-  transition:
-    translate 0.3s cubic-bezier(0.2, 0.8, 0.2, 1),
-    box-shadow 0.3s ease;
-}
 
-.rail-stop:hover {
-  translate: 0 -4px;
-  box-shadow: 0 12px 24px rgba(20, 41, 56, 0.08);
-}
-
-.rail-stop.active {
-  animation: activeGlow 3.4s ease-in-out infinite;
-}
-
-.proof-card,
-.rule {
-  transition:
-    translate 0.3s cubic-bezier(0.2, 0.8, 0.2, 1),
-    box-shadow 0.3s ease;
-}
-
-.proof-card:hover {
-  translate: 0 -5px;
-  box-shadow: 0 20px 40px rgba(17, 67, 96, 0.16);
-}
 
 .faq-item {
   transition: background 0.25s ease, box-shadow 0.25s ease;
@@ -1681,78 +1556,8 @@ summary:focus-visible {
   transform: rotate(180deg);
 }
 
-.page-head h1,
-.page-head .lead {
-  animation: heroIn 0.7s cubic-bezier(0.2, 0.8, 0.2, 1) both;
-}
-
-.page-head h1 {
-  animation-delay: 0.06s;
-}
-
-.page-head .lead {
-  animation-delay: 0.16s;
-}
-
-.run-panel {
-  animation: riseIn 0.7s 0.1s cubic-bezier(0.2, 0.8, 0.2, 1) both;
-}
-
-.health-card {
-  animation: riseIn 0.6s cubic-bezier(0.2, 0.8, 0.2, 1) both;
-  transition:
-    translate 0.3s cubic-bezier(0.2, 0.8, 0.2, 1),
-    box-shadow 0.3s ease;
-}
-
-.health-card:nth-child(1) {
-  animation-delay: 0.16s;
-}
-
-.health-card:nth-child(2) {
-  animation-delay: 0.24s;
-}
-
-.health-card:nth-child(3) {
-  animation-delay: 0.32s;
-}
-
-.health-card:nth-child(4) {
-  animation-delay: 0.4s;
-}
-
-.health-card:hover {
-  translate: 0 -3px;
-  box-shadow: 0 12px 26px rgba(20, 41, 56, 0.08);
-}
-
-.panel {
-  animation: riseIn 0.7s 0.3s cubic-bezier(0.2, 0.8, 0.2, 1) both;
-}
-
 .invoice-row {
-  animation: fadeUp 0.45s both;
   transition: background 0.2s ease;
-}
-
-.invoice-row:nth-child(1) {
-  animation-delay: 0.36s;
-}
-
-.invoice-row:nth-child(2) {
-  animation-delay: 0.42s;
-}
-
-.invoice-row:nth-child(3) {
-  animation-delay: 0.48s;
-}
-
-.invoice-row:nth-child(4) {
-  animation-delay: 0.54s;
-}
-
-.invoice-row:nth-child(n + 5) {
-  animation-delay: 0.6s;
 }
 
 .invoice-row:hover {
@@ -1836,62 +1641,6 @@ summary:focus-visible {
 
 .receipt-ticket {
   animation: riseIn 0.7s 0.08s cubic-bezier(0.2, 0.8, 0.2, 1) both;
-}
-
-.kv {
-  animation: fadeUp 0.45s both;
-}
-
-.kv:nth-child(1) {
-  animation-delay: 0.14s;
-}
-
-.kv:nth-child(2) {
-  animation-delay: 0.19s;
-}
-
-.kv:nth-child(3) {
-  animation-delay: 0.24s;
-}
-
-.kv:nth-child(4) {
-  animation-delay: 0.29s;
-}
-
-.kv:nth-child(5) {
-  animation-delay: 0.34s;
-}
-
-.kv:nth-child(6) {
-  animation-delay: 0.39s;
-}
-
-.kv:nth-child(7) {
-  animation-delay: 0.44s;
-}
-
-.kv:nth-child(8) {
-  animation-delay: 0.49s;
-}
-
-.kv:nth-child(9) {
-  animation-delay: 0.54s;
-}
-
-.kv:nth-child(10) {
-  animation-delay: 0.59s;
-}
-
-.receipt-status-row {
-  animation: fadeUp 0.45s 0.12s both;
-}
-
-.receipt-links {
-  animation: fadeUp 0.45s 0.62s both;
-}
-
-.receipt-payload {
-  animation: fadeUp 0.5s 0.7s both;
 }
 
 .not-found {
@@ -2092,11 +1841,6 @@ summary:focus-visible {
 
   html {
     scroll-behavior: auto;
-  }
-
-  .motion-ready [data-reveal] {
-    opacity: 1 !important;
-    transform: none !important;
   }
 
   .rail-beacon,

@@ -1,6 +1,6 @@
 import type { Metadata } from "next";
 import type { ReactNode } from "react";
-import MotionBoot from "@/components/MotionBoot";
+import CardTilt from "@/components/CardTilt";
 import "./globals.css";
 
 export const metadata: Metadata = {
@@ -15,7 +15,7 @@ export default function RootLayout({ children }: { children: ReactNode }) {
     <html lang="en">
       <body>
         {children}
-        <MotionBoot />
+        <CardTilt />
       </body>
     </html>
   );

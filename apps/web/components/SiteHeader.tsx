@@ -1,7 +1,7 @@
 import Link from "next/link";
 import { links } from "@/lib/links";
 
-export function SiteHeader() {
+export function SiteHeader({ cta = true }: { cta?: boolean }) {
   return (
     <header className="site-header">
       <div className="bar">
@@ -18,9 +18,11 @@ export function SiteHeader() {
           <a className="nav-link optional" href="/#faq">
             FAQ
           </a>
-          <Link className="btn btn-primary" href="/dashboard">
-            Run a paid request
-          </Link>
+          {cta ? (
+            <Link className="btn btn-primary" href="/dashboard">
+              Run a paid request
+            </Link>
+          ) : null}
         </nav>
       </div>
     </header>
@@ -31,7 +33,7 @@ export function SiteFooter() {
   return (
     <footer className="site-footer">
       <div className="wrap footer-row">
-        <span>Passport 402 · Testnet only · Stellar Hacks: Full Orbit 2026</span>
+        <span>Passport 402. Testnet only. Stellar Hacks: Full Orbit 2026.</span>
         <span className="footer-links">
           <a className="text-link" href={links.repo} target="_blank" rel="noreferrer">
             GitHub

@@ -2,6 +2,7 @@
 
 import { useCallback, useEffect, useRef, useState } from "react";
 import type { CSSProperties } from "react";
+import { links } from "@/lib/links";
 
 const CONFETTI_COLORS = ["#ff7a1a", "#3d9ad0", "#17191b", "#1c7c4a", "#ffd166"];
 
@@ -71,14 +72,21 @@ function short(value: string | null | undefined): string {
   return `${value.slice(0, 8)}…${value.slice(-4)}`;
 }
 
-function healthLabel(ok: boolean, low = "LOW", fail = "FAIL"): string {
-  return ok ? "OK" : fail === "FAIL" ? fail : low;
+function healthLabel(ok: boolean): string {
+  return ok ? "OK" : "Check";
+}
+
+function progressMessage(seconds: number): string {
+  if (seconds < 4) return "Sending 0.25 USDC on Arbitrum";
+  if (seconds < 16) return "Waiting for LayerZero delivery";
+  return "Waiting for Stellar settlement";
 }
 
 export default function DashboardClient() {
   const [state, setState] = useState<DashboardState | null>(null);
   const [loadError, setLoadError] = useState<string | null>(null);
   const [running, setRunning] = useState(false);
+  const [elapsed, setElapsed] = useState(0);
   const [result, setResult] = useState<RunResult | null>(null);
   const [runError, setRunError] = useState<string | null>(null);
   const [localCooldown, setLocalCooldown] = useState(0);
@@ -112,16 +120,24 @@ export default function DashboardClient() {
     return () => clearTimeout(timer);
   }, [localCooldown]);
 
+  useEffect(() => {
+    if (!running) return;
+    setElapsed(0);
+    const timer = setInterval(() => setElapsed((value) => value + 1), 1000);
+    return () => clearInterval(timer);
+  }, [running]);
+
   async function runDemo() {
     if (running) return;
     setRunning(true);
+    setElapsed(0);
     setRunError(null);
     setResult(null);
     try {
       const response = await fetch("/api/demo/run", { method: "POST" });
       const data = (await response.json()) as RunResult & { retryAfter?: number };
       if (!response.ok || !data.ok) {
-        setRunError(data.error || `Demo run failed (${response.status}).`);
+        setRunError(data.error || `Paid request failed (${response.status}).`);
         if (data.invoiceId) setResult(data);
         if (data.retryAfter) setLocalCooldown(data.retryAfter);
       } else {
@@ -139,19 +155,32 @@ export default function DashboardClient() {
   const health = state?.health;
   const demo = state?.demo;
   const cooldown = Math.max(localCooldown, demo?.cooldownSeconds ?? 0);
+  const busy = running || Boolean(demo?.running);
   const blockedReason = demo?.reason ?? (loadError ? "State is unavailable." : null);
-  const disabled = running || Boolean(demo?.running) || cooldown > 0 || !demo?.enabled || !health;
+  const disabled = busy || cooldown > 0 || !demo?.enabled || !health;
 
-  const buttonLabel = running || demo?.running
-    ? "Running paid call… (≈ 30 s)"
-    : cooldown > 0
-      ? `Cooldown ${cooldown} s`
-      : "Run a paid request";
+  const buttonLabel = running
+    ? "Running a paid request"
+    : demo?.running
+      ? "Another run is in progress"
+      : cooldown > 0
+        ? `Run again in ${cooldown} s`
+        : "Run a paid request";
+
+  const hint = blockedReason
+    ? blockedReason
+    : demo
+      ? cooldown > 0
+        ? `Next run in ${cooldown} s. ${demo.dailyRuns} of ${demo.dailyCap} runs used today.`
+        : `${demo.dailyRuns} of ${demo.dailyCap} runs used today.`
+      : null;
+
+  const stellarLink = result?.links?.stellar ?? (result?.stellarTx ? links.stellarTx(result.stellarTx) : null);
 
   return (
     <>
       <div className="dash-top">
-        <section className="run-panel" aria-label="Run a paid request">
+        <section className="run-panel" aria-label="Run a paid request" aria-busy={busy}>
           {result?.ok ? (
             <div className="confetti" aria-hidden="true">
               {Array.from({ length: 22 }).map((_, i) => {
@@ -190,15 +219,17 @@ export default function DashboardClient() {
                 onClick={() => void runDemo()}
                 disabled={disabled}
               >
+                {running ? <span className="spinner" aria-hidden="true" /> : null}
                 {buttonLabel}
               </button>
-              {blockedReason ? <span className="run-hint">{blockedReason}</span> : null}
-              {!blockedReason && demo ? (
-                <span className="run-hint">
-                  {demo.dailyRuns}/{demo.dailyCap} runs today
-                </span>
-              ) : null}
+              {hint ? <span className="run-hint">{hint}</span> : null}
             </div>
+
+            {busy ? (
+              <p className="run-progress" role="status" aria-live="polite">
+                {running ? `${progressMessage(elapsed)}… ${elapsed} s` : "A paid request is already running…"}
+              </p>
+            ) : null}
 
             {runError ? (
               <div className="run-result">
@@ -208,7 +239,7 @@ export default function DashboardClient() {
                 {result?.invoiceId ? (
                   <div className="run-links">
                     <a className="btn btn-sm" href={`/receipt/${result.invoiceId}`}>
-                      Receipt
+                      Open receipt
                     </a>
                   </div>
                 ) : null}
@@ -217,18 +248,22 @@ export default function DashboardClient() {
 
             {result?.ok ? (
               <div className="run-result" aria-live="polite">
+                <h3 className="result-title">Paid and served</h3>
+                <p className="result-summary">
+                  The API returned the report after Stellar confirmed the payment. Invoice {short(result.invoiceId)}.
+                </p>
                 <div className="pipeline">
                   <span className="chip done">402 challenged</span>
                   <span className="chip done">paid on Arbitrum</span>
                   <span className="chip done">settled on Stellar</span>
                   <span className="chip done">200 OK</span>
                 </div>
-                <div className="result-meta">
-                  Invoice: {result.invoiceId}
-                  <br />
-                  Arbitrum tx: {result.baseTx ?? "—"}
-                </div>
                 <div className="run-links">
+                  {result.invoiceId ? (
+                    <a className="btn btn-sm btn-primary" href={`/receipt/${result.invoiceId}`}>
+                      Open receipt
+                    </a>
+                  ) : null}
                   {result.links?.base ? (
                     <a className="btn btn-sm" href={result.links.base} target="_blank" rel="noreferrer">
                       Arbiscan
@@ -239,9 +274,9 @@ export default function DashboardClient() {
                       LayerZero Scan
                     </a>
                   ) : null}
-                  {result.invoiceId ? (
-                    <a className="btn btn-sm btn-primary" href={`/receipt/${result.invoiceId}`}>
-                      Receipt
+                  {stellarLink ? (
+                    <a className="btn btn-sm" href={stellarLink} target="_blank" rel="noreferrer">
+                      Stellar Expert
                     </a>
                   ) : null}
                 </div>
@@ -281,7 +316,7 @@ export default function DashboardClient() {
               </span>
               <span className="v">{health ? formatUsdc6(health.agent.usdc6) : "—"}</span>
               <span className="sub">
-                {health ? formatEth(health.agent.ethWei) : "—"} · {short(health?.agent.address)}
+                {health ? `${formatEth(health.agent.ethWei)} on ${short(health.agent.address)}` : "—"}
               </span>
             </article>
             <article className="health-card">
@@ -309,7 +344,7 @@ export default function DashboardClient() {
           <span className="count">{state ? `${state.invoices.length} shown` : "loading"}</span>
         </div>
         {state && state.invoices.length === 0 ? (
-          <div className="empty">No invoices yet. Run a paid request to make the first one.</div>
+          <div className="empty">No paid requests yet. Run one to see it here.</div>
         ) : (
           <div className="invoice-list">
             {(state?.invoices ?? []).map((invoice) => (
@@ -319,7 +354,7 @@ export default function DashboardClient() {
                 <span className="time">{invoice.createdAtIso}</span>
                 <span className="row-links">
                   <a className="btn btn-sm" href={invoice.receiptPage}>
-                    Receipt
+                    Open receipt
                   </a>
                   {invoice.links.base ? (
                     <a className="btn btn-sm" href={invoice.links.base} target="_blank" rel="noreferrer">
@@ -328,7 +363,7 @@ export default function DashboardClient() {
                   ) : null}
                   {invoice.links.lzScan ? (
                     <a className="btn btn-sm" href={invoice.links.lzScan} target="_blank" rel="noreferrer">
-                      LZ Scan
+                      LayerZero Scan
                     </a>
                   ) : null}
                 </span>
