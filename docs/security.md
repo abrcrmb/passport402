@@ -1,0 +1,58 @@
+# Security note
+
+This note describes the trust model, owner powers and limits of Passport 402. It matches [`README.md`](../README.md). If the two disagree, fix this file.
+
+## Scope: testnet only
+
+- Passport 402 runs on Arbitrum Sepolia and Stellar testnet with test USDC. There are no real funds.
+- It is not ready for mainnet. Fees, latencies and balances are testnet observations and do not predict mainnet costs.
+- The contracts, scripts and app have not been audited.
+- The payment scheme is a custom `passport` scheme in the x402 v2 shape. This is not "any x402 API works": the paid resource is `/api/premium/asset-report` served by the included seller middleware.
+- The system is operator-run. It is not trustless and not non-custodial.
+
+## What decides a payment
+
+- **The Stellar contract decides what is paid.** The seller reads `is_paid(invoiceId)` and `get_payment(invoiceId)` from `PassportSettlement` and checks that the seller and amount match the invoice. It never serves on a header, a screenshot or an operator signature alone.
+- **A `PAYMENT-SIGNATURE` proof is only a hint.** It carries the invoice ID and the Arbitrum tx hash. While the LayerZero message is in flight, the seller returns `202` with `Retry-After: 2`. Once settled, it returns `200`. A paid retry with the same proof returns the same cached body and makes no new payment. An unknown invoice gets `402`. A proof for an unpaid invoice gets `202` and a receipt that says `proof_received` with no payload; it is never served.
+- **The router builds the message.** The agent passes only `(invoiceId, stellarSeller, amount6)`. The agent cannot choose the recipient contract, options, peer or message layout. The router builds the fixed packed message (`version=1`, `62 + seller_len` bytes).
+- **LayerZero peer check is the gate.** On Stellar, only the configured router peer on source EID `40231` can reach `__lz_receive`. The OApp checks executor auth, origin and peer, and clears the payload from EndpointV2. Peer checks are set in both directions.
+- **Fail closed and atomic.** Any failed check reverts. A failed `lzReceive` moves no partial funds; the message stays undelivered and retryable. `pay()` marks `used[invoiceId]` before the token transfer and sends in the same transaction.
+- **Single use and caps.** `used[invoiceId]` blocks a second `pay()` on Arbitrum (`InvoiceUsed`). `payment[invoiceId]` blocks a second settlement on Stellar (`AlreadyPaid`). A settlement checks the per-invoice cap (default 1 USDC, owner max 10 USDC), the seller and the amount.
+- **One invoice, one resource.** An invoice covers only the challenged URL, including the query string.
+
+## Operator-funded vault and ETH float
+
+- **Stellar vault.** `PassportSettlement` holds test USDC that the operator funded. Each settled payment pays the seller 0.25 USDC from this vault. Target is 10 USDC; the doctor warns below 5 USDC. `npm run fund` tops the vault up from the Stellar owner's USDC.
+- **Router ETH float.** The router holds test ETH that the operator funded. It pays the LayerZero native fee for each message, so agents pay only USDC. Target is at least 0.01 ETH; the doctor warns below 0.01 ETH and the button pauses below the floor of 0.005 ETH. With the current 700,000,000 gas `lzReceive` option, the quote is about 0.00647384 ETH per payment. `PassportRouter.fundGas()` lets anyone add ETH to the float.
+- **Operator also pays Stellar fees.** On the normal path the LayerZero executor pays the Stellar fee. On a manual `lz_receive` retry, the settlement owner pays it. Manual retries during the Dec 22, 2026 fee surge cost 7.52, 14.46, 20.38 and 23.78 XLM.
+- **Hosted demo runs.** The hosted demo agent is funded by the operator with test USDC and test ETH. It is an Arbitrum-only key, held as a server secret and never sent to the browser. Demo runs are limited to one at a time, a 20 s cooldown, `DEMO_DAILY_RUNS` per UTC day and `DEMO_IP_DAILY_RUNS` per client address. The button pauses when the agent has less than 0.25 USDC or no ETH, or when the float or vault is below its floor.
+
+## Owner powers (trusted operator)
+
+These are trusted operator powers. There is no governance, timelock or multi-sig.
+
+- **Router owner** (`0x30d1e018A914Bd5cc635E4eDE91fc3fD1852F2b7`) can call `setPeer`, `setOptions`, `pause`/`unpause`, `withdrawGas` and `withdrawUSDC`.
+- **Stellar settlement owner** (the seller account `GD6VVZJ2KFQEAI742LSWMKBJCICBE2S4KJDJOHHDQUX2N5BBNQ2SJJ26`) can call `set_peer`, `set_paused`, `set_max_invoice_amount` and `withdraw` from the vault.
+- In this deployment the seller and the Stellar settlement owner are the same account. The operator key can pause the flow, change the peer or options, change the Stellar cap and withdraw funds held by the contracts.
+
+## Refunds and recovery
+
+- There is no automatic refund path. If delivery fails, the funds stay in the router. Recovery is manual by the owner: deliver the message with `npm run retry-lz -- --invoice <invoiceId>` (or `--tx <arbTxHash>`), which verifies the pending message against Stellar EndpointV2 and calls `lz_receive` from the settlement owner, or call `withdrawUSDC`.
+- A LayerZero delivery failure does not pause the hosted button. The run reports the failure and the message can be retried with `retry-lz`.
+- The router holds USDC collected from paid attempts (`usdcCollected`). The owner can withdraw it.
+
+## Stellar testnet fee surges
+
+On Dec 22, 2026 a Stellar testnet fee surge made the LayerZero executor simulation fail at the 2M, 100M, 200M and 350M gas options. Each failed delivery left the invoice in `proof_received` and its 0.25 USDC in the router until the owner called `lz_receive` by hand. The owner raised the option to 700M gas, which raised the LayerZero fee to about 0.00647 ETH per payment. A stuck invoice can always be settled by the owner, but that needs the owner key, XLM for the fee and operator action.
+
+## What is not protected or not done
+
+- **No audit.** The contracts, scripts and app have not been reviewed by a third party.
+- **Partial contract verification.** `PassportRouter` is verified on Sourcify (exact match). `PassportSettlement` is not source-verified.
+- **Single operator.** One operator funds the vault and float, runs the hosted seller and holds the owner keys. A hosted seller is also a single Next.js process with a local SQLite file, so its availability and invoice records depend on that host and disk.
+- **No stretch features.** Batching, a no-change proxy, CCTP refill, Ethereum Sepolia as a second chain and gasless permits are not built. One message carries one invoice.
+- **Not mainnet ready.** Do not send real funds or reuse these keys on mainnet.
+
+## Evidence
+
+Proof transactions, fees and latencies are in [`docs/evidence.md`](evidence.md) and [`docs/cost-latency.md`](cost-latency.md). Addresses and honest limits are in [`README.md`](../README.md).
