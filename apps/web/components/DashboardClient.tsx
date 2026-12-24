@@ -154,8 +154,8 @@ export default function DashboardClient() {
 
   const health = state?.health;
   const demo = state?.demo;
-  const cooldown = Math.max(localCooldown, demo?.cooldownSeconds ?? 0);
   const busy = running || Boolean(demo?.running);
+  const cooldown = busy ? 0 : Math.max(localCooldown, demo?.cooldownSeconds ?? 0);
   const blockedReason = demo?.reason ?? (loadError ? "State is unavailable." : null);
   const disabled = busy || cooldown > 0 || !demo?.enabled || !health;
 
