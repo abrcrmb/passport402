@@ -300,5 +300,93 @@ export async function getAccountSummary(accountParam: string | null): Promise<Ac
   };
 }
 
+export interface LatestLedger {
+  network: "testnet";
+  source: "horizon-testnet.stellar.org";
+  fetchedAt: string;
+  exists: boolean;
+  ledger: {
+    sequence: number | null;
+    hash: string | null;
+    closedAt: string | null;
+    protocolVersion: number | null;
+    baseFeeStroops: number | null;
+    baseReserveStroops: number | null;
+    maxTxSetSize: number | null;
+    operationCount: number | null;
+    successfulTransactionCount: number | null;
+    failedTransactionCount: number | null;
+  } | null;
+  notes: string[];
+}
+
+interface HorizonLedgerRecord {
+  id?: string;
+  hash?: string;
+  sequence?: number | string;
+  closed_at?: string;
+  protocol_version?: number;
+  base_fee_in_stroops?: number;
+  base_reserve_in_stroops?: number;
+  max_tx_set_size?: number;
+  operation_count?: number;
+  successful_transaction_count?: number;
+  failed_transaction_count?: number;
+}
+
+function numberOrNull(value: unknown): number | null {
+  if (typeof value === "number" && Number.isFinite(value)) return value;
+  if (typeof value === "string" && value.trim() !== "" && Number.isFinite(Number(value))) return Number(value);
+  return null;
+}
+
+/** Live latest closed Stellar testnet ledger from Horizon. No mocks, no fallback data. */
+export async function getLatestLedger(): Promise<LatestLedger> {
+  const fetchedAt = new Date().toISOString();
+  const collection = await getJson<HorizonCollection<HorizonLedgerRecord>>(
+    `${HORIZON}/ledgers?order=desc&limit=1`,
+  );
+  if (!collection) {
+    return {
+      network: "testnet",
+      source: "horizon-testnet.stellar.org",
+      fetchedAt,
+      exists: false,
+      ledger: null,
+      notes: ["Latest ledger lookup failed on Horizon."],
+    };
+  }
+  const record = collection._embedded?.records?.[0];
+  if (!record) {
+    return {
+      network: "testnet",
+      source: "horizon-testnet.stellar.org",
+      fetchedAt,
+      exists: false,
+      ledger: null,
+      notes: ["Horizon returned no ledger."],
+    };
+  }
+  return {
+    network: "testnet",
+    source: "horizon-testnet.stellar.org",
+    fetchedAt,
+    exists: true,
+    ledger: {
+      sequence: numberOrNull(record.sequence),
+      hash: record.hash ?? record.id ?? null,
+      closedAt: record.closed_at ?? null,
+      protocolVersion: numberOrNull(record.protocol_version),
+      baseFeeStroops: numberOrNull(record.base_fee_in_stroops),
+      baseReserveStroops: numberOrNull(record.base_reserve_in_stroops),
+      maxTxSetSize: numberOrNull(record.max_tx_set_size),
+      operationCount: numberOrNull(record.operation_count),
+      successfulTransactionCount: numberOrNull(record.successful_transaction_count),
+      failedTransactionCount: numberOrNull(record.failed_transaction_count),
+    },
+    notes: [],
+  };
+}
+
 export const DEFAULT_ASSET_KEY = DEFAULT_ASSET;
 export const DEFAULT_ACCOUNT_KEY = DEFAULT_ACCOUNT;

@@ -10,7 +10,7 @@
 
 **CI:** [![CI](https://github.com/abrcrmb/passport402/actions/workflows/ci.yml/badge.svg)](https://github.com/abrcrmb/passport402/actions/workflows/ci.yml) [![Contracts](https://github.com/abrcrmb/passport402/actions/workflows/contracts.yml/badge.svg)](https://github.com/abrcrmb/passport402/actions/workflows/contracts.yml)
 
-The hosted demo runs the dashboard, two seller APIs (`/api/premium/asset-report` and `/api/premium/account-summary`, 0.25 test USDC each), the receipt page (`/receipt/<invoiceId>`), the protected operator view (`/operator`), `/api/health`, and a no-wallet demo button that makes the server demo agent pay one invoice and shows the three explorer links (Arbitrum, LayerZero Scan, Stellar). To add your own paid endpoint, see the [seller guide](docs/seller-guide.md).
+The hosted demo runs the dashboard, three seller APIs (`/api/premium/asset-report`, `/api/premium/account-summary` and `/api/premium/latest-ledger`, 0.25 test USDC each), the receipt page (`/receipt/<invoiceId>`), the protected operator view (`/operator`), `/api/health`, and a no-wallet demo button that makes the server demo agent pay one invoice and shows the three explorer links (Arbitrum, LayerZero Scan, Stellar). To add your own paid endpoint, see the [seller adoption guide](docs/seller-guide.md).
 
 ## What works on testnet
 
@@ -23,11 +23,11 @@ The hosted demo runs the dashboard, two seller APIs (`/api/premium/asset-report`
 - Wrong proof: an unknown invoice returns `402`; a proof for an unpaid invoice returns `202` and its receipt says `proof_received` with no payload. It is never served.
 - Receipts: `/api/passport/receipt/<invoiceId>` returns `status`, `baseTx`, `lzGuid`, `stellarTx`, the three explorer links and the payload. When an older row has no `lzGuid` or `stellarTx`, the receipt path fills it before returning: `lzGuid` from LayerZero Scan by `baseTx` (`/v1/messages/tx/<baseTx>`, checked against the router, EIDs and source tx, then stored in SQLite) and `stellarTx` from the settlement contract event. The receipt page omits the LayerZero GUID row when no GUID is available.
 - SDK: `@passport402/sdk` (codec, x402 challenge helpers, EVM and Stellar readers, seller middleware, SQLite store, `passportFetch` client, `passport-fetch` CLI).
-- Two paid example endpoints: `GET /api/premium/asset-report` and `GET /api/premium/account-summary` (each 0.25 test USDC) are served by the included seller middleware. The account-summary endpoint was also paid and served on the hosted seller on 2026-12-25 (`passport-fetch`, invoice `0xc6471464…`). See the [seller guide](docs/seller-guide.md).
+- Three paid example endpoints: `GET /api/premium/asset-report`, `GET /api/premium/account-summary` and `GET /api/premium/latest-ledger` (each 0.25 test USDC) are served by `withPassport`. All return live Horizon testnet data: an asset report, an account summary, and the latest closed ledger. The account-summary endpoint was also paid and served on the hosted seller on 2026-12-25 (`passport-fetch`, invoice `0xc6471464…`). See the [seller adoption guide](docs/seller-guide.md).
 - Retry spend guard: server retries are capped per retry fee (`RETRY_MAX_FEE_XLM`, default 2 XLM), keep an executor reserve (`RETRY_RESERVE_XLM`, default 5 XLM), and have daily caps (`RETRY_DAILY_SPEND_XLM` default 5 XLM, `RETRY_DAILY_ATTEMPTS` default 20, reset at 00:00 UTC). The guard fails closed when the key is missing or invalid or the Horizon balance cannot be read; a blocked retry returns reason `budget_limited`. A blocked retry is shown in `/api/health`, the dashboard, `/operator` and remote `doctor`.
 - Background retry status: `/api/health` and `/api/dashboard/state` include `retryGuard` and `backgroundRetry` (enabled, interval, limits, last sweep time and counts, skip reason). The last sweep is stored in SQLite `kv` under `bg_retry_status`. A live controlled test on 2026-12-25 proved the sweep settles and serves a delayed invoice with nobody on the page (see [Flow links](#flow-links-real-testnet-transactions)).
 - Operator view: `/operator` with HTTP Basic auth (username `operator`, password `OPERATOR_TOKEN`) lists `proof_received` invoices, the retry spend guard, the background sweep status and a last retry note per invoice. Real-browser smoke tests are recorded in [`docs/evidence.md`](docs/evidence.md): [`docs/operator-smoke.png`](docs/operator-smoke.png) and [`docs/operator-retry.png`](docs/operator-retry.png) (Basic auth, Retry delivery and refresh).
-- Preflight: `npm run preflight -- --remote <url>` checks the judging runway (remaining demo runs, agent USDC, vault USDC, float ETH, retry guard, background sweep, operator auth gate and a `402` challenge on both paid endpoints).
+- Preflight: `npm run preflight -- --remote <url>` checks the judging runway (remaining demo runs, agent USDC, vault USDC, float ETH, retry guard, background sweep, operator auth gate and a `402` challenge on all paid endpoints).
 - Health check: `npm run doctor` (local) and `npm run doctor -- --remote <url>` (hosted).
 - End-to-end test: `npm run e2e` runs the full flow and appends proof to `docs/evidence.md` and a measured row to `docs/cost-latency.md`.
 - Stuck message recovery: `npm run retry-lz -- --invoice <invoiceId>` (or `--tx <arbTxHash>`) verifies a pending or failed LayerZero message against Stellar EndpointV2 and delivers it with `lz_receive` from the settlement owner.
@@ -128,7 +128,7 @@ Full trust model and limits: [security note](docs/security.md).
 ## Honest limits
 
 - **Testnet only.** Arbitrum Sepolia and Stellar testnet with test USDC. Fees, latencies and balances are testnet observations and do not predict mainnet costs.
-- **Custom payment scheme.** The `402` response has the x402 v2 shape, but the only scheme is the custom `passport` scheme. This is not "any x402 API works": the paid resources here are `/api/premium/asset-report` and `/api/premium/account-summary`, served by the included seller middleware.
+- **Custom payment scheme.** The `402` response has the x402 v2 shape, but the only scheme is the custom `passport` scheme. This is not "any x402 API works": the paid resources here are `/api/premium/asset-report`, `/api/premium/account-summary` and `/api/premium/latest-ledger`, served by the included `withPassport` middleware.
 - **Operator-run, not trustless.** The vault and the ETH float are operator-funded. The owner has pause, peer, options, withdrawal and cap powers. The operator also pays the LayerZero delivery fee and, on a manual retry, the Stellar fee.
 - **Stellar testnet fee surges break automatic delivery.** On Dec 22, 2026 the Stellar testnet fee surge made the LayerZero executor simulation fail at the 2M, 100M, 200M and 350M gas options (`Gas limit exceeded: simulated … stroops > profiled … stroops`). Each failed delivery left the invoice `proof_received` and its 0.25 USDC in the router until the owner manually called `lz_receive` (four manual retries: 7.52, 14.46, 20.38 and 23.78 XLM in Stellar fees). The owner raised the option to 700M gas, which raises the LayerZero fee to about 0.00647 ETH per payment, and topped up the float with faucet ETH. The four real retries during the surge were done by hand with the Stellar CLI; [`scripts/retry-lz.ts`](scripts/retry-lz.ts) (`npm run retry-lz -- --invoice <invoiceId>` or `--tx <arbTxHash>`) now does the same verification and `lz_receive` call in one command. A stuck invoice can always be settled by the owner, but that needs the owner key, XLM for the fee and operator action. The script is tested on delivered messages and in a local simulation (mock Scan API and stub `stellar` CLI); it has not yet delivered a real new stuck testnet message.
 - **Contract verification is partial.** `PassportRouter` is verified on Sourcify (exact match). `PassportSettlement` is not source-verified (Stellar CLI 25.1.0 and 30.1.0 have no verify command; the fetched WASM hash is in the verification section above).
@@ -151,7 +151,7 @@ npm install
 npm test                                        # 12 files, 114 tests
 npm run typecheck
 npm run doctor -- --remote https://passport402.up.railway.app   # 11 checks, no keys
-npm run preflight -- --remote https://passport402.up.railway.app # 12 checks, no keys
+npm run preflight -- --remote https://passport402.up.railway.app # 13 checks, no keys
 ```
 
 Then open https://passport402.up.railway.app and click the "Run paid request" button. It pays on testnet and shows the three explorer links with no wallet.
@@ -282,7 +282,7 @@ The server retry module delivered a real stuck testnet message: the old S5 messa
 - `contracts-evm/` - `PassportRouter` (Solidity, Foundry tests in `test/`)
 - `contracts-stellar/` - `PassportSettlement` OApp (Rust), plus the day-1 spike crates
 - `packages/sdk/` - shared codec, x402 challenge, EVM and Stellar readers, seller middleware, SQLite store, client, `passport-fetch`
-- `apps/web/` - dashboard, seller APIs (`asset-report`, `account-summary`), receipt page/API, `/operator` view, demo agent, health route
+- `apps/web/` - dashboard, seller APIs (`asset-report`, `account-summary`, `latest-ledger`), receipt page/API, `/operator` view, demo agent, health route
 - `scripts/` - `deploy-evm`, `deploy-stellar`, `set-peers`, `fund`, `gate-pay`, `doctor`, `preflight`, `e2e`, `retry-lz`
 - `deployments/testnet.json` - public addresses, EIDs, options and demo amounts (no secrets)
 - `docs/` - `evidence.md` (all testnet proofs), `spikes.md` (day-1 spikes and S5 notes), `cost-latency.md` (measured fees and latency), `seller-guide.md` (add a paid endpoint), `submission-checklist.md` (judging rehearsal and manual submission)
