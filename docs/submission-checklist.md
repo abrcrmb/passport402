@@ -2,7 +2,7 @@
 
 Event: Stellar Hacks: Full Orbit. Deadline: **2026-12-29 20:00 UTC**. Testnet only.
 
-## Submission status (2026-12-25 12:02 UTC)
+## Submission status (2026-12-25 12:21 UTC)
 
 | Item | Status | Evidence |
 |---|---|---|
@@ -11,8 +11,9 @@ Event: Stellar Hacks: Full Orbit. Deadline: **2026-12-29 20:00 UTC**. Testnet on
 | Demo video (90 s) | Ready | [`docs/demo.mp4`](demo.mp4) |
 | README: addresses, trust model, honest limits, cost table, flow links | Ready | [`README.md`](../README.md) |
 | Tests, typecheck, build | Pass | `npm test`: 12 files, 114 tests; `npm run typecheck`; `npm run build` |
-| Hosted health | Pass | `npm run doctor -- --remote https://passport402.up.railway.app`: 11 checks, 11 ok, 0 warn, 0 fail |
-| Judging runway | Pass | `npm run preflight -- --remote https://passport402.up.railway.app`: 12 checks, 12 ok, 0 warn, 0 fail; 9 funded demo runs possible now |
+| Hosted health | Pass | `npm run doctor -- --remote https://passport402.up.railway.app`: 11 checks, 11 ok, 0 warn, 0 fail (12:21 UTC) |
+| Judging runway | Pass | `npm run preflight -- --remote https://passport402.up.railway.app` at 12:21 UTC: 12 checks, 12 ok, 0 warn, 0 fail; 5 funded demo runs possible now (5/13 demo button runs used today) |
+| Fresh-browser judging rehearsal: two clean hosted flow runs | Pass | 2026-12-25, fresh browser contexts on `/dashboard`, clicked **Run a paid request**; UI showed `Paid and served` for invoices `0xf7e5b2…` (29.7 s from click) and `0x0b1e94…` (34 s from click); receipts `served`, 200 OK; three explorer links and screenshot [`docs/judging-run.png`](judging-run.png). An earlier browser attempt (`0xf28e6c…`) settled and served after our automation wait expired; links are in `docs/evidence.md` |
 | Two clean hosted e2e runs in a row | Pass | 2026-12-25 11:59 UTC, invoices `0x7a5aa4c2…` and `0xb377ec91…` (28.4 s and 30.7 s end-to-end) |
 | Background retry with nobody on the page | Pass | Two controlled proofs: invoice `0xda7ac73a…` served by the sweep at 11:57:27 UTC, and invoice `0xd99bdee7…` served by the sweep at 12:11:16 UTC; no page or click used |
 | Second paid endpoint live | Pass | `GET /api/premium/account-summary` paid and served, invoice `0xc6471464…` |
@@ -20,14 +21,16 @@ Event: Stellar Hacks: Full Orbit. Deadline: **2026-12-29 20:00 UTC**. Testnet on
 | Operator auth on the host | Pass | `/operator` without auth returns `401` + `WWW-Authenticate: Basic`; with `operator` + `OPERATOR_TOKEN` returns `200` |
 | **Submit the project on the event portal** | **Manual step** | The operator must paste the repo URL, hosted URL and video link in the event submission form before the deadline. This is not automatic. |
 
-## Funded state at 2026-12-25 12:12 UTC
+## Funded state at 2026-12-25 12:21 UTC
 
-- Router ETH float: `0.057064010` ETH (floor `0.005`, target `0.01`). Covers 8 more demo runs at `0.0064738404` ETH each before the floor.
-- Settlement vault: `13.00` USDC (floor `5`, target `10`).
-- Demo agent: `11.75` USDC and `0.000282334` ETH.
-- Retry executor: `24.9488998` XLM; spend guard ready, 2 of 20 attempts and `4.999` of `5` XLM used today.
-- Seller/owner: `2139.5498777` USDC and `8809.1896608` XLM.
-- Demo button cap: 3 of 13 runs used today; the cap resets at 00:00 UTC. `npm run e2e` and `passport-fetch` payments do not count against this button cap, but they do spend the balances above.
+- Router ETH float: `0.037642488` ETH (floor `0.005`, target `0.01`). Covers 5 more demo runs at `0.0064738404` ETH each before the floor. This is the tightest limit now; top up the float before a larger judge session.
+- Settlement vault: `12.25` USDC (floor `5`, target `10`).
+- Demo agent: `11.00` USDC and `0.000260022` ETH.
+- Retry executor: `24.9148330` XLM; spend guard ready, 4 of 20 attempts and `4.999` of `5` XLM left today (the two runs served by the retry executor cost 0.0170334 XLM each).
+- Seller/owner: `2140.2998777` USDC and `8809.1896608` XLM.
+- Router `usdcCollected`: `9.00` USDC (the owner can withdraw it).
+- Demo button cap: 5 of 13 runs used today; the cap resets at 00:00 UTC. `npm run e2e` and `passport-fetch` payments do not count against this button cap, but they do spend the balances above.
+- Link check at 12:20 UTC: README has 50 HTTP links; all returned 200 except explorer pages that block scripted requests (Arbiscan 403, LayerZero Scan 429) and the localhost dev URL. All 11 relative docs links exist. The rehearsal transactions were verified directly on Arbitrum RPC (`status 0x1`), Horizon (`successful: true`) and the LayerZero Scan API; Stellar Expert links returned 200.
 
 ## Final rehearsal runbook
 
