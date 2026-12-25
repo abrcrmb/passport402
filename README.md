@@ -140,7 +140,7 @@ cd passport402
 npm install
 npm test                                        # 8 files, 65 tests
 npm run typecheck
-npm run doctor -- --remote https://passport402.up.railway.app   # 8 checks, no keys
+npm run doctor -- --remote https://passport402.up.railway.app   # 9 checks, no keys
 ```
 
 Then open https://passport402.up.railway.app and click the "Run paid request" button. It pays on testnet and shows the three explorer links with no wallet.
@@ -207,7 +207,7 @@ Add `--dry-run` to stop after step 3. The signer is `STELLAR_DEPLOY_SECRET` (the
 - When a hosted demo run times out after 120 s, `POST /api/demo/run` checks LayerZero Scan and EndpointV2 `inbound_payload_hash` for the invoice's `baseTx`, sends `lz_receive` from the dedicated retry executor if the message is verified, waits for `is_paid`, then calls the seller API with the same payment proof and returns the report. If delivery or serving cannot finish, the response has `pending: true` and the dashboard shows a delivery-delayed panel with the receipt and explorer links instead of a raw error.
 - The receipt page shows a **Retry delivery** button for a `proof_received` invoice. It posts to `POST /api/passport/receipt/<invoiceId>/retry`, which runs the same verify -> `lz_receive` -> `is_paid` -> serve steps. A served invoice returns `already_paid`; an unpaid or unknown invoice is not sent.
 
-Both paths are in `apps/web/lib/retry-delivery.ts` and use the Stellar SDK directly (no `stellar` CLI on the host). They need `STELLAR_RETRY_SECRET` in the server environment (a dedicated testnet executor key with limited XLM, server secret, never sent to the browser). The hosted server does not hold the settlement owner key. The executor has no owner powers: the OApp `lz_receive` requires only the executor's own auth and the configured peer check, so the executor can only deliver verified Passport 402 messages. If the server is compromised, the direct loss is limited to the executor's XLM balance. The `lz_receive` fee bid is `max(100 stroops, sorobanInclusionFee.max)` from RPC fee stats, capped at 5,000 XLM, so a retry can be included during a Stellar fee surge. The limited account balance is the real spend cap. If the key is not set, the routes return a clear "server retry is not configured" message and `npm run retry-lz` with the owner key remains the manual fallback.
+Both paths are in `apps/web/lib/retry-delivery.ts` and use the Stellar SDK directly (no `stellar` CLI on the host). They need `STELLAR_RETRY_SECRET` in the server environment (a dedicated testnet executor key with limited XLM, server secret, never sent to the browser). The hosted server does not hold the settlement owner key. The executor has no owner powers: the OApp `lz_receive` requires only the executor's own auth and the configured peer check, so the executor can only deliver verified Passport 402 messages. If the server is compromised, the direct loss is limited to the executor's XLM balance. The `lz_receive` fee bid is `max(100 stroops, sorobanInclusionFee.max)` from RPC fee stats, capped at 5,000 XLM, so a retry can be included during a Stellar fee surge. The limited account balance is the real spend cap. If the key is not set, the routes return a clear "server retry is not configured" message and `npm run retry-lz` with the owner key remains the manual fallback. The retry executor XLM balance appears in `/api/health` and on the dashboard; remote `doctor` warns below 5 XLM.
 
 ### Set up the hosted retry executor
 
