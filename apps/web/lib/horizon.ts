@@ -340,6 +340,10 @@ function numberOrNull(value: unknown): number | null {
   return null;
 }
 
+function stringOrNull(value: unknown): string | null {
+  return typeof value === "string" && value.length > 0 ? value : null;
+}
+
 /** Live latest closed Stellar testnet ledger from Horizon. No mocks, no fallback data. */
 export async function getLatestLedger(): Promise<LatestLedger> {
   const fetchedAt = new Date().toISOString();
@@ -374,8 +378,8 @@ export async function getLatestLedger(): Promise<LatestLedger> {
     exists: true,
     ledger: {
       sequence: numberOrNull(record.sequence),
-      hash: record.hash ?? record.id ?? null,
-      closedAt: record.closed_at ?? null,
+      hash: stringOrNull(record.hash) ?? stringOrNull(record.id),
+      closedAt: stringOrNull(record.closed_at),
       protocolVersion: numberOrNull(record.protocol_version),
       baseFeeStroops: numberOrNull(record.base_fee_in_stroops),
       baseReserveStroops: numberOrNull(record.base_reserve_in_stroops),
