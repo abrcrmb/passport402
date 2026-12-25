@@ -146,6 +146,7 @@ describe("POST /api/demo/run timeout auto-retry", () => {
       invoiceId: INVOICE_ID,
       baseUrl: "http://localhost:3000",
       waitForVerificationMs: 8_000,
+      source: "demo",
     });
     expect(await response.json()).toEqual({
       ok: true,

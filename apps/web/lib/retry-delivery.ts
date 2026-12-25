@@ -23,6 +23,7 @@ import { createStellarReaderFromDeployment, type StellarReader } from "@passport
 import { deployment } from "./deployment";
 import { getInvoiceDb } from "./db";
 import { links } from "./links";
+import { recordRetryNote, type RetrySource } from "./retry-notes";
 
 const SCAN_API = (process.env.LZ_SCAN_API_URL || "https://scan-testnet.layerzero-api.com/v1/messages/tx").replace(
   /\/+$/,
@@ -547,11 +548,30 @@ async function serveInvoice(
  * Retry delivery for a seller invoice that is still proof_received (or paid
  * but not served), then serve it once settled. No second payment is made.
  */
-export async function retryInvoiceDelivery(input: {
+export interface RetryInvoiceInput {
   invoiceId: string;
   baseUrl: string;
   waitForVerificationMs?: number;
-}): Promise<RetryDeliveryResult> {
+  source?: RetrySource;
+}
+
+/** Exported wrapper: retry the invoice, then save the last retry note for the operator view. */
+export async function retryInvoiceDelivery(input: RetryInvoiceInput): Promise<RetryDeliveryResult> {
+  const result = await retryInvoiceDeliveryCore(input);
+  if (result.reason !== "not_found") {
+    recordRetryNote(result.invoiceId ?? input.invoiceId, {
+      at: Math.floor(Date.now() / 1000),
+      source: input.source ?? "server",
+      reason: result.reason,
+      message: result.message,
+      delivered: result.delivered,
+      served: result.served,
+    });
+  }
+  return result;
+}
+
+async function retryInvoiceDeliveryCore(input: RetryInvoiceInput): Promise<RetryDeliveryResult> {
   const db = getInvoiceDb();
   const invoiceId = input.invoiceId.toLowerCase();
   const invoice = db.getInvoice(invoiceId);

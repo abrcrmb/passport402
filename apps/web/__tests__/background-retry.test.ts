@@ -21,6 +21,7 @@ interface RetryCall {
   invoiceId: string;
   baseUrl: string;
   waitForVerificationMs?: number;
+  source?: string;
 }
 
 const state = vi.hoisted(() => ({
@@ -146,6 +147,7 @@ describe("background retry sweep", () => {
       invoiceId: invoiceId(5),
       baseUrl: BASE_URL,
       waitForVerificationMs: 0,
+      source: "background",
     });
     expect(summary.items.map((item) => item.outcome)).toEqual(["retry_later", "retry_later"]);
     expect(summary.items.map((item) => item.attempts)).toEqual([1, 1]);

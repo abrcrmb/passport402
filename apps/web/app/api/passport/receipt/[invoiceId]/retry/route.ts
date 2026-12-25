@@ -25,7 +25,11 @@ export async function POST(
     return Response.json({ ok: false, error: "Invalid invoice id." }, { status: 400 });
   }
 
-  const result = await retryInvoiceDelivery({ invoiceId: id, baseUrl: configuredPublicUrl || requestOrigin });
+  const result = await retryInvoiceDelivery({
+    invoiceId: id,
+    baseUrl: configuredPublicUrl || requestOrigin,
+    source: "receipt",
+  });
   return Response.json(
     {
       ok: result.ok,

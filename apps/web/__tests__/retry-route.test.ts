@@ -68,7 +68,7 @@ describe("POST /api/passport/receipt/[invoiceId]/retry", () => {
 
     const response = await POST(retryRequest(PUBLIC_URL), params(INVOICE_ID.toUpperCase().replace("0X", "0x")));
 
-    expect(retryMock).toHaveBeenCalledWith({ invoiceId: INVOICE_ID, baseUrl: PUBLIC_URL });
+    expect(retryMock).toHaveBeenCalledWith({ invoiceId: INVOICE_ID, baseUrl: PUBLIC_URL, source: "receipt" });
     expect(response.status).toBe(200);
     expect(response.headers.get("cache-control")).toBe("no-store");
     expect(await response.json()).toEqual({
