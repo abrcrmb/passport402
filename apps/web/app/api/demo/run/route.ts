@@ -172,6 +172,7 @@ export async function POST(request: Request): Promise<Response> {
           invoiceId,
           baseUrl: publicUrl() || requestOrigin,
           waitForVerificationMs: 8_000,
+          source: "demo",
         });
         if (retry.served) {
           const doneAt = unixNow();

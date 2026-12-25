@@ -185,6 +185,7 @@ export async function runBackgroundRetrySweep(
           invoiceId: invoice.id,
           baseUrl,
           waitForVerificationMs: options.waitForVerificationMs ?? 0,
+          source: "background",
         });
       } catch (error) {
         failureText = shortText(error);
