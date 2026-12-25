@@ -227,7 +227,8 @@ describe("server retry during a fee surge", () => {
     state.scanMessages = [scanMessage()];
     fetchMock.mockClear();
     vi.stubGlobal("fetch", fetchMock);
-    vi.stubEnv("STELLAR_DEPLOY_SECRET", "SVALID");
+    vi.stubEnv("STELLAR_RETRY_SECRET", "SVALID");
+    vi.stubEnv("STELLAR_DEPLOY_SECRET", "SOWNER");
   });
 
   afterEach(() => {
@@ -312,6 +313,18 @@ describe("server retry during a fee surge", () => {
     expect(lzReceiveFee()).toBeUndefined();
     expect(state.sentTxs).toHaveLength(0);
     expect(fetchMock.mock.calls.some((call) => String(call[0]).endsWith("/api/premium/asset-report"))).toBe(false);
+  });
+
+  it("does not use the settlement owner key when the retry executor key is missing", async () => {
+    seedProofReceivedInvoice();
+    vi.stubEnv("STELLAR_RETRY_SECRET", "");
+
+    const result = await retryInvoiceDelivery({ invoiceId: INVOICE_ID, baseUrl: BASE_URL });
+
+    expect(result).toMatchObject({ ok: false, delivered: false, reason: "not_configured" });
+    expect(result.message).toContain("STELLAR_RETRY_SECRET");
+    expect(state.builtTxs).toHaveLength(0);
+    expect(state.sentTxs).toHaveLength(0);
   });
 
   it("skips lz_receive when the invoice is already settled on Stellar", async () => {

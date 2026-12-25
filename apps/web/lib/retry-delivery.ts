@@ -3,9 +3,10 @@
  * then serve the invoice once the payment is settled on Stellar.
  *
  * This mirrors scripts/retry-lz.ts: read LayerZero Scan, check the origin and
- * the EndpointV2 inbound_payload_hash, call lz_receive from the settlement
- * owner (STELLAR_DEPLOY_SECRET), wait for is_paid, then call the seller API
+ * the EndpointV2 inbound_payload_hash, call lz_receive from the dedicated retry
+ * executor (STELLAR_RETRY_SECRET), wait for is_paid, then call the seller API
  * with the same payment proof. The key is a server secret and is never logged.
+ * The executor needs only XLM for the fee; it has no settlement owner powers.
  */
 import {
   BASE_FEE,
@@ -321,11 +322,11 @@ function failure(
 export async function retryDeliveryByTx(input: RetryDeliveryByTxInput): Promise<RetryDeliveryResult> {
   const stellar = deployment.stellar;
   const baseTx = input.baseTx.toLowerCase();
-  const secret = process.env.STELLAR_DEPLOY_SECRET;
+  const secret = process.env.STELLAR_RETRY_SECRET;
   if (!secret) {
     return failure(
       "not_configured",
-      "Server retry is not configured. Use npm run retry-lz -- --invoice <invoiceId> with the owner key.",
+      "Server retry is not configured. Set STELLAR_RETRY_SECRET or use npm run retry-lz -- --invoice <invoiceId> with the owner key.",
       { baseTx },
     );
   }
@@ -333,7 +334,7 @@ export async function retryDeliveryByTx(input: RetryDeliveryByTxInput): Promise<
   try {
     signer = Keypair.fromSecret(secret);
   } catch {
-    return failure("not_configured", "STELLAR_DEPLOY_SECRET is not a valid Stellar secret key.", { baseTx });
+    return failure("not_configured", "STELLAR_RETRY_SECRET is not a valid Stellar secret key.", { baseTx });
   }
 
   const server = rpcServer();

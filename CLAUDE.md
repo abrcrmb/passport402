@@ -49,7 +49,7 @@ Run the smallest check that covers a change. Solidity → `cd contracts-evm && f
 5. **MVP first.** No stretch code until all MVP criteria pass, `e2e` passes twice, and the hosted demo works.
 6. **Testnet only.** No mainnet, no real funds. Testnet keys live only in `.env` (gitignored).
 7. **Be honest.** No mock called real. No "any x402 API", "trustless", "audited", "mainnet ready", "non-custodial". Always say: custom `passport` scheme; operator-funded vault and ETH float; owner powers.
-8. **No secrets** in git, docs, logs or errors. Never print `DEPLOYER_PRIVATE_KEY`, `STELLAR_DEPLOY_SECRET`, `DEMO_AGENT_PRIVATE_KEY`, `OPERATOR_STELLAR_SECRET`, signed txs.
+8. **No secrets** in git, docs, logs or errors. Never print `DEPLOYER_PRIVATE_KEY`, `STELLAR_DEPLOY_SECRET`, `STELLAR_RETRY_SECRET`, `DEMO_AGENT_PRIVATE_KEY`, `OPERATOR_STELLAR_SECRET`, signed txs.
 9. **Follow `project_structure.md`.** Ask before a new dependency, folder, service, chain or rail.
 10. **Do not weaken, skip, or mock around a failing check.** Fix the cause or ask.
 

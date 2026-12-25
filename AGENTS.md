@@ -31,7 +31,7 @@ If two docs disagree, follow `ARCHITECTURE.md` and tell the human.
 7. **Be honest.** Never call a mock real. Never claim "any x402 API", "trustless", "audited", "mainnet ready", "non-custodial". Always say: custom `passport` scheme; operator-funded vault and ETH float; owner powers.
 8. **Small, verified steps.** One concern per change. Run the smallest check that proves the change works before moving on.
 9. **Follow the structure.** Use `project_structure.md`. Ask before a new dependency, folder, service, chain or rail.
-10. **No secrets** in git, logs, docs, errors, screenshots or signed transactions. Never print private keys, `DEPLOYER_PRIVATE_KEY`, `STELLAR_DEPLOY_SECRET`, `DEMO_AGENT_PRIVATE_KEY`, `OPERATOR_STELLAR_SECRET`.
+10. **No secrets** in git, logs, docs, errors, screenshots or signed transactions. Never print private keys, `DEPLOYER_PRIVATE_KEY`, `STELLAR_DEPLOY_SECRET`, `STELLAR_RETRY_SECRET`, `DEMO_AGENT_PRIVATE_KEY`, `OPERATOR_STELLAR_SECRET`.
 
 ## 3. Fixed numbers (do not change without asking)
 
