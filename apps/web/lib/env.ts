@@ -21,3 +21,7 @@ export function demoIpDailyRuns(): number {
 export function hostedDemoEnabled(): boolean {
   return process.env.HOSTED_DEMO === "1";
 }
+
+export function backgroundRetryEnabled(): boolean {
+  return process.env.BACKGROUND_RETRY !== "0";
+}
