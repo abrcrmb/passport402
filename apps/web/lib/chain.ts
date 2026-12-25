@@ -186,8 +186,8 @@ export async function getHealth(): Promise<Health> {
   const retryGuard = {
     ok: retryGuardSnapshot?.ok ?? false,
     configured: retryGuardSnapshot?.configured ?? false,
-    reason: retryGuardSnapshot?.reason ?? "balance_unavailable",
-    message: retryGuardSnapshot?.message ?? "Retry spend guard could not be read.",
+    reason: retryGuardSnapshot ? retryGuardSnapshot.reason : "balance_unavailable",
+    message: retryGuardSnapshot ? retryGuardSnapshot.message : "Retry spend guard could not be read.",
     maxFeeXlm: formatUnits(retryGuardSnapshot?.maxFeeStroops ?? guardConfig.maxFeeStroops, 7, 3),
     reserveXlm: formatUnits(retryGuardSnapshot?.reserveStroops ?? guardConfig.reserveStroops, 7, 3),
     dailySpendXlm: formatUnits(
