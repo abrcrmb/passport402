@@ -10,7 +10,7 @@ Event: Stellar Hacks: Full Orbit. Deadline: **2026-12-29 20:00 UTC**. Testnet on
 | Hosted demo | Ready | https://passport402.up.railway.app |
 | Demo video (90 s) | Ready | [`docs/demo.mp4`](demo.mp4) |
 | README: addresses, trust model, honest limits, cost table, flow links | Ready | [`README.md`](../README.md) |
-| Tests, typecheck, build | Pass | `npx vitest run`: 12 files, 116 tests; `npm run typecheck`; `npm run build` |
+| Tests, typecheck, build | Pass | `npx vitest run`: 13 files, 119 tests; `npm run typecheck`; `npm run build` |
 | Hosted health | Pass | `npm run doctor -- --remote https://passport402.up.railway.app`: 11 checks, 11 ok, 0 warn, 0 fail (13:32 UTC) |
 | Judging runway | Pass | `npm run preflight -- --remote https://passport402.up.railway.app` at 13:45 UTC: 13 checks, 13 ok, 0 warn, 0 fail; 7 funded demo runs possible now (cap left 7 today; float covers 16 runs, agent USDC 42, vault 99; 6/13 demo button runs used today) |
 | Fresh-browser judging rehearsal: two clean hosted flow runs | Pass | 2026-12-25, fresh browser contexts on `/dashboard`, clicked **Run a paid request**; UI showed `Paid and served` for invoices `0xf7e5b2…` (29.7 s from click) and `0x0b1e94…` (34 s from click); receipts `served`, 200 OK; three explorer links and screenshot [`docs/judging-run.png`](judging-run.png). An earlier browser attempt (`0xf28e6c…`) settled and served after our automation wait expired; links are in `docs/evidence.md` |
