@@ -6,6 +6,26 @@ import { links } from "@/lib/links";
 
 const CONFETTI_COLORS = ["#ff7a1a", "#3d9ad0", "#17191b", "#1c7c4a", "#ffd166"];
 
+type DemoResource = "asset-report" | "account-summary" | "latest-ledger";
+
+const DEMO_RESOURCES: { id: DemoResource; path: string; blurb: string }[] = [
+  {
+    id: "asset-report",
+    path: "/api/premium/asset-report",
+    blurb: "a Stellar asset report",
+  },
+  {
+    id: "account-summary",
+    path: "/api/premium/account-summary",
+    blurb: "a live Stellar account summary",
+  },
+  {
+    id: "latest-ledger",
+    path: "/api/premium/latest-ledger",
+    blurb: "the latest closed Stellar ledger",
+  },
+];
+
 interface Health {
   ok: boolean;
   network: string;
@@ -93,6 +113,7 @@ interface RunResult {
   status?: number | string;
   pending?: boolean;
   recovered?: boolean;
+  resource?: string | null;
   invoiceId?: string | null;
   baseTx?: string | null;
   stellarTx?: string | null;
@@ -140,6 +161,7 @@ export default function DashboardClient() {
   const [elapsed, setElapsed] = useState(0);
   const [result, setResult] = useState<RunResult | null>(null);
   const [runError, setRunError] = useState<string | null>(null);
+  const [resource, setResource] = useState<DemoResource>("asset-report");
   const [localCooldown, setLocalCooldown] = useState(0);
   const pollRef = useRef<ReturnType<typeof setInterval> | null>(null);
 
@@ -185,7 +207,11 @@ export default function DashboardClient() {
     setRunError(null);
     setResult(null);
     try {
-      const response = await fetch("/api/demo/run", { method: "POST" });
+      const response = await fetch("/api/demo/run", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ resource }),
+      });
       const data = (await response.json()) as RunResult & { retryAfter?: number };
       if (!response.ok || !data.ok) {
         setRunError(data.error || `Paid request failed (${response.status}).`);
@@ -227,6 +253,8 @@ export default function DashboardClient() {
       : null;
 
   const stellarLink = result?.links?.stellar ?? (result?.stellarTx ? links.stellarTx(result.stellarTx) : null);
+  const selectedResource = DEMO_RESOURCES.find((item) => item.id === resource) ?? DEMO_RESOURCES[0]!;
+  const servedResource = result?.resource ?? selectedResource.path;
 
   return (
     <>
@@ -260,9 +288,25 @@ export default function DashboardClient() {
           </div>
           <div className="run-body">
             <p>
-              Calls <code className="mono">GET /api/premium/asset-report</code> and returns a Stellar asset
-              report. Takes about 30 seconds.
+              Calls <code className="mono">GET {selectedResource.path}</code> and returns {selectedResource.blurb}.
+              Takes about 30 seconds.
             </p>
+            <div className="run-endpoint">
+              <label htmlFor="demo-resource">Paid endpoint</label>
+              <select
+                id="demo-resource"
+                className="run-select"
+                value={resource}
+                onChange={(event) => setResource(event.target.value as DemoResource)}
+                disabled={busy}
+              >
+                {DEMO_RESOURCES.map((item) => (
+                  <option key={item.id} value={item.id}>
+                    {item.path}
+                  </option>
+                ))}
+              </select>
+            </div>
             <div className="run-actions">
               <button
                 type="button"
@@ -339,7 +383,8 @@ export default function DashboardClient() {
               <div className="run-result" aria-live="polite">
                 <h3 className="result-title">Paid and served</h3>
                 <p className="result-summary">
-                  The API returned the report after Stellar confirmed the payment. Invoice {short(result.invoiceId)}.
+                  The API returned <code className="mono">{servedResource}</code> after Stellar confirmed the payment.
+                  Invoice {short(result.invoiceId)}.
                 </p>
                 <div className="pipeline">
                   <span className="chip done">402 challenged</span>

@@ -897,6 +897,43 @@ summary:focus-visible {
   color: var(--ink);
 }
 
+.run-endpoint {
+  margin-top: 18px;
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  flex-wrap: wrap;
+}
+
+.run-endpoint label {
+  font-size: 13px;
+  font-weight: 600;
+  color: var(--muted);
+}
+
+.run-select {
+  font-family: var(--font-mono);
+  font-size: 13px;
+  color: var(--ink);
+  background: var(--white);
+  border: 1px solid var(--line);
+  border-radius: 11px;
+  padding: 9px 12px;
+  max-width: 100%;
+  cursor: pointer;
+}
+
+.run-select:focus-visible {
+  outline: 3px solid var(--sky-deep);
+  outline-offset: 2px;
+}
+
+.run-select:disabled {
+  background: var(--soft);
+  color: var(--faint);
+  cursor: not-allowed;
+}
+
 .run-actions {
   margin-top: 22px;
   display: flex;
