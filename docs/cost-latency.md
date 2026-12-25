@@ -40,11 +40,13 @@ Another consequence of the surge: the two OpenFaucet proof-of-work claims used t
 
 The controlled background-retry proof paid 0.25 USDC on Arbitrum and took the router float 0.089433214 -> 0.082959374 ETH (0.00647384 ETH LayerZero fee). The demo call timed out while `PassportSettlement` was paused, then the owner unpaused. The background sweep then served the invoice from the dedicated retry executor: Stellar `lz_receive` fee 170,334 stroops = 0.0170334 XLM (source `GBRD2R6...`, the executor), taking it 24.9829666 -> 24.9659332 XLM. The retry spend guard recorded 1 attempt and 0.001 XLM reserved (fee bid), leaving 4.999 XLM of the 5 XLM daily cap. The owner paid 7,066 stroops = 0.0007066 XLM for the pause and unpause. Seller +0.25 USDC, vault -0.25 USDC, `usdcCollected` +0.25 USDC. Details and transaction links: `docs/evidence.md`.
 
-## Final state (2026-12-25 12:01 UTC, after the background-retry proof, two e2e runs and the account-summary paid call)
+## Final state (2026-12-25 12:12 UTC, after two background-retry proofs, two e2e runs and the account-summary paid call)
 
-- Router ETH float: 0.063537851 ETH (floor 0.005, target 0.01). Covers 9 more runs at 0.0064738404 ETH each before the floor; the live host cap is 13 demo button runs per UTC day (2 used today, 11 left today). `usdcCollected` is 8.00 USDC.
-- Settlement vault: 13.25 USDC (floor 5, target 10). Demo agent: 12.00 USDC and 0.000290088 ETH. Seller/owner: 2139.2998777 USDC and 8809.1903674 XLM. Retry executor: 24.9659332 XLM. Deployer: 0.000104441 ETH.
-- `npm run preflight -- --remote https://passport402.up.railway.app`: 12 checks, 12 ok, 0 warn, 0 fail (9 funded demo runs possible now; retry guard ready, 1/20 attempts and 4.999/5 XLM left today; background sweep on, last sweep served 1; operator gate 401; both paid endpoints return valid 402 challenges). Remote `doctor`: 11 checks, 11 ok, 0 warn, 0 fail.
+- Router ETH float: 0.057064010 ETH (floor 0.005, target 0.01). Covers 8 more runs at 0.0064738404 ETH each before the floor; the live host cap is 13 demo button runs per UTC day (3 used today, 10 left today). `usdcCollected` is 8.25 USDC.
+- Settlement vault: 13.00 USDC (floor 5, target 10). Demo agent: 11.75 USDC and 0.000282334 ETH. Seller/owner: 2139.5498777 USDC and 8809.1896608 XLM. Retry executor: 24.9488998 XLM. Deployer: 0.000104441 ETH.
+- Retry guard: ready, 2/20 attempts and 4.999/5 XLM left today. Background sweep: on, last sweep 2026-12-25T12:11:16Z attempted 1, served 1.
+- The second background-retry proof (12:08-12:11 UTC) cost 0.00647384 ETH of LayerZero fee from the float, 0.25 USDC from the vault and 0.0170334 XLM from the retry executor; the owner paid 0.0007066 XLM for pause and unpause. Details and links are in `docs/evidence.md`.
+- Earlier `npm run preflight -- --remote https://passport402.up.railway.app` at 12:00 UTC: 12 checks, 12 ok, 0 warn, 0 fail; remote `doctor`: 11 checks, 11 ok. The funded runway at 12:02 UTC was 9 runs; after the second background-retry proof it is 8 funded runs.
 - Note: `DEMO_DAILY_RUNS` limits only `POST /api/demo/run`. `npm run e2e` and `passport-fetch` payments do not count against that daily button cap, but they do spend the agent USDC, vault USDC and router float shown above.
 
 ## Earlier measured runs
