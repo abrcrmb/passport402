@@ -5,7 +5,13 @@ import {
   setDemoRunning,
   getHealth,
 } from "@/lib/chain";
-import { PassportTimeoutError, runDemoCall } from "@/lib/demo-agent";
+import {
+  DEMO_RESOURCES,
+  isDemoResource,
+  PassportTimeoutError,
+  runDemoCall,
+  type DemoResource,
+} from "@/lib/demo-agent";
 import { retryInvoiceDelivery } from "@/lib/retry-delivery";
 import { getInvoiceDb } from "@/lib/db";
 import {
@@ -49,6 +55,30 @@ export async function POST(request: Request): Promise<Response> {
   if (!isAllowedOrigin(headers.get("origin"), requestOrigin, configuredPublicUrl, hostedDemo)) {
     return Response.json({ ok: false, error: "Cross-origin requests are not allowed." }, { status: 403 });
   }
+
+  let resource: DemoResource = "asset-report";
+  const rawBody = await request.text();
+  if (rawBody.trim().length > 0) {
+    let body: unknown;
+    try {
+      body = JSON.parse(rawBody);
+    } catch {
+      return Response.json({ ok: false, error: "Request body must be JSON." }, { status: 400 });
+    }
+    if (body && typeof body === "object" && "resource" in body) {
+      const requested = (body as { resource?: unknown }).resource;
+      if (requested !== undefined) {
+        if (!isDemoResource(requested)) {
+          return Response.json(
+            { ok: false, error: "Unknown resource. Use asset-report, account-summary or latest-ledger." },
+            { status: 400 },
+          );
+        }
+        resource = requested;
+      }
+    }
+  }
+  const resourcePath = DEMO_RESOURCES[resource];
 
   const hostname = trustedHostnameOf(
     configuredPublicUrl,
@@ -124,7 +154,7 @@ export async function POST(request: Request): Promise<Response> {
     db.insertDemoIpRun(ipHash, now);
 
     try {
-      const result = await runDemoCall(publicUrl() || requestOrigin);
+      const result = await runDemoCall(publicUrl() || requestOrigin, resource);
       const finishedAt = unixNow();
       db.kvSet("demo_last_run_at", String(finishedAt));
       if (result.status === 200) {
@@ -132,6 +162,7 @@ export async function POST(request: Request): Promise<Response> {
         return Response.json({
           ok: true,
           status: result.status,
+          resource: resourcePath,
           invoiceId: result.invoiceId ?? null,
           baseTx: result.baseTx ?? null,
           stellarTx: result.stellarTx ?? null,
@@ -150,6 +181,7 @@ export async function POST(request: Request): Promise<Response> {
         {
           ok: false,
           status: result.status,
+          resource: resourcePath,
           invoiceId: result.invoiceId ?? null,
           baseTx: result.baseTx ?? null,
           links: result.links,
@@ -182,6 +214,7 @@ export async function POST(request: Request): Promise<Response> {
             ok: true,
             recovered: true,
             status: 200,
+            resource: resourcePath,
             invoiceId,
             baseTx: retry.baseTx ?? baseTx,
             stellarTx: retry.stellarTx ?? null,
@@ -216,6 +249,7 @@ export async function POST(request: Request): Promise<Response> {
             ok: false,
             pending: true,
             status: "pending",
+            resource: resourcePath,
             error:
               "Payment was sent on Arbitrum and is waiting for Stellar delivery. Do not pay again. Open the receipt and choose Retry delivery to settle this same invoice.",
             invoiceId,
@@ -232,6 +266,7 @@ export async function POST(request: Request): Promise<Response> {
         {
           ok: false,
           error: message,
+          resource: resourcePath,
           invoiceId,
           baseTx,
           links: linkSet,

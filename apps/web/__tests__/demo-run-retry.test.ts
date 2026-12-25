@@ -23,10 +23,20 @@ const demoState = vi.hoisted(() => {
 const runDemoCall = vi.hoisted(() => vi.fn());
 const retryMock = vi.hoisted(() => vi.fn());
 
-vi.mock("../lib/demo-agent", () => ({
-  PassportTimeoutError: demoState.PassportTimeoutError,
-  runDemoCall,
-}));
+vi.mock("../lib/demo-agent", () => {
+  const resources = {
+    "asset-report": "/api/premium/asset-report",
+    "account-summary": "/api/premium/account-summary",
+    "latest-ledger": "/api/premium/latest-ledger",
+  } as const;
+  return {
+    DEMO_RESOURCES: resources,
+    isDemoResource: (value: unknown) =>
+      typeof value === "string" && Object.prototype.hasOwnProperty.call(resources, value),
+    PassportTimeoutError: demoState.PassportTimeoutError,
+    runDemoCall,
+  };
+});
 
 vi.mock("../lib/retry-delivery", () => ({
   retryInvoiceDelivery: retryMock,
@@ -69,11 +79,14 @@ const BASE_TX = `0x${"22".repeat(32)}`;
 const STELLAR_TX = "33".repeat(32);
 const GUID = `0x${"44".repeat(32)}`;
 
-function demoRequest(): Request {
-  return new Request("http://localhost:3000/api/demo/run", {
-    method: "POST",
-    headers: { host: "localhost:3000" },
-  });
+function demoRequest(body?: unknown): Request {
+  const headers: Record<string, string> = { host: "localhost:3000" };
+  const init: RequestInit = { method: "POST", headers };
+  if (body !== undefined) {
+    headers["content-type"] = "application/json";
+    init.body = typeof body === "string" ? body : JSON.stringify(body);
+  }
+  return new Request("http://localhost:3000/api/demo/run", init);
 }
 
 function timeoutError(): Error {
@@ -152,6 +165,7 @@ describe("POST /api/demo/run timeout auto-retry", () => {
       ok: true,
       recovered: true,
       status: 200,
+      resource: "/api/premium/asset-report",
       invoiceId: INVOICE_ID,
       baseTx: BASE_TX,
       stellarTx: STELLAR_TX,
@@ -271,12 +285,50 @@ describe("POST /api/demo/run timeout auto-retry", () => {
     const response = await POST(demoRequest());
     expect(response.status).toBe(200);
     expect(retryMock).not.toHaveBeenCalled();
+    expect(runDemoCall).toHaveBeenCalledWith("http://localhost:3000", "asset-report");
     expect(await response.json()).toMatchObject({
       ok: true,
       status: 200,
+      resource: "/api/premium/asset-report",
       invoiceId: INVOICE_ID,
       body: { report: "live" },
     });
     expect(demoState.runs.at(-1)).toMatchObject({ status: "ok" });
+  });
+
+  it("runs the selected endpoint", async () => {
+    runDemoCall.mockResolvedValue({
+      status: 200,
+      ok: true,
+      body: { sequence: 123 },
+      text: "",
+      invoiceId: INVOICE_ID,
+      baseTx: BASE_TX,
+      stellarTx: STELLAR_TX,
+      lzGuid: GUID,
+      links: {},
+    });
+
+    const response = await POST(demoRequest({ resource: "latest-ledger" }));
+    expect(response.status).toBe(200);
+    expect(runDemoCall).toHaveBeenCalledWith("http://localhost:3000", "latest-ledger");
+    expect(await response.json()).toMatchObject({
+      ok: true,
+      resource: "/api/premium/latest-ledger",
+      invoiceId: INVOICE_ID,
+      body: { sequence: 123 },
+    });
+  });
+
+  it("rejects an unknown endpoint without starting a run", async () => {
+    const response = await POST(demoRequest({ resource: "other" }));
+    expect(response.status).toBe(400);
+    expect(runDemoCall).not.toHaveBeenCalled();
+    expect(demoState.runningCalls).toEqual([]);
+    expect(demoState.runs).toEqual([]);
+    expect(await response.json()).toMatchObject({
+      ok: false,
+      error: expect.stringContaining("Unknown resource"),
+    });
   });
 });
