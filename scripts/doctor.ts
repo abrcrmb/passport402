@@ -95,6 +95,8 @@ function redactSecrets(text: string): string {
     "STELLAR_DEPLOY_SECRET",
     "DEMO_AGENT_PRIVATE_KEY",
     "OPERATOR_STELLAR_SECRET",
+    "STELLAR_RETRY_SECRET",
+    "OPERATOR_TOKEN",
   ]) {
     const value = process.env[name];
     if (value) out = out.split(value).join("<redacted>");
@@ -269,6 +271,33 @@ async function remoteDoctor(baseUrl: string): Promise<void> {
         low?: boolean;
         error?: string | null;
       };
+      retryGuard?: {
+        ok?: boolean;
+        configured?: boolean;
+        reason?: string | null;
+        message?: string | null;
+        maxFeeXlm?: string;
+        reserveXlm?: string;
+        dailySpendXlm?: string;
+        spentXlm?: string;
+        remainingSpendXlm?: string;
+        attempts?: number;
+        dailyMaxAttempts?: number;
+        day?: string;
+      };
+      backgroundRetry?: {
+        enabled?: boolean;
+        configured?: boolean;
+        intervalMs?: number;
+        lastSweep?: {
+          atIso?: string;
+          ran?: boolean;
+          skipped?: string | null;
+          attempted?: number;
+          served?: number;
+          message?: string | null;
+        } | null;
+      };
       checks?: Record<string, boolean>;
       errors?: string[];
     };
@@ -332,6 +361,52 @@ async function remoteDoctor(baseUrl: string): Promise<void> {
         xlmStroops < RETRY_EXECUTOR_WARN_STROOPS ? "WARN" : "OK",
         "hosted retry executor",
         `${executor.address ?? "unknown"}: ${trim(xlmStroops, 7, 3)} XLM (warn < 5); pays lz_receive retries from a limited account${xlmStroops < RETRY_EXECUTOR_WARN_STROOPS ? "; top up the executor with XLM" : ""}`,
+      );
+    }
+    const guard = health.retryGuard;
+    if (!guard) {
+      record("WARN", "hosted retry spend guard", "health has no retryGuard field (older deployment)");
+    } else if (!guard.configured) {
+      record(
+        "WARN",
+        "hosted retry spend guard",
+        guard.message ?? "retry executor is not configured; server retry is off",
+      );
+    } else if (!guard.ok) {
+      record(
+        "WARN",
+        "hosted retry spend guard",
+        guard.message ?? `guard blocked the next retry (${guard.reason ?? "unknown"})`,
+      );
+    } else {
+      record(
+        "OK",
+        "hosted retry spend guard",
+        `max fee ${guard.maxFeeXlm} XLM, reserve ${guard.reserveXlm} XLM, daily ${guard.spentXlm}/${guard.dailySpendXlm} XLM and ${guard.attempts}/${guard.dailyMaxAttempts} attempts (${guard.day} UTC), ${guard.remainingSpendXlm} XLM left`,
+      );
+    }
+
+    const bg = health.backgroundRetry;
+    if (!bg) {
+      record("WARN", "hosted background retry", "health has no backgroundRetry field (older deployment)");
+    } else if (!bg.enabled) {
+      record("WARN", "hosted background retry", "disabled (BACKGROUND_RETRY=0)");
+    } else if (!bg.configured) {
+      record("WARN", "hosted background retry", "STELLAR_RETRY_SECRET is not set; sweep is idle");
+    } else {
+      const sweep = bg.lastSweep;
+      record(
+        sweep && sweep.ran === false && sweep.skipped === "budget" ? "WARN" : "OK",
+        "hosted background retry",
+        `every ${Math.round((bg.intervalMs ?? 0) / 1000)} s; ${
+          sweep
+            ? `last sweep ${sweep.atIso ?? "?"}: ${
+                sweep.ran
+                  ? `${sweep.attempted ?? 0} attempted, ${sweep.served ?? 0} served`
+                  : `skipped (${sweep.skipped ?? "unknown"})`
+              }${sweep.message ? ` (${sweep.message})` : ""}`
+            : "no sweep recorded yet"
+        }`,
       );
     }
   } catch (error) {

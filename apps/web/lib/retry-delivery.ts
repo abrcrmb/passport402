@@ -23,6 +23,7 @@ import { createStellarReaderFromDeployment, type StellarReader } from "@passport
 import { deployment } from "./deployment";
 import { getInvoiceDb } from "./db";
 import { links } from "./links";
+import { getRetryBudgetSnapshot, reserveRetryBudget } from "./retry-guard";
 import { recordRetryNote, type RetrySource } from "./retry-notes";
 
 const SCAN_API = (process.env.LZ_SCAN_API_URL || "https://scan-testnet.layerzero-api.com/v1/messages/tx").replace(
@@ -34,7 +35,6 @@ const SERVE_TIMEOUT_MS = 15_000;
 const SEND_TIMEOUT_MS = 20_000;
 const PAID_WAIT_MS = 10_000;
 const VERIFY_POLL_MS = 3_000;
-const MAX_INCLUSION_FEE_STROOPS = 50_000_000_000; // 5,000 XLM cap on a single retry fee bid
 
 interface ScanMessage {
   guid?: string;
@@ -59,6 +59,7 @@ export type RetryReason =
   | "not_settled"
   | "invalid"
   | "delivery_failed"
+  | "budget_limited"
   | "serve_failed"
   | "delivered"
   | "already_paid";
@@ -237,7 +238,7 @@ async function inclusionFeeBid(server: rpc.Server): Promise<string> {
     const stats = await server.getFeeStats();
     const max = Number(stats.sorobanInclusionFee?.max);
     if (Number.isFinite(max) && max > 0) {
-      return String(Math.min(MAX_INCLUSION_FEE_STROOPS, Math.max(Number(BASE_FEE), Math.floor(max))));
+      return String(Math.max(Number(BASE_FEE), Math.floor(max)));
     }
   } catch {
     // Use the base fee when fee stats are unavailable.
@@ -252,10 +253,14 @@ async function sendLzReceive(p: {
   nonce: number;
   guidHex: string;
   payloadHex: string;
-}): Promise<{ ok: true; txHash: string } | { ok: false; error: string }> {
+  maxFeeStroops: bigint;
+}): Promise<{ ok: true; txHash: string } | { ok: false; error: string; budgetLimited?: boolean }> {
   const stellar = deployment.stellar;
   const account = await p.server.getAccount(p.signer.publicKey());
-  const fee = await inclusionFeeBid(p.server);
+  const minFee = BigInt(BASE_FEE);
+  const cap = p.maxFeeStroops > minFee ? p.maxFeeStroops : minFee;
+  const rawBid = BigInt(await inclusionFeeBid(p.server));
+  const fee = String(rawBid < minFee ? minFee : rawBid > cap ? cap : rawBid);
   const origin = nativeToScVal(
     {
       src_eid: deployment.arbitrumSepolia.eid,
@@ -285,6 +290,11 @@ async function sendLzReceive(p: {
     return { ok: false, error: `lz_receive simulation failed: ${shortError(error)}` };
   }
   prepared.sign(p.signer);
+
+  const reserved = reserveRetryBudget({ feeStroops: BigInt(fee) });
+  if (!reserved.ok) {
+    return { ok: false, error: reserved.message, budgetLimited: true };
+  }
 
   let hash: string;
   try {
@@ -480,6 +490,16 @@ export async function retryDeliveryByTx(input: RetryDeliveryByTxInput): Promise<
       continue;
     }
 
+    const budget = await getRetryBudgetSnapshot({ executorAddress: signer.publicKey() });
+    if (!budget.ok) {
+      return failure("budget_limited", budget.message ?? "Retry guard blocked this send.", {
+        invoiceId,
+        baseTx,
+        lzGuid: `0x${guidHex}`,
+        links: resultLinks,
+      });
+    }
+
     const sent = await sendLzReceive({
       server,
       signer,
@@ -487,9 +507,10 @@ export async function retryDeliveryByTx(input: RetryDeliveryByTxInput): Promise<
       nonce,
       guidHex,
       payloadHex: payload.replace(/^0x/i, ""),
+      maxFeeStroops: budget.maxNextFeeStroops,
     });
     if (!sent.ok) {
-      return failure("delivery_failed", shortError(sent.error, secret), {
+      return failure(sent.budgetLimited ? "budget_limited" : "delivery_failed", shortError(sent.error, secret), {
         invoiceId,
         baseTx,
         lzGuid: `0x${guidHex}`,
@@ -516,15 +537,21 @@ export async function retryDeliveryByTx(input: RetryDeliveryByTxInput): Promise<
 }
 
 /** Ask the seller API to serve the paid invoice with the same payment proof. */
+function premiumResourcePath(resource: string | undefined): string {
+  if (!resource || !resource.startsWith("/api/premium/")) return "/api/premium/asset-report";
+  return resource;
+}
+
 async function serveInvoice(
   invoiceId: string,
   baseTx: string,
   baseUrl: string,
+  resource?: string,
 ): Promise<{ ok: true; body: unknown } | { ok: false; message: string }> {
   let response: Response;
   try {
     const proof = encodeProof(createProof({ invoiceId, txHash: baseTx }));
-    response = await fetch(`${baseUrl.replace(/\/+$/, "")}/api/premium/asset-report`, {
+    response = await fetch(`${baseUrl.replace(/\/+$/, "")}${premiumResourcePath(resource)}`, {
       method: "GET",
       headers: { [PAYMENT_SIGNATURE_HEADER]: proof },
       cache: "no-store",
@@ -629,7 +656,7 @@ async function retryInvoiceDeliveryCore(input: RetryInvoiceInput): Promise<Retry
     };
   }
 
-  const served = await serveInvoice(invoice.id, baseTx, input.baseUrl);
+  const served = await serveInvoice(invoice.id, baseTx, input.baseUrl, invoice.resource);
   if (!served.ok) {
     return {
       ok: false,

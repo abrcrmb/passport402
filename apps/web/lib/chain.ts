@@ -16,6 +16,9 @@ import {
 } from "./demo-controls";
 import { formatUnits, isoTime, unixNow } from "./format";
 import { links } from "./links";
+import { readBackgroundRetryStatus } from "./background-retry";
+import { getRetryBudgetSnapshot, getRetryGuardConfig } from "./retry-guard";
+import { readXlmBalance } from "./stellar-balance";
 
 export interface Health {
   ok: boolean;
@@ -42,6 +45,40 @@ export interface Health {
     xlm: string;
     low: boolean;
     error: string | null;
+  };
+  retryGuard: {
+    ok: boolean;
+    configured: boolean;
+    reason: string | null;
+    message: string | null;
+    maxFeeXlm: string;
+    reserveXlm: string;
+    dailySpendXlm: string;
+    spentXlm: string;
+    remainingSpendXlm: string;
+    maxNextFeeXlm: string;
+    attempts: number;
+    dailyMaxAttempts: number;
+    day: string;
+  };
+  backgroundRetry: {
+    enabled: boolean;
+    configured: boolean;
+    intervalMs: number;
+    windowSeconds: number;
+    maxAttempts: number;
+    maxPerSweep: number;
+    minSpacingSeconds: number;
+    lastSweep: {
+      atIso: string;
+      ran: boolean;
+      skipped: string | null;
+      scanned: number;
+      candidates: number;
+      attempted: number;
+      served: number;
+      message: string | null;
+    } | null;
   };
   checks: {
     ethFloatOk: boolean;
@@ -85,28 +122,6 @@ function readRetryExecutorKey(): { address: string | null; error: string | null 
   } catch {
     return { address: null, error: "STELLAR_RETRY_SECRET is not a valid Stellar secret key." };
   }
-}
-
-function xlmToStroops(text: string): bigint {
-  const match = /^(\d+)(?:\.(\d{1,7}))?$/.exec(text.trim());
-  if (!match) throw new Error("Horizon returned an invalid XLM balance.");
-  const frac = (match[2] ?? "").padEnd(7, "0");
-  return BigInt(match[1] ?? "0") * 10_000_000n + BigInt(frac);
-}
-
-async function readXlmBalance(address: string): Promise<bigint> {
-  const horizon = (process.env.HORIZON_URL || "https://horizon-testnet.stellar.org").replace(/\/+$/, "");
-  const response = await fetch(`${horizon}/accounts/${address}`, {
-    headers: { accept: "application/json" },
-    cache: "no-store",
-    signal: AbortSignal.timeout(8_000),
-  });
-  if (!response.ok) throw new Error(`Horizon account request failed (HTTP ${response.status}).`);
-  const payload = (await response.json().catch(() => ({}))) as {
-    balances?: { asset_type?: string; balance?: string }[];
-  };
-  const native = payload.balances?.find((balance) => balance.asset_type === "native");
-  return xlmToStroops(native?.balance ?? "0");
 }
 
 export async function getHealth(): Promise<Health> {
@@ -158,6 +173,58 @@ export async function getHealth(): Promise<Health> {
   const retryLow =
     retryKey.address !== null && retryError === null && retryXlm < RETRY_EXECUTOR_WARN_STROOPS;
 
+  let retryGuardSnapshot: Awaited<ReturnType<typeof getRetryBudgetSnapshot>> | null = null;
+  try {
+    retryGuardSnapshot = await getRetryBudgetSnapshot({
+      executorAddress: retryKey.address,
+      ...(retryKey.address && retryError === null ? { balanceStroops: retryXlm } : {}),
+    });
+  } catch (error) {
+    errors.push(`retryGuard: ${error instanceof Error ? error.message : String(error)}`);
+  }
+  const guardConfig = getRetryGuardConfig();
+  const retryGuard = {
+    ok: retryGuardSnapshot?.ok ?? false,
+    configured: retryGuardSnapshot?.configured ?? false,
+    reason: retryGuardSnapshot?.reason ?? "balance_unavailable",
+    message: retryGuardSnapshot?.message ?? "Retry spend guard could not be read.",
+    maxFeeXlm: formatUnits(retryGuardSnapshot?.maxFeeStroops ?? guardConfig.maxFeeStroops, 7, 3),
+    reserveXlm: formatUnits(retryGuardSnapshot?.reserveStroops ?? guardConfig.reserveStroops, 7, 3),
+    dailySpendXlm: formatUnits(
+      retryGuardSnapshot?.dailySpendStroops ?? guardConfig.dailySpendStroops,
+      7,
+      3,
+    ),
+    spentXlm: formatUnits(retryGuardSnapshot?.spentStroops ?? 0n, 7, 3),
+    remainingSpendXlm: formatUnits(retryGuardSnapshot?.remainingSpendStroops ?? 0n, 7, 3),
+    maxNextFeeXlm: formatUnits(retryGuardSnapshot?.maxNextFeeStroops ?? 0n, 7, 3),
+    attempts: retryGuardSnapshot?.attempts ?? 0,
+    dailyMaxAttempts: retryGuardSnapshot?.dailyMaxAttempts ?? guardConfig.dailyMaxAttempts,
+    day: retryGuardSnapshot?.day ?? new Date().toISOString().slice(0, 10),
+  };
+  const bgStatus = readBackgroundRetryStatus();
+  const backgroundRetry = {
+    enabled: bgStatus.enabled,
+    configured: bgStatus.configured,
+    intervalMs: bgStatus.intervalMs,
+    windowSeconds: bgStatus.windowSeconds,
+    maxAttempts: bgStatus.maxAttempts,
+    maxPerSweep: bgStatus.maxPerSweep,
+    minSpacingSeconds: bgStatus.minSpacingSeconds,
+    lastSweep: bgStatus.lastSweep
+      ? {
+          atIso: bgStatus.lastSweep.atIso,
+          ran: bgStatus.lastSweep.ran,
+          skipped: bgStatus.lastSweep.skipped ?? null,
+          scanned: bgStatus.lastSweep.scanned,
+          candidates: bgStatus.lastSweep.candidates,
+          attempted: bgStatus.lastSweep.attempted,
+          served: bgStatus.lastSweep.served,
+          message: bgStatus.lastSweep.message,
+        }
+      : null,
+  };
+
   return {
     ok: errors.length === 0 && peersOk && ethFloatOk && vaultOk && agentFundsOk,
     network: "testnet",
@@ -184,6 +251,8 @@ export async function getHealth(): Promise<Health> {
       low: retryLow,
       error: retryError,
     },
+    retryGuard,
+    backgroundRetry,
     checks: { ethFloatOk, vaultOk, peersOk, agentFundsOk },
     errors,
   };

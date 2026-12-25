@@ -1302,6 +1302,14 @@ summary:focus-visible {
 
 /* Operator */
 
+.operator-guard {
+  margin-bottom: 20px;
+}
+
+.operator-guard-body {
+  padding: 20px 24px;
+}
+
 .operator-list {
   display: flex;
   flex-direction: column;
