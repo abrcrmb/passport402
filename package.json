@@ -21,6 +21,7 @@
     "fund": "tsx scripts/fund.ts",
     "gate:pay": "tsx scripts/gate-pay.ts",
     "doctor": "tsx scripts/doctor.ts",
+    "preflight": "tsx scripts/preflight.ts",
     "e2e": "tsx scripts/e2e.ts",
     "retry-lz": "tsx scripts/retry-lz.ts",
     "passport-fetch": "tsx packages/sdk/src/bin/passport-fetch.ts",

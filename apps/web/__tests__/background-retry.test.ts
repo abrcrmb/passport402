@@ -29,6 +29,7 @@ const state = vi.hoisted(() => ({
   kv: new Map<string, string>(),
   calls: [] as RetryCall[],
   impl: null as ((input: RetryCall) => Promise<unknown>) | null,
+  guard: { ok: true, reason: null as string | null, message: null as string | null },
 }));
 
 const retryMock = vi.hoisted(() =>
@@ -43,6 +44,10 @@ vi.mock("../lib/retry-delivery", () => ({
   retryInvoiceDelivery: retryMock,
 }));
 
+vi.mock("../lib/retry-guard", () => ({
+  getRetryBudgetSnapshot: vi.fn(async () => state.guard),
+}));
+
 vi.mock("../lib/db", () => ({
   getInvoiceDb: () => ({
     listInvoices: (limit = 20) => state.invoices.slice(0, limit),
@@ -53,7 +58,12 @@ vi.mock("../lib/db", () => ({
   }),
 }));
 
-import { runBackgroundRetrySweep, stopBackgroundRetry } from "../lib/background-retry";
+import {
+  BACKGROUND_RETRY_STATUS_KEY,
+  readBackgroundRetryStatus,
+  runBackgroundRetrySweep,
+  stopBackgroundRetry,
+} from "../lib/background-retry";
 
 const NOW = 1_800_000_000;
 const BASE_URL = "https://passport402.up.railway.app";
@@ -110,6 +120,7 @@ describe("background retry sweep", () => {
     state.kv.clear();
     state.calls.length = 0;
     state.impl = null;
+    state.guard = { ok: true, reason: null, message: null };
     retryMock.mockClear();
     vi.stubEnv("PUBLIC_URL", BASE_URL);
     vi.stubEnv("STELLAR_RETRY_SECRET", "SVALID");
@@ -286,14 +297,65 @@ describe("background retry sweep", () => {
     });
   });
 
-  it("skips when the retry executor key is missing", async () => {
+  it("skips when the retry executor key is missing and records the skip", async () => {
     state.invoices = [makeInvoice(1)];
     vi.stubEnv("STELLAR_RETRY_SECRET", "");
 
     const summary = await runBackgroundRetrySweep({ now: NOW });
     expect(summary).toMatchObject({ ran: false, skipped: "not_configured", attempted: 0 });
     expect(state.calls).toHaveLength(0);
-    expect(state.kv.size).toBe(0);
+    const lastSweep = readBackgroundRetryStatus().lastSweep;
+    expect(lastSweep).toMatchObject({ ran: false, skipped: "not_configured", attempted: 0 });
+    expect(lastSweep?.message).toContain("STELLAR_RETRY_SECRET");
+  });
+
+  it("skips the whole sweep when the spend guard blocks retries", async () => {
+    state.invoices = [makeInvoice(1), makeInvoice(2)];
+    state.guard = {
+      ok: false,
+      reason: "daily_attempts",
+      message: "Daily retry attempt limit reached (20 attempts). Try again after 00:00 UTC.",
+    };
+
+    const summary = await runBackgroundRetrySweep({ now: NOW });
+    expect(summary).toMatchObject({ ran: false, skipped: "budget", attempted: 0 });
+    expect(state.calls).toHaveLength(0);
+    const lastSweep = readBackgroundRetryStatus().lastSweep;
+    expect(lastSweep).toMatchObject({
+      ran: false,
+      skipped: "budget",
+      message: "Daily retry attempt limit reached (20 attempts). Try again after 00:00 UTC.",
+    });
+  });
+
+  it("records the last sweep status for the health and operator views", async () => {
+    state.invoices = [makeInvoice(1), makeInvoice(2), makeInvoice(3)];
+    state.impl = async () =>
+      retryResult({ ok: true, delivered: true, served: true, reason: "delivered" });
+
+    await runBackgroundRetrySweep({ now: NOW });
+
+    const status = readBackgroundRetryStatus();
+    expect(status).toMatchObject({
+      enabled: true,
+      configured: true,
+      maxAttempts: 5,
+      maxPerSweep: 2,
+      windowSeconds: 900,
+      minSpacingSeconds: 45,
+    });
+    expect(status.lastSweep).toMatchObject({
+      at: NOW,
+      atIso: new Date(NOW * 1000).toISOString(),
+      ran: true,
+      skipped: null,
+      scanned: 3,
+      candidates: 3,
+      attempted: 2,
+      served: 2,
+    });
+    expect(status.lastSweep?.items).toHaveLength(2);
+    expect(state.kv.get(BACKGROUND_RETRY_STATUS_KEY)).toBeTruthy();
   });
 
   it("skips when background retry is disabled", async () => {

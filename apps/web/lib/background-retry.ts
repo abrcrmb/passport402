@@ -12,6 +12,7 @@ import type { Invoice } from "@passport402/sdk";
 import { getInvoiceDb } from "./db";
 import { backgroundRetryEnabled, publicUrl } from "./env";
 import { retryInvoiceDelivery, type RetryDeliveryResult } from "./retry-delivery";
+import { getRetryBudgetSnapshot } from "./retry-guard";
 
 export const BACKGROUND_RETRY_INTERVAL_MS = 60_000;
 export const BACKGROUND_RETRY_WINDOW_SECONDS = 15 * 60;
@@ -20,6 +21,7 @@ export const BACKGROUND_RETRY_MAX_PER_SWEEP = 2;
 export const BACKGROUND_RETRY_MIN_SPACING_SECONDS = 45;
 const BACKGROUND_RETRY_INITIAL_DELAY_MS = 15_000;
 const STATE_KEY_PREFIX = "bg_retry:";
+export const BACKGROUND_RETRY_STATUS_KEY = "bg_retry_status";
 const INVOICE_SCAN_LIMIT = 200;
 const MIN_INTERVAL_MS = 15_000;
 const MAX_INTERVAL_MS = 3_600_000;
@@ -45,12 +47,36 @@ export interface BackgroundRetryItem {
 
 export interface BackgroundRetrySummary {
   ran: boolean;
-  skipped?: "disabled" | "not_configured" | "running";
+  skipped?: "disabled" | "not_configured" | "running" | "budget";
   scanned: number;
   candidates: number;
   attempted: number;
   served: number;
   items: BackgroundRetryItem[];
+}
+
+export interface BackgroundRetrySweepStatus {
+  at: number;
+  atIso: string;
+  ran: boolean;
+  skipped: BackgroundRetrySummary["skipped"] | null;
+  scanned: number;
+  candidates: number;
+  attempted: number;
+  served: number;
+  message: string | null;
+  items: { invoiceId: string; outcome: BackgroundRetryOutcome; reason: string; attempts: number; served: boolean }[];
+}
+
+export interface BackgroundRetryStatus {
+  enabled: boolean;
+  configured: boolean;
+  intervalMs: number;
+  windowSeconds: number;
+  maxAttempts: number;
+  maxPerSweep: number;
+  minSpacingSeconds: number;
+  lastSweep: BackgroundRetrySweepStatus | null;
 }
 
 export interface BackgroundRetryOptions {
@@ -113,6 +139,83 @@ function writeRetryState(invoiceId: string, state: RetryState): void {
   getInvoiceDb().kvSet(`${STATE_KEY_PREFIX}${invoiceId}`, JSON.stringify(state));
 }
 
+function writeSweepStatus(summary: BackgroundRetrySummary, at: number, message: string | null): void {
+  try {
+    const db = getInvoiceDb();
+    if (typeof db.kvSet !== "function") return;
+    const lastSweep: BackgroundRetrySweepStatus = {
+      at,
+      atIso: new Date(at * 1000).toISOString(),
+      ran: summary.ran,
+      skipped: summary.skipped ?? null,
+      scanned: summary.scanned,
+      candidates: summary.candidates,
+      attempted: summary.attempted,
+      served: summary.served,
+      message,
+      items: summary.items.map((item) => ({
+        invoiceId: item.invoiceId,
+        outcome: item.outcome,
+        reason: item.reason,
+        attempts: item.attempts,
+        served: item.served,
+      })),
+    };
+    db.kvSet(BACKGROUND_RETRY_STATUS_KEY, JSON.stringify(lastSweep));
+  } catch {
+    // Status is diagnostic only; never break a sweep.
+  }
+}
+
+/** Read the last sweep status and the active sweep limits. */
+export function readBackgroundRetryStatus(): BackgroundRetryStatus {
+  let lastSweep: BackgroundRetrySweepStatus | null = null;
+  try {
+    const db = getInvoiceDb();
+    const raw = typeof db.kvGet === "function" ? db.kvGet(BACKGROUND_RETRY_STATUS_KEY) : undefined;
+    if (raw) {
+      const value = JSON.parse(raw) as Partial<BackgroundRetrySweepStatus>;
+      if (typeof value.at === "number" && Number.isFinite(value.at)) {
+        lastSweep = {
+          at: value.at,
+          atIso:
+            typeof value.atIso === "string" ? value.atIso : new Date(value.at * 1000).toISOString(),
+          ran: value.ran === true,
+          skipped: typeof value.skipped === "string" ? value.skipped : null,
+          scanned: Number(value.scanned) || 0,
+          candidates: Number(value.candidates) || 0,
+          attempted: Number(value.attempted) || 0,
+          served: Number(value.served) || 0,
+          message: typeof value.message === "string" ? value.message : null,
+          items: Array.isArray(value.items)
+            ? value.items
+                .filter((item) => Boolean(item) && typeof item.invoiceId === "string")
+                .map((item) => ({
+                  invoiceId: item.invoiceId,
+                  outcome: item.outcome,
+                  reason: String(item.reason ?? ""),
+                  attempts: Number(item.attempts) || 0,
+                  served: item.served === true,
+                }))
+            : [],
+        };
+      }
+    }
+  } catch {
+    lastSweep = null;
+  }
+  return {
+    enabled: backgroundRetryEnabled(),
+    configured: Boolean(process.env.STELLAR_RETRY_SECRET),
+    intervalMs: backgroundRetryIntervalMs(),
+    windowSeconds: BACKGROUND_RETRY_WINDOW_SECONDS,
+    maxAttempts: BACKGROUND_RETRY_MAX_ATTEMPTS,
+    maxPerSweep: BACKGROUND_RETRY_MAX_PER_SWEEP,
+    minSpacingSeconds: BACKGROUND_RETRY_MIN_SPACING_SECONDS,
+    lastSweep,
+  };
+}
+
 /** Only recent rows with a proven Arbitrum tx can be retried. */
 function isRecentProofReceived(invoice: Invoice, now: number, windowSeconds: number): boolean {
   if (invoice.status !== "proof_received") return false;
@@ -151,14 +254,34 @@ function baseUrlFor(options: BackgroundRetryOptions): string {
 export async function runBackgroundRetrySweep(
   options: BackgroundRetryOptions = {},
 ): Promise<BackgroundRetrySummary> {
+  const now = options.now ?? Math.floor(Date.now() / 1000);
   if (!backgroundRetryEnabled()) return skippedSummary("disabled");
-  if (!process.env.STELLAR_RETRY_SECRET) return skippedSummary("not_configured");
+  if (!process.env.STELLAR_RETRY_SECRET) {
+    const summary = skippedSummary("not_configured");
+    writeSweepStatus(summary, now, "STELLAR_RETRY_SECRET is not set; background retry is off.");
+    return summary;
+  }
 
   const globals = globalThis as BackgroundRetryGlobals;
   if (globals.__passportBackgroundRetryRunning) return skippedSummary("running");
   globals.__passportBackgroundRetryRunning = true;
   try {
-    const now = options.now ?? Math.floor(Date.now() / 1000);
+    // Spend guard first: skip the whole sweep when the executor is low or the cap is reached.
+    let budgetOk = false;
+    let budgetMessage: string | null = null;
+    try {
+      const budget = await getRetryBudgetSnapshot();
+      budgetOk = budget.ok;
+      budgetMessage = budget.ok ? null : (budget.message ?? "Retry spend guard blocked the sweep.");
+    } catch (error) {
+      budgetMessage = `Retry spend guard failed: ${shortText(error)}`;
+    }
+    if (!budgetOk) {
+      const summary = skippedSummary("budget");
+      writeSweepStatus(summary, now, budgetMessage);
+      return summary;
+    }
+
     const windowSeconds = options.windowSeconds ?? BACKGROUND_RETRY_WINDOW_SECONDS;
     const maxAttempts = Math.max(1, options.maxAttempts ?? BACKGROUND_RETRY_MAX_ATTEMPTS);
     const maxPerSweep = Math.max(0, options.maxPerSweep ?? BACKGROUND_RETRY_MAX_PER_SWEEP);
@@ -223,7 +346,7 @@ export async function runBackgroundRetrySweep(
     if (items.length > 0) {
       console.log(`[background-retry] attempted=${items.length} served=${servedCount}`);
     }
-    return {
+    const summary: BackgroundRetrySummary = {
       ran: true,
       scanned: invoices.length,
       candidates: eligible.length,
@@ -231,6 +354,12 @@ export async function runBackgroundRetrySweep(
       served: servedCount,
       items,
     };
+    writeSweepStatus(
+      summary,
+      now,
+      items.length > 0 ? `${items.length} attempted, ${servedCount} served.` : null,
+    );
+    return summary;
   } finally {
     globals.__passportBackgroundRetryRunning = false;
   }
@@ -243,6 +372,10 @@ function readIntervalMs(): number {
 
 function clampInterval(ms: number): number {
   return Math.min(MAX_INTERVAL_MS, Math.max(MIN_INTERVAL_MS, Math.floor(ms)));
+}
+
+export function backgroundRetryIntervalMs(): number {
+  return clampInterval(readIntervalMs());
 }
 
 export interface StartBackgroundRetryOptions {
@@ -261,7 +394,7 @@ export function startBackgroundRetry(options: StartBackgroundRetryOptions = {}):
   const globals = globalThis as BackgroundRetryGlobals;
   if (globals.__passportBackgroundRetryTimers) return stopBackgroundRetry;
 
-  const intervalMs = clampInterval(options.intervalMs ?? readIntervalMs());
+  const intervalMs = clampInterval(options.intervalMs ?? backgroundRetryIntervalMs());
   const run = (): void => {
     const sweep = options.sweep ?? (() => runBackgroundRetrySweep());
     void sweep().catch((error) => {

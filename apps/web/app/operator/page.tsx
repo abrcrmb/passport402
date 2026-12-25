@@ -3,11 +3,17 @@ import Link from "next/link";
 import { notFound } from "next/navigation";
 import OperatorRetryButton from "@/components/OperatorRetryButton";
 import { SiteFooter, SiteHeader } from "@/components/SiteHeader";
-import { isoTime } from "@/lib/format";
+import { readBackgroundRetryStatus } from "@/lib/background-retry";
+import { formatUnits, isoTime } from "@/lib/format";
 import { isOperatorAuthorized } from "@/lib/operator-auth";
 import { listProofReceivedInvoices } from "@/lib/operator";
+import { getRetryBudgetSnapshot } from "@/lib/retry-guard";
 
 export const dynamic = "force-dynamic";
+
+function xlm(value: bigint): string {
+  return formatUnits(value, 7, 4);
+}
 
 export default async function OperatorPage() {
   const requestHeaders = await headers();
@@ -15,6 +21,9 @@ export default async function OperatorPage() {
   if (!isOperatorAuthorized(requestHeaders)) notFound();
 
   const invoices = listProofReceivedInvoices();
+  const guard = await getRetryBudgetSnapshot();
+  const sweep = readBackgroundRetryStatus();
+  const lastSweep = sweep.lastSweep;
 
   return (
     <>
@@ -29,6 +38,56 @@ export default async function OperatorPage() {
         </div>
       </div>
       <main className="wrap dash">
+        <section className="panel operator-guard" aria-label="Retry safety">
+          <div className="panel-head">
+            <span>Retry safety</span>
+            <span className="count">{guard.ok ? "ready" : "blocked"}</span>
+          </div>
+          <div className="operator-guard-body">
+            <div className="operator-meta">
+              <span>Spend guard</span>
+              <span>
+                {guard.ok
+                  ? `Ready: ${xlm(guard.remainingSpendStroops)} XLM and ${Math.max(0, guard.dailyMaxAttempts - guard.attempts)} attempts left today.`
+                  : (guard.message ?? "Retry guard blocked this send.")}
+              </span>
+              <span>Max fee per retry</span>
+              <span>
+                {xlm(guard.maxFeeStroops)} XLM (next fee at most{" "}
+                {xlm(guard.maxNextFeeStroops)} XLM)
+              </span>
+              <span>Daily spend</span>
+              <span>
+                {xlm(guard.spentStroops)} of {xlm(guard.dailySpendStroops)} XLM ·{" "}
+                {guard.attempts} of {guard.dailyMaxAttempts} attempts ({guard.day} UTC)
+              </span>
+              <span>Executor reserve</span>
+              <span>
+                {xlm(guard.reserveStroops)} XLM
+                {guard.address ? ` · ${guard.address}` : " · no executor key"}
+              </span>
+              <span>Background sweep</span>
+              <span>
+                {!sweep.enabled
+                  ? "Off: BACKGROUND_RETRY=0."
+                  : !sweep.configured
+                    ? "Off: STELLAR_RETRY_SECRET is not set."
+                    : `On, every ${Math.round(sweep.intervalMs / 1000)} s. Up to ${sweep.maxPerSweep} invoices per sweep, ${sweep.maxAttempts} attempts per invoice, ${Math.round(sweep.windowSeconds / 60)} min window, ${sweep.minSpacingSeconds} s between attempts.`}
+              </span>
+              <span>Last sweep</span>
+              <span>
+                {lastSweep
+                  ? `${isoTime(lastSweep.at)} · ${
+                      lastSweep.ran
+                        ? `ran: scanned ${lastSweep.scanned}, ${lastSweep.candidates} candidates, ${lastSweep.attempted} attempted, ${lastSweep.served} served`
+                        : `skipped (${lastSweep.skipped ?? "unknown"})`
+                    }${lastSweep.message ? ` · ${lastSweep.message}` : ""}`
+                  : "No sweep recorded yet."}
+              </span>
+            </div>
+          </div>
+        </section>
+
         <section className="panel" aria-label="Proof-received invoices">
           <div className="panel-head">
             <span>Proof-received invoices</span>

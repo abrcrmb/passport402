@@ -1,6 +1,7 @@
 /** Live Stellar testnet asset report from Horizon. No mocks, no fallback data. */
 const HORIZON = "https://horizon-testnet.stellar.org";
 const DEFAULT_ASSET = "USDC:GBBD47IF6LWK7P7MDEVSCWR7DPUWV3NY3DTQEVFL4NAT4AQH3ZLLFLA5";
+const DEFAULT_ACCOUNT = "GBBD47IF6LWK7P7MDEVSCWR7DPUWV3NY3DTQEVFL4NAT4AQH3ZLLFLA5";
 const FETCH_TIMEOUT_MS = 8000;
 
 export interface AssetReport {
@@ -43,6 +44,10 @@ interface HorizonAssetRecord {
 interface HorizonAccountRecord {
   account_id?: string;
   home_domain?: string;
+  sequence?: string;
+  subentry_count?: number;
+  thresholds?: { low_threshold?: number; med_threshold?: number; high_threshold?: number };
+  signers?: Array<{ key?: string; weight?: number; type?: string }>;
   flags?: {
     auth_required?: boolean;
     auth_revocable?: boolean;
@@ -56,6 +61,7 @@ interface HorizonAccountRecord {
     balance?: string;
   }>;
 }
+
 
 interface HorizonPaymentRecord {
   type?: string;
@@ -179,4 +185,120 @@ export async function getAssetReport(assetParam: string | null): Promise<AssetRe
   };
 }
 
+export interface AccountSummary {
+  account: string;
+  network: "testnet";
+  source: "horizon-testnet.stellar.org";
+  fetchedAt: string;
+  exists: boolean;
+  sequence: string | null;
+  subentryCount: number | null;
+  homeDomain: string | null;
+  flags: {
+    authRequired: boolean;
+    authRevocable: boolean;
+    authImmutable: boolean;
+    authClawbackEnabled: boolean;
+  } | null;
+  balances: Array<{ asset: string; balance: string }>;
+  signers: {
+    thresholdLow: number | null;
+    thresholdMedium: number | null;
+    thresholdHigh: number | null;
+    masterWeight: number | null;
+    count: number | null;
+  };
+  notes: string[];
+}
+
+const ACCOUNT_RE = /^G[A-Z2-7]{55}$/;
+
+/** Live Stellar testnet account summary from Horizon. No mocks, no fallback data. */
+export async function getAccountSummary(accountParam: string | null): Promise<AccountSummary> {
+  const raw = (accountParam || DEFAULT_ACCOUNT).trim();
+  const fetchedAt = new Date().toISOString();
+  const notes: string[] = [];
+  const emptySigners = {
+    thresholdLow: null,
+    thresholdMedium: null,
+    thresholdHigh: null,
+    masterWeight: null,
+    count: null,
+  };
+  if (!ACCOUNT_RE.test(raw)) {
+    return {
+      account: raw,
+      network: "testnet",
+      source: "horizon-testnet.stellar.org",
+      fetchedAt,
+      exists: false,
+      sequence: null,
+      subentryCount: null,
+      homeDomain: null,
+      flags: null,
+      balances: [],
+      signers: emptySigners,
+      notes: ["Invalid account format. Use a Stellar G... address."],
+    };
+  }
+
+  const record = await getJson<HorizonAccountRecord>(
+    `${HORIZON}/accounts/${encodeURIComponent(raw)}`,
+  );
+  if (!record) {
+    notes.push("Account lookup failed or account not found on Horizon.");
+    return {
+      account: raw,
+      network: "testnet",
+      source: "horizon-testnet.stellar.org",
+      fetchedAt,
+      exists: false,
+      sequence: null,
+      subentryCount: null,
+      homeDomain: null,
+      flags: null,
+      balances: [],
+      signers: emptySigners,
+      notes,
+    };
+  }
+
+  const flags = record.flags;
+  const master = (record.signers ?? []).find((signer) => signer.key === raw);
+  return {
+    account: raw,
+    network: "testnet",
+    source: "horizon-testnet.stellar.org",
+    fetchedAt,
+    exists: true,
+    sequence: record.sequence ?? null,
+    subentryCount: typeof record.subentry_count === "number" ? record.subentry_count : null,
+    homeDomain: record.home_domain ?? null,
+    flags: flags
+      ? {
+          authRequired: Boolean(flags.auth_required),
+          authRevocable: Boolean(flags.auth_revocable),
+          authImmutable: Boolean(flags.auth_immutable),
+          authClawbackEnabled: Boolean(flags.auth_clawback_enabled),
+        }
+      : null,
+    balances: (record.balances ?? []).map((entry) => ({
+      asset:
+        entry.asset_type === "native"
+          ? "XLM"
+          : `${entry.asset_code ?? "?"}:${entry.asset_issuer ?? "?"}`,
+      balance: entry.balance ?? "0",
+    })),
+    signers: {
+      thresholdLow: record.thresholds?.low_threshold ?? null,
+      thresholdMedium: record.thresholds?.med_threshold ?? null,
+      thresholdHigh: record.thresholds?.high_threshold ?? null,
+      masterWeight: typeof master?.weight === "number" ? master.weight : null,
+      count: Array.isArray(record.signers) ? record.signers.length : null,
+    },
+    notes,
+  };
+}
+
 export const DEFAULT_ASSET_KEY = DEFAULT_ASSET;
+export const DEFAULT_ACCOUNT_KEY = DEFAULT_ACCOUNT;

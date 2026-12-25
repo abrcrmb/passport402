@@ -19,6 +19,8 @@ interface FakeInvoiceRow {
 
 const state = vi.hoisted(() => ({
   invoices: new Map<string, FakeInvoiceRow>(),
+  kv: new Map<string, string>(),
+  xlmBalance: "25.0000000",
   inboundHash: null as string | null,
   feeStatsMax: "200000" as string | null,
   feeStatsError: false,
@@ -135,6 +137,10 @@ vi.mock("../lib/db", () => ({
       const current = state.invoices.get(id);
       if (current) state.invoices.set(id, { ...current, ...patch, id });
     },
+    kvGet: (key: string) => state.kv.get(key),
+    kvSet: (key: string, value: string) => {
+      state.kv.set(key, value);
+    },
   }),
 }));
 
@@ -184,6 +190,12 @@ const fetchMock = vi.fn(async (input: RequestInfo | URL, _init?: RequestInit) =>
   if (url.includes("/v1/messages/tx/")) {
     return Response.json({ data: state.scanMessages });
   }
+  if (url.includes("/accounts/")) {
+    return Response.json({
+      account_id: SELLER,
+      balances: [{ asset_type: "native", balance: state.xlmBalance }],
+    });
+  }
   if (url.endsWith("/api/premium/asset-report")) {
     return Response.json({ report: "live horizon data" });
   }
@@ -216,6 +228,8 @@ function lzReceiveFee(): string | undefined {
 describe("server retry during a fee surge", () => {
   beforeEach(() => {
     state.invoices.clear();
+    state.kv.clear();
+    state.xlmBalance = "25.0000000";
     state.builtTxs.length = 0;
     state.preparedTxs.length = 0;
     state.sentTxs.length = 0;
@@ -272,7 +286,7 @@ describe("server retry during a fee surge", () => {
     expect(proof.payload).toEqual({ invoiceId: INVOICE_ID, txHash: BASE_TX });
   });
 
-  it("caps the inclusion fee bid at 5,000 XLM", async () => {
+  it("caps the inclusion fee bid at 2 XLM by default", async () => {
     seedProofReceivedInvoice();
     state.feeStatsMax = "999999999999";
 
@@ -284,7 +298,57 @@ describe("server retry during a fee surge", () => {
     });
 
     expect(result).toMatchObject({ ok: true, delivered: true, reason: "delivered" });
-    expect(lzReceiveFee()).toBe("50000000000");
+    expect(lzReceiveFee()).toBe("20000000");
+  });
+
+  it("uses RETRY_MAX_FEE_XLM as the per-retry fee cap", async () => {
+    seedProofReceivedInvoice();
+    state.feeStatsMax = "999999999999";
+    vi.stubEnv("RETRY_MAX_FEE_XLM", "0.5");
+    vi.stubEnv("RETRY_DAILY_SPEND_XLM", "5");
+
+    const result = await retryDeliveryByTx({
+      baseTx: BASE_TX,
+      expectedInvoiceId: INVOICE_ID,
+      expectedSeller: SELLER,
+      expectedPrice6: 250_000n,
+    });
+
+    expect(result).toMatchObject({ ok: true, delivered: true, reason: "delivered" });
+    expect(lzReceiveFee()).toBe("5000000");
+  });
+
+  it("does not send lz_receive when the executor is at or below its XLM reserve", async () => {
+    seedProofReceivedInvoice();
+    state.xlmBalance = "5.0000000";
+
+    const result = await retryInvoiceDelivery({ invoiceId: INVOICE_ID, baseUrl: BASE_URL });
+
+    expect(result).toMatchObject({ ok: false, delivered: false, reason: "budget_limited" });
+    expect(result.message).toContain("reserve");
+    expect(state.builtTxs.filter((tx) => tx.method === "lz_receive")).toHaveLength(0);
+    expect(state.sentTxs).toHaveLength(0);
+    expect(fetchMock.mock.calls.some((call) => String(call[0]).endsWith("/api/premium/asset-report"))).toBe(false);
+  });
+
+  it("does not send lz_receive when the daily attempt cap is reached", async () => {
+    seedProofReceivedInvoice();
+    vi.stubEnv("RETRY_DAILY_ATTEMPTS", "1");
+    state.kv.set(
+      "retry_budget",
+      JSON.stringify({
+        day: new Date().toISOString().slice(0, 10),
+        attempts: 1,
+        spentStroops: "0",
+      }),
+    );
+
+    const result = await retryInvoiceDelivery({ invoiceId: INVOICE_ID, baseUrl: BASE_URL });
+
+    expect(result).toMatchObject({ ok: false, delivered: false, reason: "budget_limited" });
+    expect(result.message).toContain("Daily retry attempt limit");
+    expect(state.builtTxs.filter((tx) => tx.method === "lz_receive")).toHaveLength(0);
+    expect(state.sentTxs).toHaveLength(0);
   });
 
   it("falls back to the base fee when fee stats fail", async () => {

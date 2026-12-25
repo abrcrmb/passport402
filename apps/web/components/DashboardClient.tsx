@@ -26,6 +26,40 @@ interface Health {
     low: boolean;
     error: string | null;
   };
+  retryGuard: {
+    ok: boolean;
+    configured: boolean;
+    reason: string | null;
+    message: string | null;
+    maxFeeXlm: string;
+    reserveXlm: string;
+    dailySpendXlm: string;
+    spentXlm: string;
+    remainingSpendXlm: string;
+    maxNextFeeXlm: string;
+    attempts: number;
+    dailyMaxAttempts: number;
+    day: string;
+  };
+  backgroundRetry: {
+    enabled: boolean;
+    configured: boolean;
+    intervalMs: number;
+    windowSeconds: number;
+    maxAttempts: number;
+    maxPerSweep: number;
+    minSpacingSeconds: number;
+    lastSweep: {
+      atIso: string;
+      ran: boolean;
+      skipped: string | null;
+      scanned: number;
+      candidates: number;
+      attempted: number;
+      served: number;
+      message: string | null;
+    } | null;
+  };
   checks: { ethFloatOk: boolean; vaultOk: boolean; peersOk: boolean; agentFundsOk: boolean };
   errors: string[];
 }
@@ -415,6 +449,90 @@ export default function DashboardClient() {
                   ? health.retryExecutor.configured
                     ? `${short(health.retryExecutor.address)} pays lz_receive retries. Warn below 5 XLM.`
                     : (health.retryExecutor.error ?? "STELLAR_RETRY_SECRET is not set. Server retry is off.")
+                  : "—"}
+              </span>
+            </article>
+            <article className="health-card">
+              <span className="k">
+                Retry spend guard
+                <span
+                  className={`status-tag ${
+                    health
+                      ? !health.retryGuard.configured
+                        ? ""
+                        : health.retryGuard.ok
+                          ? "ok"
+                          : "bad"
+                      : ""
+                  }`}
+                >
+                  {health
+                    ? !health.retryGuard.configured
+                      ? "Off"
+                      : health.retryGuard.ok
+                        ? "OK"
+                        : "Limited"
+                    : "…"}
+                </span>
+              </span>
+              <span className="v">
+                {health && health.retryGuard.configured
+                  ? `${health.retryGuard.remainingSpendXlm} XLM left today`
+                  : "—"}
+              </span>
+              <span className="sub">
+                {health
+                  ? health.retryGuard.message ??
+                    `Max fee ${health.retryGuard.maxFeeXlm} XLM per retry, reserve ${health.retryGuard.reserveXlm} XLM, daily cap ${health.retryGuard.dailySpendXlm} XLM. ${health.retryGuard.attempts} of ${health.retryGuard.dailyMaxAttempts} attempts used (${health.retryGuard.day} UTC).`
+                  : "—"}
+              </span>
+            </article>
+            <article className="health-card">
+              <span className="k">
+                Background retry
+                <span
+                  className={`status-tag ${
+                    health
+                      ? !health.backgroundRetry.enabled || !health.backgroundRetry.configured
+                        ? ""
+                        : health.backgroundRetry.lastSweep?.ran
+                          ? "ok"
+                          : ""
+                      : ""
+                  }`}
+                >
+                  {health
+                    ? !health.backgroundRetry.enabled
+                      ? "Off"
+                      : !health.backgroundRetry.configured
+                        ? "Off"
+                        : health.backgroundRetry.lastSweep?.ran
+                          ? "OK"
+                          : "Idle"
+                    : "…"}
+                </span>
+              </span>
+              <span className="v">
+                {health && health.backgroundRetry.enabled
+                  ? `Every ${Math.round(health.backgroundRetry.intervalMs / 1000)} s`
+                  : "—"}
+              </span>
+              <span className="sub">
+                {health
+                  ? !health.backgroundRetry.enabled
+                    ? "BACKGROUND_RETRY=0."
+                    : !health.backgroundRetry.configured
+                      ? "STELLAR_RETRY_SECRET is not set. Background retry is off."
+                      : health.backgroundRetry.lastSweep
+                        ? `Last sweep ${health.backgroundRetry.lastSweep.atIso}: ${
+                            health.backgroundRetry.lastSweep.ran
+                              ? `${health.backgroundRetry.lastSweep.attempted} attempted, ${health.backgroundRetry.lastSweep.served} served.`
+                              : `skipped (${health.backgroundRetry.lastSweep.skipped ?? "unknown"}).` +
+                                (health.backgroundRetry.lastSweep.message
+                                  ? ` ${health.backgroundRetry.lastSweep.message}`
+                                  : "")
+                          }`
+                        : `No sweep recorded yet. Up to ${health.backgroundRetry.maxPerSweep} invoices per sweep, ${health.backgroundRetry.maxAttempts} attempts per invoice, ${Math.round(health.backgroundRetry.windowSeconds / 60)} min window.`
                   : "—"}
               </span>
             </article>
