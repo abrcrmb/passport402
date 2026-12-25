@@ -122,7 +122,7 @@ Full trust model and limits: [security note](docs/security.md).
 - **Operator-run, not trustless.** The vault and the ETH float are operator-funded. The owner has pause, peer, options, withdrawal and cap powers. The operator also pays the LayerZero delivery fee and, on a manual retry, the Stellar fee.
 - **Stellar testnet fee surges break automatic delivery.** On Dec 22, 2026 the Stellar testnet fee surge made the LayerZero executor simulation fail at the 2M, 100M, 200M and 350M gas options (`Gas limit exceeded: simulated … stroops > profiled … stroops`). Each failed delivery left the invoice `proof_received` and its 0.25 USDC in the router until the owner manually called `lz_receive` (four manual retries: 7.52, 14.46, 20.38 and 23.78 XLM in Stellar fees). The owner raised the option to 700M gas, which raises the LayerZero fee to about 0.00647 ETH per payment, and topped up the float with faucet ETH. The four real retries during the surge were done by hand with the Stellar CLI; [`scripts/retry-lz.ts`](scripts/retry-lz.ts) (`npm run retry-lz -- --invoice <invoiceId>` or `--tx <arbTxHash>`) now does the same verification and `lz_receive` call in one command. A stuck invoice can always be settled by the owner, but that needs the owner key, XLM for the fee and operator action. The script is tested on delivered messages and in a local simulation (mock Scan API and stub `stellar` CLI); it has not yet delivered a real new stuck testnet message.
 - **Contract verification is partial.** `PassportRouter` is verified on Sourcify (exact match). `PassportSettlement` is not source-verified (Stellar CLI 25.1.0 and 30.1.0 have no verify command; the fetched WASM hash is in the verification section above).
-- **Not all planned tooling exists.** There is no `scripts/build-options.ts` helper and no `npm run demo` one-command script in this repository yet. Tests are run with `npm test` (Vitest, 64 tests in `packages/sdk` and `apps/web`), `npm run typecheck` and `npm run build`; the GitHub Actions workflows run on pushes to `main` and on pull requests: [`.github/workflows/ci.yml`](.github/workflows/ci.yml) runs `npm test`, `npm run typecheck` and `npm run build` on Node 22; [`.github/workflows/contracts.yml`](.github/workflows/contracts.yml) runs `forge fmt --check`, `forge test`, `cargo fmt -p passport-settlement --check` and `cargo test -p passport-settlement` (Rust 1.91.0). CI does not run the testnet checks.
+- **Not all planned tooling exists.** There is no `scripts/build-options.ts` helper and no `npm run demo` one-command script in this repository yet. Tests are run with `npm test` (Vitest, 65 tests in `packages/sdk` and `apps/web`), `npm run typecheck` and `npm run build`; the GitHub Actions workflows run on pushes to `main` and on pull requests: [`.github/workflows/ci.yml`](.github/workflows/ci.yml) runs `npm test`, `npm run typecheck` and `npm run build` on Node 22; [`.github/workflows/contracts.yml`](.github/workflows/contracts.yml) runs `forge fmt --check`, `forge test`, `cargo fmt -p passport-settlement --check` and `cargo test -p passport-settlement` (Rust 1.91.0). CI does not run the testnet checks.
 - **No stretch features.** Batching, a no-change proxy, CCTP refill, Ethereum Sepolia as a second EVM chain, and gasless permits are not built. One message carries one invoice. The app uses a single Next.js process and a local SQLite file.
 - **Hosted demo limits.** The hosted demo button runs one flow at a time with a 20 s cooldown, `DEMO_DAILY_RUNS` runs per UTC day in total (default 100; the live host sets 14, which matches the funded float and vault: 14 runs cost about 0.0906 ETH and 3.5 USDC, see [`docs/evidence.md`](docs/evidence.md)) and `DEMO_IP_DAILY_RUNS` runs per client address (default 3; only a hash is stored). The client address comes from the edge-set `X-Real-IP` header (Railway overwrites it and `X-Forwarded-For` on every public request), with `X-Forwarded-For` only as a fallback. The host name comes from `PUBLIC_URL` (not the `Host` header), and a hosted demo POST must carry the matching `Origin` header. It pauses when the agent has less than 0.25 USDC or no ETH, when the float falls below 0.005 ETH or when the vault holds less than 0.25 USDC. The seller API prunes unpaid invoice rows older than 15 minutes and returns `429` when more than 60 new invoices are created in 60 seconds. A LayerZero delivery failure does not pause the button: the run reports the failure. If the client times out while the payment is proven, the server tries one retry and shows a pending state with the receipt Retry delivery button.
 - **The vault drops with each demo run.** Every settled payment moves 0.25 USDC out of the vault. `npm run doctor` warns below 10 USDC and fails below 5 USDC. Run `npm run fund` to top the vault back up to 10 USDC from the Stellar owner's USDC; it moved 2.25 USDC on 2026-12-22 (Stellar tx [`02abca79…`](https://stellar.expert/explorer/testnet/tx/02abca7946c4533c6a8b8d56fb9cc07f398339f17f1a6392c9ded97ffe6e7da7), vault 7.75 -> 10 USDC) and 0.25 USDC after the clean-clone e2e run (Stellar tx [`b6df8ec8…`](https://stellar.expert/explorer/testnet/tx/b6df8ec83203d1c4c59c62271330bd5138e12138b181d48f980396ff22871f52), vault 9.75 -> 10 USDC). On 2026-12-25 the owner moved 5.5 USDC into the vault (Stellar tx [`7e84c23a…`](https://stellar.expert/explorer/testnet/tx/7e84c23a5a14c13c38930daab5494b7f0068aa25220771a277408ede05e3da66), vault 9.5 -> 15 USDC); after the two 2026-12-25 e2e runs it holds 14.5 USDC, so the live cap of 14 runs leaves 11 USDC.
@@ -138,7 +138,7 @@ These steps need only Node `>= 22.12` and npm. They use the deployed testnet con
 git clone https://github.com/abrcrmb/passport402.git
 cd passport402
 npm install
-npm test                                        # 8 files, 64 tests
+npm test                                        # 8 files, 65 tests
 npm run typecheck
 npm run doctor -- --remote https://passport402.up.railway.app   # 8 checks, no keys
 ```
@@ -181,7 +181,8 @@ Environment variables (names only; never commit values; copy `.env.example` to `
 
 - `DEMO_AGENT_PRIVATE_KEY` (Arbitrum Sepolia key for the demo agent; needed by `doctor`, `e2e`, `fund`, `gate:pay` and the web app)
 - `DEPLOYER_PRIVATE_KEY` (Arbitrum Sepolia key of the router owner/deployer; needed by deploy, `set-peers`, `fund` and web3 owner actions)
-- `STELLAR_DEPLOY_SECRET` (Stellar secret of the settlement owner/seller; needed by deploy, `fund`, owner actions and the web app's server-side LayerZero retry)
+- `STELLAR_DEPLOY_SECRET` (Stellar secret of the settlement owner/seller; needed by deploy, `fund`, owner actions and `npm run retry-lz`; not needed by the hosted web server)
+- `STELLAR_RETRY_SECRET` (Stellar secret of the dedicated retry executor account; used only by the web server for `lz_receive` retries. The account needs a small XLM balance and has no owner powers. See [Set up the hosted retry executor](#set-up-the-hosted-retry-executor))
 - `ARBITRUM_RPC_URL`, `STELLAR_RPC_URL` (optional overrides)
 - `OPERATOR_STELLAR_SECRET` (optional separate seller/operator Stellar key for `fund`)
 - `DATA_DIR` (SQLite directory; defaults to `./data`), `PORT`, `PUBLIC_URL`, `E2E_TIMEOUT_MS` (default `180000`)
@@ -203,14 +204,57 @@ Add `--dry-run` to stop after step 3. The signer is `STELLAR_DEPLOY_SECRET` (the
 
 **Server retry and receipt button (no second payment).** The web app has two server-side retry paths for an invoice whose status is `proof_received`:
 
-- When a hosted demo run times out after 120 s, `POST /api/demo/run` checks LayerZero Scan and EndpointV2 `inbound_payload_hash` for the invoice's `baseTx`, sends `lz_receive` from the settlement owner if the message is verified, waits for `is_paid`, then calls the seller API with the same payment proof and returns the report. If delivery or serving cannot finish, the response has `pending: true` and the dashboard shows a delivery-delayed panel with the receipt and explorer links instead of a raw error.
+- When a hosted demo run times out after 120 s, `POST /api/demo/run` checks LayerZero Scan and EndpointV2 `inbound_payload_hash` for the invoice's `baseTx`, sends `lz_receive` from the dedicated retry executor if the message is verified, waits for `is_paid`, then calls the seller API with the same payment proof and returns the report. If delivery or serving cannot finish, the response has `pending: true` and the dashboard shows a delivery-delayed panel with the receipt and explorer links instead of a raw error.
 - The receipt page shows a **Retry delivery** button for a `proof_received` invoice. It posts to `POST /api/passport/receipt/<invoiceId>/retry`, which runs the same verify -> `lz_receive` -> `is_paid` -> serve steps. A served invoice returns `already_paid`; an unpaid or unknown invoice is not sent.
 
-Both paths are in `apps/web/lib/retry-delivery.ts` and use the Stellar SDK directly (no `stellar` CLI on the host). They need `STELLAR_DEPLOY_SECRET` in the server environment (testnet owner key, server secret, never sent to the browser) and the owner's XLM for the Stellar fee. The `lz_receive` fee bid is `max(100 stroops, sorobanInclusionFee.max)` from RPC fee stats, capped at 5,000 XLM, so a retry can be included during a Stellar fee surge. If the key is not set, the routes return a clear "server retry is not configured" message and `npm run retry-lz` remains the manual fallback.
+Both paths are in `apps/web/lib/retry-delivery.ts` and use the Stellar SDK directly (no `stellar` CLI on the host). They need `STELLAR_RETRY_SECRET` in the server environment (a dedicated testnet executor key with limited XLM, server secret, never sent to the browser). The hosted server does not hold the settlement owner key. The executor has no owner powers: the OApp `lz_receive` requires only the executor's own auth and the configured peer check, so the executor can only deliver verified Passport 402 messages. If the server is compromised, the direct loss is limited to the executor's XLM balance. The `lz_receive` fee bid is `max(100 stroops, sorobanInclusionFee.max)` from RPC fee stats, capped at 5,000 XLM, so a retry can be included during a Stellar fee surge. The limited account balance is the real spend cap. If the key is not set, the routes return a clear "server retry is not configured" message and `npm run retry-lz` with the owner key remains the manual fallback.
+
+### Set up the hosted retry executor
+
+The hosted retry executor is a separate Stellar testnet account. It is not the owner or seller, holds no USDC and has no contract powers. It only pays XLM for `lz_receive` retries. In this deployment it holds 25 XLM. With normal retries around 0.0176 XLM, that covers about 1,400 retries; at the Dec 22 peak surge fee of 23.78 XLM it covers about one retry. Top it up in small amounts when needed.
+
+1. Generate a new keypair and save the secret as `STELLAR_RETRY_SECRET` without printing it:
+
+   ```bash
+   set -a; . ./.env.local; set +a
+   node --input-type=module <<'NODE'
+   import { Keypair } from "@stellar/stellar-sdk";
+   import fs from "node:fs";
+   const kp = Keypair.random();
+   fs.appendFileSync(".env.local", `\nSTELLAR_RETRY_SECRET=${kp.secret()}\n`);
+   console.log("retry executor public key:", kp.publicKey());
+   NODE
+   ```
+
+2. Create and fund the account with a small XLM amount (25 XLM here) from the settlement owner account. The owner pays the network fee for this transaction:
+
+   ```bash
+   set -a; . ./.env.local; set +a
+   node --input-type=module <<'NODE'
+   import { Horizon, Keypair, Networks, Operation, TransactionBuilder, BASE_FEE } from "@stellar/stellar-sdk";
+   const owner = Keypair.fromSecret(process.env.STELLAR_DEPLOY_SECRET);
+   const retry = Keypair.fromSecret(process.env.STELLAR_RETRY_SECRET);
+   const server = new Horizon.Server("https://horizon-testnet.stellar.org");
+   const account = await server.loadAccount(owner.publicKey());
+   const tx = new TransactionBuilder(account, { fee: BASE_FEE, networkPassphrase: Networks.TESTNET })
+     .addOperation(Operation.createAccount({ destination: retry.publicKey(), startingBalance: "25" }))
+     .setTimeout(60)
+     .build();
+   tx.sign(owner);
+   const result = await server.submitTransaction(tx);
+   console.log("funded", retry.publicKey(), "Stellar tx", result.hash);
+   NODE
+   ```
+
+3. Set the server environment. On Railway, add `STELLAR_RETRY_SECRET` to the web service variables and remove `STELLAR_DEPLOY_SECRET` from that service. For local server retries, put the same name in `.env.local`. Never commit the value or put it in docs. Redeploy the service.
+
+4. Verify the account on Horizon: it holds the small XLM balance, has 0 subentries and one signer (itself). Check the settlement config: `owner` is still the seller account, not the executor. Then call `POST /api/passport/receipt/<servedInvoiceId>/retry` with the site `Origin`; a served invoice must return `{ ok: true, reason: "already_paid", status: "served" }`.
+
+5. To top up, send XLM from the owner account to the executor address (same account, or `Operation.payment` with asset `Asset.native()`). To rotate, generate a new account, fund it, replace `STELLAR_RETRY_SECRET` on the server, redeploy and remove the old variable. If the executor runs out of XLM, server retries fail with a funding error; `npm run retry-lz` with the owner key remains the fallback.
 
 **Test status.** Tested on testnet with delivered messages: `--tx` and `--invoice` (local seller DB) report `Already delivered` and the real Stellar link; `--force --dry-run` on a delivered tx stops at the cleared EndpointV2 hash. Tested with a local simulation (mock LayerZero Scan API plus a stub `stellar` CLI; the real payload, invoice and Stellar `is_paid` read were used): the full verify -> simulate -> send -> `is_paid` -> evidence path passed for `--invoice`, and a payload hash mismatch stopped with `Not sending` and exit 1. The local test is recorded in [`docs/evidence.md`](docs/evidence.md) and is labelled as a simulation. The CLI script has not delivered a real new stuck testnet message; the four real stuck deliveries on 2026-12-22 were done by hand before the script existed.
 
-The server retry module delivered a real stuck testnet message: the old S5 message from Arb tx `0xbc14db0c99013c33abf5d6948819ba26bc11487a1ec33af79be9136ba94e871a` (nonce 1, 0.25 USDC) was settled by `lz_receive` signed by the owner in Stellar tx `1cd3740a20128d2c929888a78f73a1d943d0455b05faa9ab1ce41e9996684423` on 2026-12-25, and `is_paid` became true. The same module returned `already_paid` for a delivered message and `invalid` (no send) for a mismatched expected invoice. The timeout auto-retry and the browser button were not triggered by a real fee surge. Unit tests in `apps/web/__tests__/retry-delivery.test.ts`, `apps/web/__tests__/demo-run-retry.test.ts` and `apps/web/__tests__/retry-route.test.ts` cover the timeout auto-retry, the receipt retry route (same-origin check, invalid id, served and pending results) and a simulated fee surge where the server must call `lz_receive` with an inclusion fee bid, a capped bid, a base-fee fallback, a payload hash mismatch and an already-paid invoice. A local seeded `proof_received` receipt page rendered the Retry delivery button and the local retry API returned `not_verified` for a fake transaction; the live retry route on a served invoice returned `already_paid` and a wrong Origin returned 403. Details are in [`docs/evidence.md`](docs/evidence.md).
+The server retry module delivered a real stuck testnet message: the old S5 message from Arb tx `0xbc14db0c99013c33abf5d6948819ba26bc11487a1ec33af79be9136ba94e871a` (nonce 1, 0.25 USDC) was settled by `lz_receive` signed by the owner in Stellar tx `1cd3740a20128d2c929888a78f73a1d943d0455b05faa9ab1ce41e9996684423` on 2026-12-25, and `is_paid` became true. That delivery used the owner key before the hosted retry moved to the dedicated executor. The hosted retry executor account `GBRD2R6C5RIMJGM5AFCZOBUFEVD5BBRF2DTMRJ2AZVLCG33G5YDDIU3J` was created and funded with 25 XLM on 2026-12-25; after deployment the live retry route returned `already_paid` for a served invoice and a wrong `Origin` returned 403. A live `lz_receive` from the new executor account has not been sent yet because no message was stuck; contract tests cover a separate executor account and non-owner restrictions. The same module returned `already_paid` for a delivered message and `invalid` (no send) for a mismatched expected invoice. The timeout auto-retry and the browser button were not triggered by a real fee surge. Unit tests in `apps/web/__tests__/retry-delivery.test.ts`, `apps/web/__tests__/demo-run-retry.test.ts` and `apps/web/__tests__/retry-route.test.ts` cover the timeout auto-retry, the receipt retry route (same-origin check, invalid id, served and pending results) and a simulated fee surge where the server must call `lz_receive` with an inclusion fee bid, a capped bid, a base-fee fallback, a payload hash mismatch and an already-paid invoice. A local seeded `proof_received` receipt page rendered the Retry delivery button and the local retry API returned `not_verified` for a fake transaction; the live retry route on a served invoice returned `already_paid` and a wrong Origin returned 403. Details are in [`docs/evidence.md`](docs/evidence.md).
 
 ## Repository layout
 
