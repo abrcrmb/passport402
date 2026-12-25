@@ -51,6 +51,7 @@ const VAULT_MIN7 = 50_000_000n; // 5 USDC: below this a pay() can fail
 const VAULT_TARGET7 = 100_000_000n; // 10 USDC: demo target
 const PRICE6 = 250_000n; // 0.25 USDC at 6 dp
 const USDC_SCALE = 10_000_000n; // 7 dp Stellar USDC
+const RETRY_EXECUTOR_WARN_STROOPS = 50_000_000n; // 5 XLM: retry executor balance warning
 
 type Status = "OK" | "WARN" | "FAIL";
 
@@ -260,6 +261,14 @@ async function remoteDoctor(baseUrl: string): Promise<void> {
       vault7?: string;
       peersOk?: boolean;
       agent?: { configured?: boolean; address?: string | null; usdc6?: string; ethWei?: string };
+      retryExecutor?: {
+        configured?: boolean;
+        address?: string | null;
+        xlmStroops?: string;
+        xlm?: string;
+        low?: boolean;
+        error?: string | null;
+      };
       checks?: Record<string, boolean>;
       errors?: string[];
     };
@@ -304,6 +313,27 @@ async function remoteDoctor(baseUrl: string): Promise<void> {
       "hosted demo agent",
       `${health.agent?.address ?? "not configured"}: ${trim(agentUsdc, 6, 2)} USDC (needs 0.25), ${trim(agentEth, 18, 6)} ETH (needs > 0)`,
     );
+    const executor = health.retryExecutor;
+    if (!executor || !executor.configured) {
+      record(
+        "WARN",
+        "hosted retry executor",
+        executor?.error ?? "STELLAR_RETRY_SECRET is not set; server retry is off (manual retry-lz still works)",
+      );
+    } else if (executor.error) {
+      record(
+        "WARN",
+        "hosted retry executor",
+        `${executor.address ?? "unknown"}: balance read failed: ${executor.error}`,
+      );
+    } else {
+      const xlmStroops = BigInt(executor.xlmStroops ?? "0");
+      record(
+        xlmStroops < RETRY_EXECUTOR_WARN_STROOPS ? "WARN" : "OK",
+        "hosted retry executor",
+        `${executor.address ?? "unknown"}: ${trim(xlmStroops, 7, 3)} XLM (warn < 5); pays lz_receive retries from a limited account${xlmStroops < RETRY_EXECUTOR_WARN_STROOPS ? "; top up the executor with XLM" : ""}`,
+      );
+    }
   } catch (error) {
     record("FAIL", "hosted health", errorText(error));
   }

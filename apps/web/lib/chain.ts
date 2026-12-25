@@ -1,4 +1,5 @@
 /** Server-side health reads for the dashboard, health route and demo pre-checks. */
+import { Keypair } from "@stellar/stellar-sdk";
 import { createPublicClient, http } from "viem";
 import { arbitrumSepolia } from "viem/chains";
 import { privateKeyToAccount } from "viem/accounts";
@@ -34,6 +35,14 @@ export interface Health {
     usdc6: string;
     ethWei: string;
   };
+  retryExecutor: {
+    configured: boolean;
+    address: string | null;
+    xlmStroops: string;
+    xlm: string;
+    low: boolean;
+    error: string | null;
+  };
   checks: {
     ethFloatOk: boolean;
     vaultOk: boolean;
@@ -46,6 +55,7 @@ export interface Health {
 const ETH_FLOAT_MIN_WEI = 5_000_000_000_000_000n; // 0.005 ETH
 const VAULT_WARN7 = 50_000_000n; // 5 USDC
 const PRICE6 = 250_000n;
+const RETRY_EXECUTOR_WARN_STROOPS = 50_000_000n; // 5 XLM
 
 let deploymentCache: Deployment | null = null;
 
@@ -66,16 +76,50 @@ export function getDemoAgent(): { address: Hex; privateKey: Hex } | null {
   return { address: account.address, privateKey: key as Hex };
 }
 
+/** Dedicated retry executor public key from STELLAR_RETRY_SECRET. Never returns the secret. */
+function readRetryExecutorKey(): { address: string | null; error: string | null } {
+  const secret = process.env.STELLAR_RETRY_SECRET;
+  if (!secret) return { address: null, error: null };
+  try {
+    return { address: Keypair.fromSecret(secret).publicKey(), error: null };
+  } catch {
+    return { address: null, error: "STELLAR_RETRY_SECRET is not a valid Stellar secret key." };
+  }
+}
+
+function xlmToStroops(text: string): bigint {
+  const match = /^(\d+)(?:\.(\d{1,7}))?$/.exec(text.trim());
+  if (!match) throw new Error("Horizon returned an invalid XLM balance.");
+  const frac = (match[2] ?? "").padEnd(7, "0");
+  return BigInt(match[1] ?? "0") * 10_000_000n + BigInt(frac);
+}
+
+async function readXlmBalance(address: string): Promise<bigint> {
+  const horizon = (process.env.HORIZON_URL || "https://horizon-testnet.stellar.org").replace(/\/+$/, "");
+  const response = await fetch(`${horizon}/accounts/${address}`, {
+    headers: { accept: "application/json" },
+    cache: "no-store",
+    signal: AbortSignal.timeout(8_000),
+  });
+  if (!response.ok) throw new Error(`Horizon account request failed (HTTP ${response.status}).`);
+  const payload = (await response.json().catch(() => ({}))) as {
+    balances?: { asset_type?: string; balance?: string }[];
+  };
+  const native = payload.balances?.find((balance) => balance.asset_type === "native");
+  return xlmToStroops(native?.balance ?? "0");
+}
+
 export async function getHealth(): Promise<Health> {
   const deployment = getDeployment();
   const router = deployment.arbitrumSepolia.router;
   const errors: string[] = [];
   const rpcUrl = arbRpcUrl(deployment);
   const agent = getDemoAgent();
+  const retryKey = readRetryExecutorKey();
   const publicClient = createPublicClient({ chain: arbitrumSepolia, transport: http(rpcUrl) });
   const reader = createStellarReaderFromDeployment(deployment, deployment.stellar.seller);
 
-  const [ethFloatRes, collectedRes, vaultRes, peerRes, agentUsdcRes, agentEthRes] =
+  const [ethFloatRes, collectedRes, vaultRes, peerRes, agentUsdcRes, agentEthRes, retryXlmRes] =
     await Promise.allSettled([
       readEthFloat(router, rpcUrl),
       readUsdcCollected(router, rpcUrl),
@@ -83,6 +127,7 @@ export async function getHealth(): Promise<Health> {
       readStellarPeer(router, rpcUrl),
       agent ? readUsdcBalance(deployment.arbitrumSepolia.usdc, agent.address, rpcUrl) : Promise.resolve(0n),
       agent ? publicClient.getBalance({ address: agent.address }) : Promise.resolve(0n),
+      retryKey.address ? readXlmBalance(retryKey.address) : Promise.resolve(0n),
     ]);
 
   const valueOr = <T>(result: PromiseSettledResult<T>, fallback: T, label: string): T => {
@@ -101,6 +146,17 @@ export async function getHealth(): Promise<Health> {
   const ethFloatOk = ethFloat >= ETH_FLOAT_MIN_WEI;
   const vaultOk = vault >= VAULT_WARN7;
   const agentFundsOk = agent !== null && agentUsdc >= PRICE6 && agentEth > 0n;
+  let retryXlm = 0n;
+  let retryError = retryKey.error;
+  if (retryKey.address) {
+    if (retryXlmRes.status === "fulfilled") {
+      retryXlm = retryXlmRes.value;
+    } else {
+      retryError = retryXlmRes.reason instanceof Error ? retryXlmRes.reason.message : String(retryXlmRes.reason);
+    }
+  }
+  const retryLow =
+    retryKey.address !== null && retryError === null && retryXlm < RETRY_EXECUTOR_WARN_STROOPS;
 
   return {
     ok: errors.length === 0 && peersOk && ethFloatOk && vaultOk && agentFundsOk,
@@ -119,6 +175,14 @@ export async function getHealth(): Promise<Health> {
       address: agent?.address ?? null,
       usdc6: agentUsdc.toString(),
       ethWei: agentEth.toString(),
+    },
+    retryExecutor: {
+      configured: retryKey.address !== null,
+      address: retryKey.address,
+      xlmStroops: retryXlm.toString(),
+      xlm: formatUnits(retryXlm, 7, 3),
+      low: retryLow,
+      error: retryError,
     },
     checks: { ethFloatOk, vaultOk, peersOk, agentFundsOk },
     errors,

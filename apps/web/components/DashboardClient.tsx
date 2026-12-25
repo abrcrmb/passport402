@@ -18,6 +18,14 @@ interface Health {
   vault7: string;
   peersOk: boolean;
   agent: { configured: boolean; address: string | null; usdc6: string; ethWei: string };
+  retryExecutor: {
+    configured: boolean;
+    address: string | null;
+    xlmStroops: string;
+    xlm: string;
+    low: boolean;
+    error: string | null;
+  };
   checks: { ethFloatOk: boolean; vaultOk: boolean; peersOk: boolean; agentFundsOk: boolean };
   errors: string[];
 }
@@ -375,6 +383,40 @@ export default function DashboardClient() {
               </span>
               <span className="v">{health ? (health.checks.peersOk ? "Linked" : "Broken") : "—"}</span>
               <span className="sub">Stellar settlement peer on the Arbitrum router.</span>
+            </article>
+            <article className="health-card">
+              <span className="k">
+                Retry executor
+                <span
+                  className={`status-tag ${
+                    health
+                      ? !health.retryExecutor.configured
+                        ? ""
+                        : health.retryExecutor.error || health.retryExecutor.low
+                          ? "bad"
+                          : "ok"
+                      : ""
+                  }`}
+                >
+                  {health
+                    ? !health.retryExecutor.configured
+                      ? "Off"
+                      : health.retryExecutor.error
+                        ? "Error"
+                        : health.retryExecutor.low
+                          ? "Low"
+                          : "OK"
+                    : "…"}
+                </span>
+              </span>
+              <span className="v">{health && health.retryExecutor.configured ? `${health.retryExecutor.xlm} XLM` : "—"}</span>
+              <span className="sub">
+                {health
+                  ? health.retryExecutor.configured
+                    ? `${short(health.retryExecutor.address)} pays lz_receive retries. Warn below 5 XLM.`
+                    : (health.retryExecutor.error ?? "STELLAR_RETRY_SECRET is not set. Server retry is off.")
+                  : "—"}
+              </span>
             </article>
           </div>
           {health && health.errors.length > 0 ? (
