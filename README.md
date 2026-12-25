@@ -21,7 +21,7 @@ The hosted demo runs the dashboard, the seller API (`/api/premium/asset-report`,
 - Duplicate invoice: `pay()` reverts with `InvoiceUsed`; `used(invoiceId)` is true on Arbitrum. Stellar `payment[invoiceId]` is single-use too.
 - Idempotent paid retry: the same proof returns `200` with the same body and no new payment.
 - Wrong proof: an unknown invoice returns `402`; a proof for an unpaid invoice returns `202` and its receipt says `proof_received` with no payload. It is never served.
-- Receipts: `/api/passport/receipt/<invoiceId>` returns `status`, `baseTx`, `lzGuid`, `stellarTx`, the three explorer links and the payload.
+- Receipts: `/api/passport/receipt/<invoiceId>` returns `status`, `baseTx`, `lzGuid`, `stellarTx`, the three explorer links and the payload. When an older row has no `lzGuid` or `stellarTx`, the receipt path fills it before returning: `lzGuid` from LayerZero Scan by `baseTx` (`/v1/messages/tx/<baseTx>`, checked against the router, EIDs and source tx, then stored in SQLite) and `stellarTx` from the settlement contract event. The receipt page omits the LayerZero GUID row when no GUID is available.
 - SDK: `@passport402/sdk` (codec, x402 challenge helpers, EVM and Stellar readers, seller middleware, SQLite store, `passportFetch` client, `passport-fetch` CLI).
 - Health check: `npm run doctor` (local) and `npm run doctor -- --remote <url>` (hosted).
 - End-to-end test: `npm run e2e` runs the full flow and appends proof to `docs/evidence.md` and a measured row to `docs/cost-latency.md`.

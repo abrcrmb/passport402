@@ -4,7 +4,7 @@ import { SiteFooter, SiteHeader } from "@/components/SiteHeader";
 import { getInvoiceDb } from "@/lib/db";
 import { isoTime, shortHex } from "@/lib/format";
 import { links } from "@/lib/links";
-import { backfillStellarTx, buildReceipt } from "@/lib/receipt";
+import { buildReceipt, prepareReceipt } from "@/lib/receipt";
 
 export const dynamic = "force-dynamic";
 
@@ -30,7 +30,7 @@ export default async function ReceiptPage({ params }: { params: Promise<{ invoic
 
   if (!invoice) notFound();
 
-  const receipt = buildReceipt(await backfillStellarTx(invoice));
+  const receipt = buildReceipt(await prepareReceipt(invoice));
   const amount = `${(Number(receipt.amount6) / 1_000_000).toFixed(2)} USDC`;
 
   return (
@@ -86,10 +86,12 @@ export default async function ReceiptPage({ params }: { params: Promise<{ invoic
                   <span className="k">Arbitrum tx</span>
                   <span className="v">{receipt.baseTx ?? "Not recorded"}</span>
                 </div>
-                <div className="kv">
-                  <span className="k">LayerZero GUID</span>
-                  <span className="v">{receipt.lzGuid ?? "Not recorded"}</span>
-                </div>
+                {receipt.lzGuid ? (
+                  <div className="kv">
+                    <span className="k">LayerZero GUID</span>
+                    <span className="v">{receipt.lzGuid}</span>
+                  </div>
+                ) : null}
                 <div className="kv">
                   <span className="k">Stellar tx</span>
                   <span className="v">{receipt.stellarTx ?? "Not recorded (settled state is read from the contract)"}</span>
