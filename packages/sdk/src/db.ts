@@ -124,6 +124,10 @@ export function openInvoiceDb(path: string = ":memory:"): InvoiceDatabase {
     mkdirSync(dirname(path), { recursive: true });
   }
   const db = new DatabaseSync(path);
+  // Next.js build workers can import several routes at the same time. Each
+  // opens the same file and runs the schema; wait for the lock instead of
+  // failing the build with "database is locked".
+  db.exec("PRAGMA busy_timeout = 10000;");
   db.exec(SCHEMA);
 
   const insertStmt = db.prepare(
