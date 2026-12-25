@@ -5,7 +5,8 @@ import {
   setDemoRunning,
   getHealth,
 } from "@/lib/chain";
-import { runDemoCall } from "@/lib/demo-agent";
+import { PassportTimeoutError, runDemoCall } from "@/lib/demo-agent";
+import { retryInvoiceDelivery } from "@/lib/retry-delivery";
 import { getInvoiceDb } from "@/lib/db";
 import {
   clientIpOf,
@@ -157,17 +158,82 @@ export async function POST(request: Request): Promise<Response> {
         { status: 502 },
       );
     } catch (error) {
+      const message = error instanceof Error ? error.message : String(error);
+      const timedOut = error instanceof PassportTimeoutError;
+      const invoiceId = (error as { invoiceId?: string }).invoiceId?.toLowerCase() ?? null;
+      const baseTx = (error as { baseTx?: string }).baseTx?.toLowerCase() ?? null;
+
+      // The payment proof reached the seller (status proof_received) but the
+      // LayerZero message is late, usually because of a Stellar fee surge.
+      // Try to deliver it from the server and serve the report, no second pay.
+      let retry = null;
+      if (timedOut && invoiceId) {
+        retry = await retryInvoiceDelivery({
+          invoiceId,
+          baseUrl: publicUrl() || requestOrigin,
+          waitForVerificationMs: 8_000,
+        });
+        if (retry.served) {
+          const doneAt = unixNow();
+          db.kvSet("demo_last_run_at", String(doneAt));
+          db.insertDemoRun({ at: doneAt, invoiceId, status: "ok" });
+          return Response.json({
+            ok: true,
+            recovered: true,
+            status: 200,
+            invoiceId,
+            baseTx: retry.baseTx ?? baseTx,
+            stellarTx: retry.stellarTx ?? null,
+            lzGuid: retry.lzGuid ?? null,
+            links: retry.links,
+            body: retry.body,
+          });
+        }
+      }
+
       const finishedAt = unixNow();
       db.kvSet("demo_last_run_at", String(finishedAt));
-      const message = error instanceof Error ? error.message : String(error);
-      db.insertDemoRun({ at: finishedAt, status: "failed", error: message.slice(0, 300) });
-      const receipt = (error as { invoiceId?: string }).invoiceId;
+      const pending = timedOut && Boolean(invoiceId);
+      const recordError = (retry?.message ?? message).slice(0, 300);
+      db.insertDemoRun({
+        at: finishedAt,
+        invoiceId,
+        status: pending ? "pending" : "failed",
+        error: recordError,
+      });
+      const linkSet = invoiceId
+        ? {
+            receipt: links.receiptApi(invoiceId),
+            receiptPage: links.receiptPage(invoiceId),
+            ...(baseTx ? { base: links.arbTx(baseTx), lzScan: links.lzScan(baseTx) } : {}),
+            ...(retry?.stellarTx ? { stellar: links.stellarTx(retry.stellarTx) } : {}),
+          }
+        : null;
+      if (pending) {
+        return Response.json(
+          {
+            ok: false,
+            pending: true,
+            status: "pending",
+            error:
+              "Payment was sent on Arbitrum and is waiting for Stellar delivery. Do not pay again. Open the receipt and choose Retry delivery to settle this same invoice.",
+            invoiceId,
+            baseTx,
+            links: linkSet,
+            retry: retry
+              ? { reason: retry.reason, message: retry.message, delivered: retry.delivered }
+              : null,
+          },
+          { status: 502, headers: { "cache-control": "no-store" } },
+        );
+      }
       return Response.json(
         {
           ok: false,
           error: message,
-          invoiceId: receipt ?? null,
-          links: receipt ? { receipt: links.receiptApi(receipt), receiptPage: links.receiptPage(receipt) } : null,
+          invoiceId,
+          baseTx,
+          links: linkSet,
         },
         { status: 502 },
       );

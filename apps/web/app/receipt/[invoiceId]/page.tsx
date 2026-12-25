@@ -1,5 +1,6 @@
 import Link from "next/link";
 import { notFound } from "next/navigation";
+import RetryDeliveryButton from "@/components/RetryDeliveryButton";
 import { SiteFooter, SiteHeader } from "@/components/SiteHeader";
 import { getInvoiceDb } from "@/lib/db";
 import { isoTime, shortHex } from "@/lib/format";
@@ -19,7 +20,7 @@ function statusTitle(status: string): string {
 function statusNote(status: string): string {
   if (status === "served") return "The API returned the report after Stellar confirmed the payment.";
   if (status === "paid") return "Payment arrived on Arbitrum. Waiting for Stellar settlement.";
-  if (status === "proof_received") return "The router verified the payment proof. Waiting for Stellar to settle.";
+  if (status === "proof_received") return "The payment is proven on Arbitrum, but LayerZero delivery to Stellar is delayed. Do not pay again. Retry delivery for this same invoice, or run npm run retry-lz -- --invoice <invoiceId> on the server.";
   if (status === "failed") return "The API did not return the report for this invoice.";
   return "The API returned HTTP 402 for this request. No payment arrived.";
 }
@@ -50,6 +51,8 @@ export default async function ReceiptPage({ params }: { params: Promise<{ invoic
                   <p>{statusNote(receipt.status)}</p>
                 </div>
               </div>
+
+              {receipt.status === "proof_received" ? <RetryDeliveryButton invoiceId={receipt.invoiceId} /> : null}
 
               <div className="kv-list">
                 <div className="kv">

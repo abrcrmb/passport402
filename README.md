@@ -181,7 +181,7 @@ Environment variables (names only; never commit values; copy `.env.example` to `
 
 - `DEMO_AGENT_PRIVATE_KEY` (Arbitrum Sepolia key for the demo agent; needed by `doctor`, `e2e`, `fund`, `gate:pay` and the web app)
 - `DEPLOYER_PRIVATE_KEY` (Arbitrum Sepolia key of the router owner/deployer; needed by deploy, `set-peers`, `fund` and web3 owner actions)
-- `STELLAR_DEPLOY_SECRET` (Stellar secret of the settlement owner/seller; needed by deploy, `fund` and owner actions)
+- `STELLAR_DEPLOY_SECRET` (Stellar secret of the settlement owner/seller; needed by deploy, `fund`, owner actions and the web app's server-side LayerZero retry)
 - `ARBITRUM_RPC_URL`, `STELLAR_RPC_URL` (optional overrides)
 - `OPERATOR_STELLAR_SECRET` (optional separate seller/operator Stellar key for `fund`)
 - `DATA_DIR` (SQLite directory; defaults to `./data`), `PORT`, `PUBLIC_URL`, `E2E_TIMEOUT_MS` (default `180000`)
@@ -201,7 +201,16 @@ Environment variables (names only; never commit values; copy `.env.example` to `
 
 Add `--dry-run` to stop after step 3. The signer is `STELLAR_DEPLOY_SECRET` (the settlement owner) and it needs XLM for the fee. The script never prints a secret. `--scan-api`, `--horizon-url` and `LZ_SCAN_API_URL` / `HORIZON_URL` exist for local tests.
 
-**Test status.** Tested on testnet with delivered messages: `--tx` and `--invoice` (local seller DB) report `Already delivered` and the real Stellar link; `--force --dry-run` on a delivered tx stops at the cleared EndpointV2 hash. Tested with a local simulation (mock LayerZero Scan API plus a stub `stellar` CLI; the real payload, invoice and Stellar `is_paid` read were used): the full verify -> simulate -> send -> `is_paid` -> evidence path passed for `--invoice`, and a payload hash mismatch stopped with `Not sending` and exit 1. The local test is recorded in [`docs/evidence.md`](docs/evidence.md) and is labelled as a simulation. The script has not yet delivered a real new stuck testnet message; the four real stuck deliveries on 2026-12-22 were done by hand before the script existed.
+**Server retry and receipt button (no second payment).** The web app has two server-side retry paths for an invoice whose status is `proof_received`:
+
+- When a hosted demo run times out after 120 s, `POST /api/demo/run` checks LayerZero Scan and EndpointV2 `inbound_payload_hash` for the invoice's `baseTx`, sends `lz_receive` from the settlement owner if the message is verified, waits for `is_paid`, then calls the seller API with the same payment proof and returns the report. If delivery or serving cannot finish, the response has `pending: true` and the dashboard shows a delivery-delayed panel with the receipt and explorer links instead of a raw error.
+- The receipt page shows a **Retry delivery** button for a `proof_received` invoice. It posts to `POST /api/passport/receipt/<invoiceId>/retry`, which runs the same verify -> `lz_receive` -> `is_paid` -> serve steps. A served invoice returns `already_paid`; an unpaid or unknown invoice is not sent.
+
+Both paths are in `apps/web/lib/retry-delivery.ts` and use the Stellar SDK directly (no `stellar` CLI on the host). They need `STELLAR_DEPLOY_SECRET` in the server environment (testnet owner key, server secret, never sent to the browser) and the owner's XLM for the Stellar fee. The `lz_receive` fee bid is `max(100 stroops, sorobanInclusionFee.max)` from RPC fee stats, capped at 5,000 XLM, so a retry can be included during a Stellar fee surge. If the key is not set, the routes return a clear "server retry is not configured" message and `npm run retry-lz` remains the manual fallback.
+
+**Test status.** Tested on testnet with delivered messages: `--tx` and `--invoice` (local seller DB) report `Already delivered` and the real Stellar link; `--force --dry-run` on a delivered tx stops at the cleared EndpointV2 hash. Tested with a local simulation (mock LayerZero Scan API plus a stub `stellar` CLI; the real payload, invoice and Stellar `is_paid` read were used): the full verify -> simulate -> send -> `is_paid` -> evidence path passed for `--invoice`, and a payload hash mismatch stopped with `Not sending` and exit 1. The local test is recorded in [`docs/evidence.md`](docs/evidence.md) and is labelled as a simulation. The CLI script has not delivered a real new stuck testnet message; the four real stuck deliveries on 2026-12-22 were done by hand before the script existed.
+
+The server retry module delivered a real stuck testnet message: the old S5 message from Arb tx `0xbc14db0c99013c33abf5d6948819ba26bc11487a1ec33af79be9136ba94e871a` (nonce 1, 0.25 USDC) was settled by `lz_receive` signed by the owner in Stellar tx `1cd3740a20128d2c929888a78f73a1d943d0455b05faa9ab1ce41e9996684423` on 2026-12-25, and `is_paid` became true. The same module returned `already_paid` for a delivered message and `invalid` (no send) for a mismatched expected invoice. The timeout auto-retry and the browser button were not triggered by a real fee surge; they were checked with `npm run typecheck` and `npm run build`, and the live retry route was called on a served invoice. Details are in [`docs/evidence.md`](docs/evidence.md).
 
 ## Repository layout
 

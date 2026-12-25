@@ -1218,6 +1218,14 @@ summary:focus-visible {
   color: var(--muted);
 }
 
+.retry-delivery {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  flex-wrap: wrap;
+  margin-bottom: 18px;
+}
+
 .kv-list {
   border-top: 1px solid var(--line-soft);
 }

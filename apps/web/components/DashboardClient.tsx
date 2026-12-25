@@ -48,12 +48,21 @@ interface DashboardState {
 
 interface RunResult {
   ok: boolean;
-  status?: number;
+  status?: number | string;
+  pending?: boolean;
+  recovered?: boolean;
   invoiceId?: string | null;
   baseTx?: string | null;
   stellarTx?: string | null;
   error?: string;
-  links?: { base?: string | null; lzScan?: string | null; stellar?: string | null; receipt?: string | null } | null;
+  links?: {
+    base?: string | null;
+    lzScan?: string | null;
+    stellar?: string | null;
+    receipt?: string | null;
+    receiptPage?: string | null;
+  } | null;
+  retry?: { reason?: string; message?: string; delivered?: boolean } | null;
 }
 
 function formatUsdc6(raw: string): string {
@@ -138,7 +147,7 @@ export default function DashboardClient() {
       const data = (await response.json()) as RunResult & { retryAfter?: number };
       if (!response.ok || !data.ok) {
         setRunError(data.error || `Paid request failed (${response.status}).`);
-        if (data.invoiceId) setResult(data);
+        if (data.invoiceId || data.pending) setResult(data);
         if (data.retryAfter) setLocalCooldown(data.retryAfter);
       } else {
         setResult(data);
@@ -231,7 +240,7 @@ export default function DashboardClient() {
               </p>
             ) : null}
 
-            {runError ? (
+            {runError && !result?.pending ? (
               <div className="run-result">
                 <div className="run-error" role="alert">
                   {runError}
@@ -243,6 +252,44 @@ export default function DashboardClient() {
                     </a>
                   </div>
                 ) : null}
+              </div>
+            ) : null}
+
+            {result?.pending ? (
+              <div className="run-result" aria-live="polite">
+                <h3 className="result-title">
+                  {result.retry?.delivered ? "Payment settled — report not served yet" : "Payment proven — delivery delayed"}
+                </h3>
+                <p className="result-summary">
+                  {result.retry?.delivered
+                    ? "Stellar recorded the payment, but the API did not return the report yet. Do not pay again: open the receipt and retry delivery."
+                    : "0.25 USDC was paid on Arbitrum, but LayerZero delivery to Stellar is delayed, usually by a Stellar fee surge. Do not pay again: open the receipt and choose Retry delivery to settle this same invoice."}
+                </p>
+                <div className="pipeline">
+                  <span className="chip done">402 challenged</span>
+                  <span className="chip done">paid on Arbitrum</span>
+                  <span className={`chip ${result.retry?.delivered ? "done" : "fail"}`}>
+                    {result.retry?.delivered ? "settled on Stellar" : "waiting for LayerZero"}
+                  </span>
+                  <span className="chip">200 OK waiting</span>
+                </div>
+                <div className="run-links">
+                  {result.invoiceId ? (
+                    <a className="btn btn-sm btn-primary" href={`/receipt/${result.invoiceId}`}>
+                      Open receipt and retry
+                    </a>
+                  ) : null}
+                  {result.links?.base ? (
+                    <a className="btn btn-sm" href={result.links.base} target="_blank" rel="noreferrer">
+                      Arbiscan
+                    </a>
+                  ) : null}
+                  {result.links?.lzScan ? (
+                    <a className="btn btn-sm" href={result.links.lzScan} target="_blank" rel="noreferrer">
+                      LayerZero Scan
+                    </a>
+                  ) : null}
+                </div>
               </div>
             ) : null}
 
