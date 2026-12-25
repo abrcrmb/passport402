@@ -14,20 +14,20 @@ Event: Stellar Hacks: Full Orbit. Deadline: **2026-12-29 20:00 UTC**. Testnet on
 | Hosted health | Pass | `npm run doctor -- --remote https://passport402.up.railway.app`: 11 checks, 11 ok, 0 warn, 0 fail |
 | Judging runway | Pass | `npm run preflight -- --remote https://passport402.up.railway.app`: 12 checks, 12 ok, 0 warn, 0 fail; 9 funded demo runs possible now |
 | Two clean hosted e2e runs in a row | Pass | 2026-12-25 11:59 UTC, invoices `0x7a5aa4c2…` and `0xb377ec91…` (28.4 s and 30.7 s end-to-end) |
-| Background retry with nobody on the page | Pass | Invoice `0xda7ac73a…` settled and served by the background sweep at 11:57:27 UTC; no page or click used |
+| Background retry with nobody on the page | Pass | Two controlled proofs: invoice `0xda7ac73a…` served by the sweep at 11:57:27 UTC, and invoice `0xd99bdee7…` served by the sweep at 12:11:16 UTC; no page or click used |
 | Second paid endpoint live | Pass | `GET /api/premium/account-summary` paid and served, invoice `0xc6471464…` |
 | Operator view browser smoke test | Pass | Local seeded invoice; busy state, message and refreshed last retry note; [`docs/operator-smoke.png`](operator-smoke.png) |
 | Operator auth on the host | Pass | `/operator` without auth returns `401` + `WWW-Authenticate: Basic`; with `operator` + `OPERATOR_TOKEN` returns `200` |
 | **Submit the project on the event portal** | **Manual step** | The operator must paste the repo URL, hosted URL and video link in the event submission form before the deadline. This is not automatic. |
 
-## Funded state at 2026-12-25 12:02 UTC
+## Funded state at 2026-12-25 12:12 UTC
 
-- Router ETH float: `0.063537851` ETH (floor `0.005`, target `0.01`). Covers 9 more demo runs at `0.0064738404` ETH each before the floor.
-- Settlement vault: `13.25` USDC (floor `5`, target `10`).
-- Demo agent: `12.00` USDC and `0.000290088` ETH.
-- Retry executor: `24.9659332` XLM; spend guard ready, 1 of 20 attempts and `4.999` of `5` XLM used today.
-- Seller/owner: `2139.2998777` USDC and `8809.1903674` XLM.
-- Demo button cap: 2 of 13 runs used today; the cap resets at 00:00 UTC. `npm run e2e` and `passport-fetch` payments do not count against this button cap, but they do spend the balances above.
+- Router ETH float: `0.057064010` ETH (floor `0.005`, target `0.01`). Covers 8 more demo runs at `0.0064738404` ETH each before the floor.
+- Settlement vault: `13.00` USDC (floor `5`, target `10`).
+- Demo agent: `11.75` USDC and `0.000282334` ETH.
+- Retry executor: `24.9488998` XLM; spend guard ready, 2 of 20 attempts and `4.999` of `5` XLM used today.
+- Seller/owner: `2139.5498777` USDC and `8809.1896608` XLM.
+- Demo button cap: 3 of 13 runs used today; the cap resets at 00:00 UTC. `npm run e2e` and `passport-fetch` payments do not count against this button cap, but they do spend the balances above.
 
 ## Final rehearsal runbook
 
