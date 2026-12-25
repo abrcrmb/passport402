@@ -559,6 +559,7 @@ CREATE TABLE IF NOT EXISTS kv (
 | `STELLAR_NETWORK` | all | no | `testnet` |
 | `DEPLOYER_PRIVATE_KEY` | scripts | **yes** | EVM deployer/owner on Arbitrum Sepolia (testnet only) |
 | `STELLAR_DEPLOY_SECRET` | scripts | **yes** | Stellar deployer/owner (testnet only) |
+| `STELLAR_RETRY_SECRET` | web (server retry) | **yes** | dedicated Stellar retry executor with limited XLM (testnet only) |
 | `DEMO_AGENT_PRIVATE_KEY` | web (demo run), scripts | **yes** | Arbitrum Sepolia agent key (testnet only) |
 | `OPERATOR_STELLAR_SECRET` | scripts (`fund`, `withdraw`, `retry`) | **yes** | same as Stellar owner; testnet only |
 | `DATA_DIR` | web, scripts | no | `./data` |

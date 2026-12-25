@@ -91,6 +91,7 @@ function redactSecrets(text: string): string {
   for (const name of [
     "DEPLOYER_PRIVATE_KEY",
     "STELLAR_DEPLOY_SECRET",
+    "STELLAR_RETRY_SECRET",
     "DEMO_AGENT_PRIVATE_KEY",
     "OPERATOR_STELLAR_SECRET",
   ]) {
