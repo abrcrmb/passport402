@@ -17,7 +17,7 @@ Event: Stellar Hacks: Full Orbit. Deadline: **2026-12-29 20:00 UTC**. Testnet on
 | Two clean hosted e2e runs in a row | Pass | 2026-12-25 11:59 UTC, invoices `0x7a5aa4c2…` and `0xb377ec91…` (28.4 s and 30.7 s end-to-end) |
 | Background retry with nobody on the page | Pass | Two controlled proofs: invoice `0xda7ac73a…` served by the sweep at 11:57:27 UTC, and invoice `0xd99bdee7…` served by the sweep at 12:11:16 UTC; no page or click used |
 | Second paid endpoint live | Pass | `GET /api/premium/account-summary` paid and served, invoice `0xc6471464…` |
-| Operator view browser smoke test | Pass | Local seeded invoice; busy state, message and refreshed last retry note; [`docs/operator-smoke.png`](operator-smoke.png) |
+| Operator view browser smoke test | Pass | Local seeded `proof_received` invoice in a real browser with HTTP Basic auth (wrong password `401`, correct auth `200`); Retry delivery showed the busy state and message, and the last retry note persisted after refresh; [`docs/operator-retry.png`](operator-retry.png); earlier run [`docs/operator-smoke.png`](operator-smoke.png) |
 | Operator auth on the host | Pass | `/operator` without auth returns `401` + `WWW-Authenticate: Basic`; with `operator` + `OPERATOR_TOKEN` returns `200` |
 | **Submit the project on the event portal** | **Manual step** | The operator must paste the repo URL, hosted URL and video link in the event submission form before the deadline. This is not automatic. |
 
