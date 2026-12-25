@@ -4,7 +4,7 @@
  * Reads the hosted dashboard state and checks what is left before the demo
  * or judging session: remaining demo runs, funded runway (agent USDC, vault
  * USDC, router ETH float), retry safety (spend guard, background sweep),
- * operator auth gate and 402 challenges on both paid endpoints.
+ * operator auth gate and 402 challenges on the paid endpoints.
  *
  * Usage:
  *   npm run preflight
@@ -334,6 +334,7 @@ async function main(): Promise<void> {
     deployment,
     "402 challenge: account-summary",
   );
+  await checkChallenge(`${base}/api/premium/latest-ledger`, deployment, "402 challenge: latest-ledger");
 
   finish();
 }
