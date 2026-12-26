@@ -18,7 +18,8 @@
     "./deployment": "./src/deployment.ts"
   },
   "bin": {
-    "passport-fetch": "./src/bin/passport-fetch.ts"
+    "passport-fetch": "./src/bin/passport-fetch.ts",
+    "passport-verify": "./src/bin/passport-verify.ts"
   },
   "scripts": {
     "typecheck": "tsc -p tsconfig.json --noEmit"

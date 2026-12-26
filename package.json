@@ -25,6 +25,7 @@
     "e2e": "tsx scripts/e2e.ts",
     "retry-lz": "tsx scripts/retry-lz.ts",
     "passport-fetch": "tsx packages/sdk/src/bin/passport-fetch.ts",
+    "passport-verify": "tsx packages/sdk/src/bin/passport-verify.ts",
     "dev": "npm run dev -w web",
     "build": "npm run build -w web",
     "test": "vitest run",
