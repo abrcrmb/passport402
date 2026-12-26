@@ -2,7 +2,7 @@
 
 Event: Stellar Hacks: Full Orbit. Deadline: **2026-12-29 20:00 UTC**. Testnet only.
 
-## Submission status (2026-12-26 15:30 UTC; video refreshed, balances from 2026-12-25 13:46 UTC)
+## Submission status (2026-12-26 15:48 UTC; verifier live, balances from 2026-12-25 13:46 UTC)
 
 | Item | Status | Evidence |
 |---|---|---|
@@ -10,7 +10,7 @@ Event: Stellar Hacks: Full Orbit. Deadline: **2026-12-29 20:00 UTC**. Testnet on
 | Hosted demo | Ready | https://passport402.up.railway.app |
 | Demo video (90 s) | Ready | [`docs/demo.mp4`](demo.mp4), refreshed 2026-12-26: dashboard **Paid endpoint** selector opens with all three options and selects `latest-ledger`; a new scene shows all three live paid endpoints (`asset-report`, `account-summary`, `latest-ledger`) with live Horizon data |
 | README: addresses, trust model, honest limits, cost table, flow links | Ready | [`README.md`](../README.md) |
-| Tests, typecheck, build | Pass | `npx vitest run`: 13 files, 119 tests; `npm run typecheck`; `npm run build` |
+| Tests, typecheck, build | Pass | `npx vitest run`: 14 files, 128 tests; `npm run typecheck`; `npm run build` |
 | Hosted health | Pass | `npm run doctor -- --remote https://passport402.up.railway.app`: 11 checks, 11 ok, 0 warn, 0 fail (13:32 UTC) |
 | Judging runway | Pass | `npm run preflight -- --remote https://passport402.up.railway.app` at 13:45 UTC: 13 checks, 13 ok, 0 warn, 0 fail; 7 funded demo runs possible now (cap left 7 today; float covers 16 runs, agent USDC 42, vault 99; 6/13 demo button runs used today) |
 | Fresh-browser judging rehearsal: two clean hosted flow runs | Pass | 2026-12-25, fresh browser contexts on `/dashboard`, clicked **Run a paid request**; UI showed `Paid and served` for invoices `0xf7e5b2…` (29.7 s from click) and `0x0b1e94…` (34 s from click); receipts `served`, 200 OK; three explorer links and screenshot [`docs/judging-run.png`](judging-run.png). An earlier browser attempt (`0xf28e6c…`) settled and served after our automation wait expired; links are in `docs/evidence.md` |
@@ -19,6 +19,7 @@ Event: Stellar Hacks: Full Orbit. Deadline: **2026-12-29 20:00 UTC**. Testnet on
 | Second paid endpoint live | Pass | `GET /api/premium/account-summary` paid and served, invoice `0xc6471464…` |
 | Simple live-data example endpoint | Pass | `GET /api/premium/latest-ledger` (added in commit `9688c3b`) returns a `402` passport challenge on the host; a paid `passport-fetch` call returned HTTP `200` with the live latest ledger (sequence `6435777`), invoice `0x12a7cc42…` |
 | Dashboard paid endpoint selector | Pass | `/dashboard` **Paid endpoint** select offers `asset-report`, `account-summary` and `latest-ledger`; `POST /api/demo/run` takes `resource` (default `asset-report`) and rejects unknown values with `400`. Live check: selected `/api/premium/latest-ledger` and clicked **Run a paid request**; receipt `served` with live Horizon ledger sequence `6436530`, invoice `0xf3b6a101…`; details in `docs/evidence.md` |
+| Public Stellar verifier page and CLI | Pass | Hosted `/verify` reads Stellar RPC directly (no app database, login or wallet). Live check on 2026-12-26: paid invoice `0xf3b6a101…` returns `200` and **Payment confirmed on Stellar** with seller `GD6VVZ…`, `0.25 USDC` and payer `0x449f…`; unpaid invoice shows **No payment found on Stellar**; invalid `0x1234` shows a validation error. `npm run passport-verify -- <invoiceId>` returned exit `0` for the paid invoice and exit `1` for the unpaid one; 9 mocked tests; screenshot [`docs/verifier-paid.png`](verifier-paid.png) |
 | Operator view browser smoke test | Pass | Local seeded `proof_received` invoice in a real browser with HTTP Basic auth (wrong password `401`, correct auth `200`); Retry delivery showed the busy state and message, and the last retry note persisted after refresh; [`docs/operator-retry.png`](operator-retry.png); earlier run [`docs/operator-smoke.png`](operator-smoke.png) |
 | Operator auth on the host | Pass | `/operator` without auth returns `401` + `WWW-Authenticate: Basic`; with `operator` + `OPERATOR_TOKEN` returns `200` |
 | **Submit the project on the event portal** | **Manual step** | The operator must paste the repo URL, hosted URL and video link in the event submission form before the deadline. This is not automatic. |
