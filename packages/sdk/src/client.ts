@@ -13,7 +13,15 @@ import {
 } from "./challenge.ts";
 import { loadDeployment } from "./deployment.ts";
 import { payForInvoice } from "./evm.ts";
+import { authorizeSpend, type PassportSpendLimits } from "./spend-limits.ts";
 import type { Deployment, Hex } from "./types.ts";
+
+export {
+  PassportSpendLimitError,
+  formatUsdc6,
+  type PassportSpendLimits,
+  type SpendLimitReason,
+} from "./spend-limits.ts";
 
 export interface PassportLinks {
   base?: string;
@@ -57,6 +65,8 @@ export interface PassportFetchOptions {
   pay?: PassportPayFn;
   deployment?: Deployment;
   rpcUrl?: string;
+  /** Buyer-side guards checked before signing or paying. */
+  spendLimits?: PassportSpendLimits;
   onProgress?: (event: string, detail?: string) => void;
 }
 
@@ -164,7 +174,12 @@ export async function passportFetch<T = unknown>(
   let invoiceId = accept.extra.invoiceId;
   const seller = accept.extra.stellarSeller;
   const amount6 = BigInt(accept.amount);
-  progress("challenged", invoiceId);
+  const spendAuthorization = await authorizeSpend({
+    amount6,
+    seller,
+    router: accept.payTo,
+    limits: options.spendLimits,
+  });
 
   let receiptUrl = stringField(firstBody.receipt)
     ? new URL(stringField(firstBody.receipt) as string, url).toString()
@@ -172,36 +187,44 @@ export async function passportFetch<T = unknown>(
   let baseTx: string | undefined;
   let stellarTx: string | undefined;
   let lzGuid: string | undefined;
+  let paid: { txHash: string };
 
-  let payFn = options.pay;
-  if (!payFn) {
-    if (!options.privateKey) {
-      throw new Error(
-        "A testnet agent private key is required to pay. Pass --key, set AGENT_PRIVATE_KEY, or pass privateKey to passportFetch.",
-      );
+  try {
+    progress("challenged", invoiceId);
+
+    let payFn = options.pay;
+    if (!payFn) {
+      if (!options.privateKey) {
+        throw new Error(
+          "A testnet agent private key is required to pay. Pass --key, set AGENT_PRIVATE_KEY, or pass privateKey to passportFetch.",
+        );
+      }
+      const privateKey = options.privateKey;
+      payFn = async (input) => {
+        const result = await payForInvoice({
+          privateKey,
+          router: input.router,
+          usdc: input.usdc,
+          invoiceId: input.invoiceId,
+          seller: input.seller,
+          amount6: input.amount6,
+          rpcUrl,
+        });
+        return { txHash: result.txHash };
+      };
     }
-    const privateKey = options.privateKey;
-    payFn = async (input) => {
-      const result = await payForInvoice({
-        privateKey,
-        router: input.router,
-        usdc: input.usdc,
-        invoiceId: input.invoiceId,
-        seller: input.seller,
-        amount6: input.amount6,
-        rpcUrl,
-      });
-      return { txHash: result.txHash };
-    };
-  }
 
-  const paid = await payFn({
-    invoiceId,
-    seller,
-    amount6,
-    router: accept.payTo,
-    usdc: accept.asset,
-  });
+    paid = await payFn({
+      invoiceId,
+      seller,
+      amount6,
+      router: accept.payTo,
+      usdc: accept.asset,
+    });
+  } catch (error) {
+    await spendAuthorization.release().catch(() => {});
+    throw error;
+  }
   baseTx = paid.txHash;
   progress("paid", baseTx);
 

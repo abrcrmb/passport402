@@ -2,7 +2,8 @@
 /** passport-fetch CLI: pay a 402 Passport API from Arbitrum Sepolia and print the result. */
 import { resolve } from "node:path";
 import { pathToFileURL } from "node:url";
-import { PassportTimeoutError, passportFetch, type PassportPayFn } from "../client.ts";
+import { parseUsdc6 } from "../challenge.ts";
+import { PassportTimeoutError, passportFetch, type PassportPayFn, type PassportSpendLimits } from "../client.ts";
 import { loadDeployment } from "../deployment.ts";
 import type { Deployment, Hex } from "../types.ts";
 
@@ -12,9 +13,15 @@ Options:
   --key <0x...>     Arbitrum Sepolia testnet agent key (default: env AGENT_PRIVATE_KEY)
   --json            Print machine-readable JSON only
   --timeout <sec>   Max wait for Stellar settlement (default: 120)
+  --max-price <USDC>     Refuse challenges above this price (for example: 0.25)
+  --seller <address>     Allow only this Stellar seller (G... or C...)
+  --router <0x...>       Allow only this PassportRouter EVM address
+  --daily-budget <USDC>  Max total spend per UTC day (resets at 00:00 UTC)
+  --spend-file <path>    Daily spend ledger (default: ~/.passport402/buyer-spend.json)
   -h, --help        Show this help
 
-The key is testnet-only. Never use a mainnet key.`;
+Spend limit checks run before the client signs or pays. The key is testnet-only.
+Never use a mainnet key.`;
 
 export interface CliDeps {
   fetchImpl?: typeof fetch;
@@ -43,6 +50,24 @@ export async function runCli(argv: string[], deps: CliDeps = {}): Promise<number
   let key: string | undefined;
   let json = false;
   let timeoutSeconds = 120;
+  let maxPrice6: bigint | undefined;
+  let allowedSeller: string | undefined;
+  let allowedRouter: string | undefined;
+  let dailyBudget6: bigint | undefined;
+  let spendFile: string | undefined;
+
+  const parseUsdcOption = (name: string, value: string | undefined): bigint | undefined => {
+    if (value === undefined || value === "") {
+      err(`${name} needs a USDC amount like 0.25.`);
+      return undefined;
+    }
+    try {
+      return parseUsdc6(value);
+    } catch (error) {
+      err(error instanceof Error ? error.message : String(error));
+      return undefined;
+    }
+  };
 
   for (let i = 0; i < argv.length; i++) {
     const arg = argv[i] ?? "";
@@ -61,6 +86,35 @@ export async function runCli(argv: string[], deps: CliDeps = {}): Promise<number
         return 1;
       }
       timeoutSeconds = value;
+    } else if (arg === "--max-price") {
+      const parsed = parseUsdcOption("--max-price", argv[++i]);
+      if (parsed === undefined) return 1;
+      maxPrice6 = parsed;
+    } else if (arg === "--seller" || arg === "--allowed-seller") {
+      const value = argv[++i]?.trim();
+      if (!value || !/^[GC][A-Z2-7]{55}$/.test(value)) {
+        err(`${arg} needs a Stellar G... or C... address.`);
+        return 1;
+      }
+      allowedSeller = value;
+    } else if (arg === "--router" || arg === "--allowed-router") {
+      const value = argv[++i]?.trim();
+      if (!value || !/^0x[0-9a-fA-F]{40}$/.test(value)) {
+        err(`${arg} needs a 0x-prefixed 20-byte EVM address.`);
+        return 1;
+      }
+      allowedRouter = value;
+    } else if (arg === "--daily-budget") {
+      const parsed = parseUsdcOption("--daily-budget", argv[++i]);
+      if (parsed === undefined) return 1;
+      dailyBudget6 = parsed;
+    } else if (arg === "--spend-file") {
+      const value = argv[++i]?.trim();
+      if (!value) {
+        err("--spend-file needs a file path.");
+        return 1;
+      }
+      spendFile = value;
     } else if (arg === "-h" || arg === "--help") {
       out(USAGE);
       return 0;
@@ -89,6 +143,20 @@ export async function runCli(argv: string[], deps: CliDeps = {}): Promise<number
   }
 
   const agentKey = key ?? env.AGENT_PRIVATE_KEY;
+  const hasSpendLimits =
+    maxPrice6 !== undefined ||
+    allowedSeller !== undefined ||
+    allowedRouter !== undefined ||
+    dailyBudget6 !== undefined;
+  const spendLimits: PassportSpendLimits | undefined = hasSpendLimits
+    ? {
+        ...(maxPrice6 !== undefined ? { maxPrice6 } : {}),
+        ...(allowedSeller !== undefined ? { allowedSeller } : {}),
+        ...(allowedRouter !== undefined ? { allowedRouter } : {}),
+        ...(dailyBudget6 !== undefined ? { dailyBudget6 } : {}),
+        ...(spendFile !== undefined ? { spendFile } : {}),
+      }
+    : undefined;
   const onProgress = json
     ? undefined
     : (event: string, detail?: string) => {
@@ -106,6 +174,7 @@ export async function runCli(argv: string[], deps: CliDeps = {}): Promise<number
       pay: deps.pay,
       deployment,
       rpcUrl: env.ARBITRUM_RPC_URL,
+      spendLimits,
       onProgress,
     });
 
