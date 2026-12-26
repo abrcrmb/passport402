@@ -50,7 +50,7 @@ On Dec 22, 2026 a Stellar testnet fee surge made the LayerZero executor simulati
 ## What is not protected or not done
 
 - **No audit.** The contracts, scripts and app have not been reviewed by a third party.
-- **Partial contract verification.** `PassportRouter` is verified on Sourcify (exact match). `PassportSettlement` is not source-verified: Stellar CLI 25.1.0 and 30.1.0 have no `verify` command (checked 2026-12-24). The WASM fetched from Stellar testnet RPC for the settlement contract is 55,273 bytes, sha256 `550f9dac70c7fa215a746b8b95db19baea7e936ab952439f8a4c742a7f7863e6`; source that matches this hash was not published.
+- **Partial contract verification.** `PassportRouter` is verified on Sourcify (exact match). `PassportSettlement` is not source-verified: explorer and registry routes checked on 2026-12-26 could not verify it because the deployed WASM records only `rsver` and `rssdkver` (no `cliver`, SEP-58 build metadata or SEP-55 `source_repo`); attempts and blockers are in [`evidence.md`](evidence.md). The WASM fetched from Stellar testnet RPC for the settlement contract is 55,273 bytes, sha256 `550f9dac70c7fa215a746b8b95db19baea7e936ab952439f8a4c742a7f7863e6`; source that matches this hash was not published.
 - **Single operator.** One operator funds the vault and float, runs the hosted seller and holds the owner keys. A hosted seller is also a single Next.js process with a local SQLite file, so its availability and invoice records depend on that host and disk.
 - **No stretch features.** Batching, a no-change proxy, CCTP refill, Ethereum Sepolia as a second chain and gasless permits are not built. One message carries one invoice.
 - **Not mainnet ready.** Do not send real funds or reuse these keys on mainnet.
