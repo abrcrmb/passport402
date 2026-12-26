@@ -2,7 +2,7 @@
 
 Event: Stellar Hacks: Full Orbit. Deadline: **2026-12-29 20:00 UTC**. Testnet only.
 
-## Submission status (2026-12-26 16:12 UTC; verifier and buyer spend limits live, fund target options added, balances from 2026-12-25 13:46 UTC)
+## Submission status (2026-12-26 16:24 UTC; verifier and buyer spend limits live, fund target options and float exit check added, deployer topped up to 0.011397854 ETH)
 
 | Item | Status | Evidence |
 |---|---|---|
@@ -28,9 +28,9 @@ Event: Stellar Hacks: Full Orbit. Deadline: **2026-12-29 20:00 UTC**. Testnet on
 
 ## Funded state at 2026-12-25 13:46 UTC
 
-- Router ETH float: `0.114694806` ETH (floor `0.005`, target `0.01`). Covers 16 more demo runs at `0.0064738404` ETH each before the floor. The float and the daily cap are the tighter limits now.
+- Router ETH float: `0.1184` ETH (floor `0.005`, target `0.01`). Covers 17 more demo runs at `0.0064738404` ETH each before the floor. The float and the daily cap are the tighter limits now.
 - Settlement vault: `24.75` USDC (floor `5`, target `10`).
-- Demo agent: `10.50` USDC and `0.005245240` ETH. Deployer: `0.005103959` ETH.
+- Demo agent: `10.50` USDC and `0.005245240` ETH. Deployer: `0.011397854` ETH.
 - Retry executor: `24.9148330` XLM; spend guard ready, 4 of 20 attempts and `4.999` of `5` XLM left today (the two runs served by the retry executor cost 0.0170334 XLM each).
 - Seller/owner: `2127.7998777` USDC and `8809.1889680` XLM.
 - Dashboard endpoint selector live check at 13:44 UTC (`latest-ledger`): invoice `0xf3b6a101…`, receipt `served` with live ledger sequence `6436530`. Costs: Arb gas 0.0000072101 ETH from the agent, LayerZero fee 0.0064738404 ETH from the float, Stellar fee 0.0176633 XLM from the LayerZero executor.
