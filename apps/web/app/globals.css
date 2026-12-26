@@ -1316,6 +1316,120 @@ summary:focus-visible {
   margin-top: 20px;
 }
 
+/* Verify page */
+
+.verify-stack {
+  display: flex;
+  flex-direction: column;
+  gap: 20px;
+}
+
+.verify-form {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  padding: 22px 24px 24px;
+}
+
+.verify-form label {
+  font-size: 13px;
+  font-weight: 600;
+  color: var(--muted);
+}
+
+.verify-form-row {
+  display: flex;
+  align-items: stretch;
+  gap: 10px;
+  flex-wrap: wrap;
+}
+
+.verify-input {
+  flex: 1 1 420px;
+  min-width: 0;
+  font-family: var(--font-mono);
+  font-size: 13px;
+  color: var(--ink);
+  background: var(--white);
+  border: 1px solid var(--line);
+  border-radius: 12px;
+  padding: 12px 14px;
+}
+
+.verify-input:focus-visible {
+  outline: 3px solid var(--sky-deep);
+  outline-offset: 2px;
+}
+
+.verify-help,
+.verify-copy,
+.verify-note {
+  font-size: 13px;
+  line-height: 1.6;
+  color: var(--muted);
+}
+
+.verify-help code {
+  font-family: var(--font-mono);
+  font-size: 12px;
+  background: var(--soft);
+  border-radius: 6px;
+  padding: 1px 5px;
+  color: var(--ink);
+}
+
+.verify-body {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+  padding: 22px 24px 24px;
+}
+
+.verify-label {
+  display: inline-block;
+  margin-bottom: 6px;
+  font-size: 12px;
+  font-weight: 600;
+  color: var(--muted);
+}
+
+.verify-paid {
+  color: var(--green);
+}
+
+.verify-unpaid {
+  color: var(--red);
+}
+
+.verify-note {
+  margin-top: 18px;
+  padding-top: 14px;
+  border-top: 1px solid var(--line-soft);
+}
+
+.verify-error-box {
+  margin: 22px 24px 24px;
+  padding: 16px 18px;
+  border: 1px solid #f1c9bc;
+  border-radius: 16px;
+  background: #fff5f0;
+  color: var(--red);
+  font-size: 14px;
+  line-height: 1.55;
+  overflow-wrap: anywhere;
+}
+
+.verify-cli {
+  display: inline-block;
+  margin-top: 8px;
+  font-family: var(--font-mono);
+  font-size: 12px;
+  background: var(--soft);
+  border-radius: 6px;
+  padding: 3px 6px;
+  color: var(--ink);
+}
+
 .not-found {
   background: var(--white);
   border: 1px solid var(--line);

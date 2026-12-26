@@ -18,6 +18,9 @@ export function SiteHeader({ cta = true }: { cta?: boolean }) {
           <a className="nav-link optional" href="/#faq">
             FAQ
           </a>
+          <Link className="nav-link optional" href="/verify">
+            Verify payment
+          </Link>
           {cta ? (
             <Link className="btn btn-primary" href="/dashboard">
               Run a paid request
@@ -41,6 +44,9 @@ export function SiteFooter() {
           <a className="text-link" href={links.demoVideo} target="_blank" rel="noreferrer">
             Demo video
           </a>
+          <Link className="text-link" href="/verify">
+            Verify payment
+          </Link>
           <a className="text-link" href={links.securityNote} target="_blank" rel="noreferrer">
             Security note
           </a>
