@@ -2,7 +2,7 @@
 
 This tool draws the 90-second Passport 402 demo video (`docs/demo.mp4`) as animated frames with Pillow and encodes them with ffmpeg (through `imageio-ffmpeg`). It makes no network calls.
 
-The on-screen values (invoice, transaction hashes, fees, latencies) are the recorded values from the 2026-12-23 hosted smoke test in [`docs/evidence.md`](../../docs/evidence.md). To update the video, edit the `DATA` dict and the numbers in `make_video.py`, then render again.
+The on-screen values (invoice, transaction hashes, fees, latencies) are the recorded values from the 2026-12-25 dashboard endpoint selector run and the live paid endpoint calls in [`docs/evidence.md`](../../docs/evidence.md). To update the video, edit the `DATA` dict and the numbers in `make_video.py`, then render again.
 
 ## Run
 
@@ -17,4 +17,4 @@ Output goes to `data/video/` by default (gitignored). Set `VIDEO_OUT_DIR` to cha
 ## Layout
 
 - 1920x1080, 30 fps, H.264, no audio, on-screen captions.
-- 8 scenes, 90.0 s total: title, hosted flow, dashboard run (wait cut, result, cooldown, recent calls), receipt, explorers, `passport-fetch` CLI, duplicate `pay()` check, end card.
+- 9 scenes, 90.0 s total: title, hosted flow, dashboard run with the **Paid endpoint** selector (opens the menu, picks `latest-ledger`, wait cut, result, cooldown, recent calls), three live paid endpoints, receipt, explorers, `passport-fetch` CLI, duplicate `pay()` check, end card.
