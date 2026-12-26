@@ -2,7 +2,7 @@
 
 Event: Stellar Hacks: Full Orbit. Deadline: **2026-12-29 20:00 UTC**. Testnet only.
 
-## Submission status (2026-12-26 16:39 UTC; fresh-browser dashboard payment, receipt, explorer links and `/verify` paid/unpaid states checked; buyer spend limits proven live; preflight passed with 12 funded runs available; docs swept for current balances, runway, test counts and dates; verifier live; fund target options and float exit check added; deployer topped up to 0.011397854 ETH)
+## Submission status (2026-12-26 16:56 UTC; fresh-browser dashboard payment, receipt, explorer links and `/verify` paid/unpaid states checked; buyer spend limits proven live; preflight passed with 12 funded runs available; docs swept for current balances, runway, test counts and dates; verifier live; fund target options and float exit check added; deployer topped up to 0.011397854 ETH)
 
 | Item | Status | Evidence |
 |---|---|---|
@@ -27,7 +27,7 @@ Event: Stellar Hacks: Full Orbit. Deadline: **2026-12-29 20:00 UTC**. Testnet on
 | Operator auth on the host | Pass | `/operator` without auth returns `401` + `WWW-Authenticate: Basic`; with `operator` + `OPERATOR_TOKEN` returns `200` |
 | **Submit the project on the event portal** | **Manual step** | The operator must paste the repo URL, hosted URL and video link in the event submission form before the deadline. This is not automatic. |
 
-## Funded state at 2026-12-26 16:39 UTC
+## Funded state at 2026-12-26 16:56 UTC
 
 - Router ETH float: `0.105452318` ETH (floor `0.005`, target `0.01`). Covers 15 more demo runs at `0.0064738404` ETH each before the floor. The daily cap (13 runs per UTC day) is the tighter limit.
 - Settlement vault: `24.25` USDC (floor `5`, target `10`).
