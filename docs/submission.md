@@ -37,6 +37,10 @@ Optional:
 - **Evidence:** https://github.com/abrcrmb/passport402/blob/main/docs/evidence.md
 - **Submission checklist:** https://github.com/abrcrmb/passport402/blob/main/docs/submission-checklist.md
 
+## Current testnet state
+
+As of 2026-12-26 18:22 UTC: the router ETH float holds `0.165` ETH, which covers 24 demo runs at `0.0064738404` ETH each before the `0.005` ETH floor. The deployer holds `0.001849258` ETH. The vault holds `24.25` test USDC and the demo agent holds `10.00` test USDC. The live host cap is 13 demo button runs per UTC day. The float was topped up on 2026-12-26: an OpenFaucet claim of `0.05` ETH to the deployer (Arb tx `0x5c506f93cc8c76652dbaeedf64766402b0647f4c068acca1046eff83b887e949`, block `341290934`), then `npm run fund -- --float 0.165` moved `0.049` ETH from the deployer to the router in `fundGas()` tx `0xeaf2ff11af2b2449cb12e8dfb8533294389db8fd2ef8f3ec6a4bee83e41d16a3` (block `341290989`). Remote `doctor` passed 11/11 at 18:11 UTC and remote `preflight` passed 13/13 at 18:22 UTC.
+
 ## Link checks
 
 Last checked before submission: 2026-12-26. The repo, hosted demo, dashboard, verifier and demo video page returned HTTP 200 without login. The direct video file returned HTTP 200 (2,535,663 bytes, `application/octet-stream`; it downloads the MP4). These were HTTP checks only, not a browser review.
