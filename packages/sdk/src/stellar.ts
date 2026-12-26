@@ -37,6 +37,27 @@ export interface StellarReaderOptions {
   sourceAddress?: string;
 }
 
+export interface InvoiceVerification {
+  invoiceId: string;
+  network: "testnet";
+  settlement: string;
+  checkedAt: string;
+  isPaid: boolean;
+  paid: boolean;
+  payment: Payment | null;
+  settlementTx: string | null;
+}
+
+/** Normalize a 32-byte hex invoice ID to lowercase 0x form. */
+export function normalizeInvoiceId(invoiceId: string): string {
+  const trimmed = invoiceId.trim();
+  const hex = trimmed.startsWith("0x") || trimmed.startsWith("0X") ? trimmed.slice(2) : trimmed;
+  if (!/^[0-9a-fA-F]{64}$/.test(hex)) {
+    throw new Error("Invoice ID must be 32 bytes of hex (64 hex characters, with or without 0x).");
+  }
+  return `0x${hex.toLowerCase()}`;
+}
+
 function invoiceIdScVal(invoiceId: string): ReturnType<typeof nativeToScVal> {
   const hex = invoiceId.startsWith("0x") || invoiceId.startsWith("0X") ? invoiceId.slice(2) : invoiceId;
   if (!/^[0-9a-fA-F]{64}$/.test(hex)) {
@@ -143,6 +164,34 @@ export function createStellarReader(options: StellarReaderOptions): StellarReade
         minInvoiceAmount7: BigInt(value.min_invoice_amount7 as bigint | number | string),
       };
     },
+  };
+}
+
+export async function verifyInvoiceOnChain(
+  invoiceId: string,
+  reader: PassportChainReader,
+  options: { settlement: string },
+): Promise<InvoiceVerification> {
+  const normalized = normalizeInvoiceId(invoiceId);
+  const txPromise = reader.settlementTx
+    ? Promise.resolve()
+        .then(() => reader.settlementTx!(normalized))
+        .catch(() => null)
+    : Promise.resolve(null);
+  const [isPaid, payment, settlementTx] = await Promise.all([
+    reader.isPaid(normalized),
+    reader.getPayment(normalized),
+    txPromise,
+  ]);
+  return {
+    invoiceId: normalized,
+    network: "testnet",
+    settlement: options.settlement,
+    checkedAt: new Date().toISOString(),
+    isPaid,
+    paid: isPaid && payment !== null,
+    payment,
+    settlementTx,
   };
 }
 
