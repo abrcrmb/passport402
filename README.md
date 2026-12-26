@@ -6,7 +6,7 @@
 
 **Hosted demo:** https://passport402.up.railway.app
 
-**Demo video (90 s):** [docs/demo.mp4](docs/demo.mp4). Silent, with on-screen captions. It shows the hosted run flow with the real values from the 2026-12-23 hosted smoke test.
+**Demo video (90 s):** [docs/demo.mp4](docs/demo.mp4) (refreshed 2026-12-26). Silent, with on-screen captions. It shows the dashboard **Paid endpoint** selector with all three paid endpoints (`asset-report`, `account-summary`, `latest-ledger`), using real values from the 2026-12-25 selector run (invoice `0xf3b6a101…`, latest ledger `6436530`) and the live paid calls for all three endpoints.
 
 **CI:** [![CI](https://github.com/abrcrmb/passport402/actions/workflows/ci.yml/badge.svg)](https://github.com/abrcrmb/passport402/actions/workflows/ci.yml) [![Contracts](https://github.com/abrcrmb/passport402/actions/workflows/contracts.yml/badge.svg)](https://github.com/abrcrmb/passport402/actions/workflows/contracts.yml)
 
