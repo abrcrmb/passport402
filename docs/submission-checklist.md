@@ -2,13 +2,13 @@
 
 Event: Stellar Hacks: Full Orbit. Deadline: **2026-12-29 20:00 UTC**. Testnet only.
 
-## Submission status (2026-12-25 13:46 UTC)
+## Submission status (2026-12-26 15:30 UTC; video refreshed, balances from 2026-12-25 13:46 UTC)
 
 | Item | Status | Evidence |
 |---|---|---|
 | Public repo on `main` | Ready | https://github.com/abrcrmb/passport402 |
 | Hosted demo | Ready | https://passport402.up.railway.app |
-| Demo video (90 s) | Ready | [`docs/demo.mp4`](demo.mp4) |
+| Demo video (90 s) | Ready | [`docs/demo.mp4`](demo.mp4), refreshed 2026-12-26: dashboard **Paid endpoint** selector opens with all three options and selects `latest-ledger`; a new scene shows all three live paid endpoints (`asset-report`, `account-summary`, `latest-ledger`) with live Horizon data |
 | README: addresses, trust model, honest limits, cost table, flow links | Ready | [`README.md`](../README.md) |
 | Tests, typecheck, build | Pass | `npx vitest run`: 13 files, 119 tests; `npm run typecheck`; `npm run build` |
 | Hosted health | Pass | `npm run doctor -- --remote https://passport402.up.railway.app`: 11 checks, 11 ok, 0 warn, 0 fail (13:32 UTC) |

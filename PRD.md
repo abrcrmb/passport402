@@ -304,7 +304,7 @@ Scoring: Working product 30, Innovation 25, Market fit 25, Code quality 20. Ties
 - [x] Arbitrum Sepolia router verified on Sourcify (exact match); the peer, gas option and deploy tx are in README and `docs/evidence.md`.
 - [ ] Stellar WASM source-verified (`stellar contract verify`): not done. Stellar CLI 25.1.0 and 30.1.0 have no `verify` command (checked 2026-12-24). The fetched deployed WASM is 55,273 bytes, sha256 `550f9dac…63e6`; this limit is stated in README and `docs/security.md`.
 - [x] `npm run doctor` passes (local 11 checks on 2026-12-22; remote 8 checks on 2026-12-24).
-- [x] 90-second video: `docs/demo.mp4` (neo-brutalist, silent with on-screen captions, values from the 2026-12-23 hosted smoke test) covers the hosted dashboard flow, `passport-fetch` CLI, duplicate invoice rejection and free explorer links.
+- [x] 90-second video: `docs/demo.mp4` (neo-brutalist, silent with on-screen captions, refreshed 2026-12-26; values from the 2026-12-25 dashboard selector run and live paid endpoint calls) covers the dashboard **Paid endpoint** selector and all three paid endpoints, hosted dashboard flow, `passport-fetch` CLI, duplicate invoice rejection and free explorer links.
 - [x] Stretch features marked "built" only with testnet proof; otherwise "not built".
 - [x] No secrets, no private keys, no `.env` in the repo (`git ls-files` has only `.env.example`).
 - [ ] Submitted on DoraHacks before December 29, 2026, 20:00 UTC. (not yet submitted)
