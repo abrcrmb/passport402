@@ -71,6 +71,24 @@ Current owner-set `lzReceive` option: **700,000,000 gas**, encoded as `0x0003010
 - **LayerZero EIDs and endpoints:** `npm run doctor` checks the LayerZero deployments registry (`https://metadata.layerzero-api.com/v1/metadata/deployments`) and finds EID `40231` under `arbsep-testnet` and EID `40600` under `stellar-testnet` (both v2 entries). Those v2 registry entries do not publish endpoint addresses, so the endpoint addresses above come from the registry resolution recorded in `deployments/testnet.json` and from on-chain peer/config checks, not from a registry endpoint field.
 - The router's constructor arguments (owner, EndpointV2, USDC, Stellar EID, zero peer at deploy, initial 2,000,000 gas option) are in [`scripts/deploy-evm.ts`](scripts/deploy-evm.ts). The peer and gas option were set later by owner transactions listed in [`docs/evidence.md`](docs/evidence.md).
 
+### Rebuild `PassportSettlement` and compare the hash
+
+This is a rebuild recipe, not a source verification. The deployed WASM has no build metadata, and no matching validation record is published. You can rebuild it and compare the SHA-256 hash yourself.
+
+Toolchain used at deploy: Rust `1.91.0` (pinned by [`contracts-stellar/rust-toolchain.toml`](contracts-stellar/rust-toolchain.toml)) with target `wasm32v1-none`, Cargo from Rust `1.91.0`, `soroban-sdk` `25.1.1` and LayerZero Stellar crates `4.0.28`, with versions locked in [`contracts-stellar/Cargo.lock`](contracts-stellar/Cargo.lock) and [`contracts-stellar/package-lock.json`](contracts-stellar/package-lock.json). The release profile (`opt-level = "z"`, `lto = true`, `codegen-units = 1`, `strip = "symbols"`, `panic = "abort"`) is in [`contracts-stellar/Cargo.toml`](contracts-stellar/Cargo.toml). Node was `24.22.1` (Node `>= 22.12` is required).
+
+```bash
+git clone https://github.com/abrcrmb/passport402.git
+cd passport402/contracts-stellar
+npm ci
+npx build-utils-rust resolve --cwd . --cargo-dir .
+# rustc 1.91.0, target wasm32v1-none (from rust-toolchain.toml)
+cargo build --target wasm32v1-none --release -p passport-settlement
+sha256sum target/wasm32v1-none/release/passport_settlement.wasm
+```
+
+The same command runs from the repo root as `npm run build:stellar`. Expected result: `55,273` bytes and SHA-256 `550f9dac70c7fa215a746b8b95db19baea7e936ab952439f8a4c742a7f7863e6`. A matching hash shows your rebuild matches the deployed WASM.
+
 ## Flow links (real testnet transactions)
 
 All links are from [`docs/evidence.md`](docs/evidence.md), where the full details and fees are recorded.
