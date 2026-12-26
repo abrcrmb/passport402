@@ -398,6 +398,11 @@ export default function DashboardClient() {
                       Open receipt
                     </a>
                   ) : null}
+                  {result.invoiceId ? (
+                    <a className="btn btn-sm" href={`/verify?invoice=${result.invoiceId}`}>
+                      Verify on Stellar
+                    </a>
+                  ) : null}
                   {result.links?.base ? (
                     <a className="btn btn-sm" href={result.links.base} target="_blank" rel="noreferrer">
                       Arbiscan

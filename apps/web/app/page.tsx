@@ -216,6 +216,9 @@ export default function LandingPage() {
                     <a className="btn btn-sm" href={links.lzScan(GATE_TX)} target="_blank" rel="noreferrer">
                       LayerZero Scan
                     </a>
+                    <Link className="btn btn-sm" href="/verify">
+                      Verify payment
+                    </Link>
                   </div>
                 </article>
               </div>

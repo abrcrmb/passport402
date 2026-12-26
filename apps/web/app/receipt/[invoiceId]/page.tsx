@@ -120,6 +120,9 @@ export default async function ReceiptPage({ params }: { params: Promise<{ invoic
                 <a className="btn btn-sm btn-lime" href={links.receiptApi(receipt.invoiceId)}>
                   Receipt JSON
                 </a>
+                <Link className="btn btn-sm" href={`/verify?invoice=${receipt.invoiceId}`}>
+                  Verify on Stellar
+                </Link>
               </div>
 
               {receipt.payload ? (
