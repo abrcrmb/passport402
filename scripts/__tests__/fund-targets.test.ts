@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { parseFundArgs, parseTargetAmount } from "../fund.ts";
+import { parseFundArgs, parseTargetAmount, routerFloatExitCode } from "../fund.ts";
 
 describe("fund target options", () => {
   it("uses the default float and vault targets", () => {
@@ -59,5 +59,18 @@ describe("fund target options", () => {
   it("returns help for -h and --help", () => {
     expect(parseFundArgs(["--help"]).help).toBe(true);
     expect(parseFundArgs(["-h"]).help).toBe(true);
+  });
+
+  it("exits non-zero when the router float ends below the requested target", () => {
+    expect(routerFloatExitCode(9_000_000_000_000_000n, 10_000_000_000_000_000n)).toBe(1);
+  });
+
+  it("exits non-zero when the router float ends below the 0.005 ETH minimum", () => {
+    expect(routerFloatExitCode(4_000_000_000_000_000n, 5_000_000_000_000_000n)).toBe(1);
+  });
+
+  it("exits zero when the router float reaches or passes the target", () => {
+    expect(routerFloatExitCode(10_000_000_000_000_000n, 10_000_000_000_000_000n)).toBe(0);
+    expect(routerFloatExitCode(12_000_000_000_000_000n, 10_000_000_000_000_000n)).toBe(0);
   });
 });
