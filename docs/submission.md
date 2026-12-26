@@ -43,4 +43,4 @@ As of 2026-12-26 18:22 UTC: the router ETH float holds `0.165` ETH, which covers
 
 ## Link checks
 
-Last checked before submission: 2026-12-26. The repo, hosted demo, dashboard, verifier and demo video page returned HTTP 200 without login. The direct video file returned HTTP 200 (2,535,663 bytes, `application/octet-stream`; it downloads the MP4). These were HTTP checks only, not a browser review.
+Last checked before submission: 2026-12-26 18:31 UTC. The repo, hosted demo, dashboard, verifier and demo video page returned HTTP 200 without login. The direct video file returned HTTP 200 (2,535,663 bytes, `application/octet-stream`; it downloads the MP4). `/operator` returned 401, as it should (it needs the operator password). These were HTTP checks only, not a browser review.
