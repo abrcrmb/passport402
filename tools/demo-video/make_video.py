@@ -3,7 +3,8 @@
 
 Frames are drawn with Pillow and piped to ffmpeg (imageio-ffmpeg).
 The numbers, hashes and timings on screen are the recorded values from the
-2026-12-23 hosted smoke test (see docs/evidence.md). No network calls are made.
+2026-12-25 dashboard endpoint selector run and the live paid endpoint calls
+(see docs/evidence.md). No network calls are made.
 
 Setup:  pip install -r tools/demo-video/requirements.txt
 Usage:
@@ -210,20 +211,25 @@ for gy in range(0, H, 96):
     _bd.line([(0, gy), (W, gy)], fill=GRID, width=2)
 
 DATA = {
-    "host": "web-production-809eb8a8.up.railway.app",
-    "invoice": "0x604ee77490b5ddd1070086c83699f0e8633589ea5ebda6910521d8e1d5753701",
-    "invoice_short": "0x604ee774…d5753701",
-    "arb_tx": "0xdc8a5af19bd46db3e3842ff6850915b82f32a66a4b861ba31bbb16a4551ec879",
-    "arb_short": "0xdc8a5af1…1ec879",
-    "stellar_tx": "98f5dd45d8ad8ceddfae03603967b64a063143937e207c4f062f1636e32218e0",
-    "stellar_short": "98f5dd45…32218e0",
-    "lz_guid": "0x0069769f2fed90f7a4b236cca927f3d310e0cea219ae26c4fee1ea4462e155d7",
+    "host": "passport402.up.railway.app",
+    "invoice": "0xf3b6a101565b44e53ebb4b62cefc46a84d12b543753b9a5f7a7166219c9e731e",
+    "invoice_short": "0xf3b6a101…9c9e731e",
+    "arb_tx": "0x8b19fd05c9816996ed9bdf3dfe96afcf91e16f324a377a1f8f9a6f10e9402c03",
+    "arb_short": "0x8b19fd05…e9402c03",
+    "stellar_tx": "a31843050b3872b37d5ee5e19e771bffb452ac7b1d5f9863ad8f7706047cc62f",
+    "stellar_short": "a3184305…047cc62f",
+    "lz_guid": "0x48cbee86069b736dcd3f287aa349811455a6b5278e21d80ad20a4b87f5c4dd5a",
     "seller": "GD6VVZJ2KFQEAI742LSWMKBJCICBE2S4KJDJOHHDQUX2N5BBNQ2SJJ26",
     "seller_short": "GD6VVZJ2…SJJ26",
     "router": "0xe2C21C28542aEF3709C57f18D4286b492a42B0AD",
     "settlement": "CBYEBMJ7JN42OLTMZR5D2A52WM6X53U7ETTPN5HHD25YEQ6SBVG6UVE4",
     "agent": "0x449FE2D2c2f40223Ca2F9AF1e181b58D7307bD1c",
     "usdc_arb": "0x75faf114eafb1BDbe2F0316DF893fd58CE46AA4d",
+    "cli_invoice": "0x12a7cc42f3deb7703412f3b2c3ade7c9bdae3be1c69f966a04e0bcce61ca0219",
+    "cli_invoice_short": "0x12a7cc42…61ca0219",
+    "cli_arb_tx": "0xb5cf7d63b204b321036b270f9011159a39417b3bf8e6ba8771d2021813062b56",
+    "cli_arb_short": "0xb5cf7d63…13062b56",
+    "cli_stellar_short": "d57ea316…060818c7",
 }
 
 
@@ -319,8 +325,8 @@ def draw_title(img, d, t, dur):
 
     p = ease_out(progress(t, 1.2, 0.4))
     if p > 0:
-        line = "AI agent pays test USDC · LayerZero settles it · seller checks is_paid() and serves 200"
-        d.text((960, 880 + off), line, font=fit("sans", 30, line, 1560), fill=(70, 64, 56), anchor="mt")
+        line = "Three live paid endpoints · agent pays test USDC · Stellar decides · seller serves after is_paid()"
+        d.text((960, 858 + off), line, font=fit("sans", 28, line, 1500), fill=(70, 64, 56), anchor="mt")
 
     sticker(img, 1625, 595, "NO WALLET NEEDED", CYAN, "bold", 32, angle=5, p=pop(progress(t, 1.45, 0.35)))
     sticker(img, 300, 925, "REAL TXS · REAL FEES", PINK, "bold", 30, angle=-4, p=pop(progress(t, 1.65, 0.35)))
@@ -339,14 +345,14 @@ def draw_flow(img, d, t, dur):
 
     chip(d, lx + 32, ly + 108, "OPEN THIS URL", YELLOW, "bold", 26, padx=14, pady=8)
     box(d, lx + 32, ly + 172, lw - 64, 150, WHITE, shadow=8, border=6)
-    d.text((lx + 56, ly + 198), "web-production-809eb8a8", font=font("monob", 38), fill=INK, anchor="lt")
-    d.text((lx + 56, ly + 252), ".up.railway.app", font=font("monob", 38), fill=INK, anchor="lt")
+    d.text((lx + 56, ly + 198), "passport402", font=font("monob", 44), fill=INK, anchor="lt")
+    d.text((lx + 56, ly + 256), ".up.railway.app", font=font("monob", 38), fill=INK, anchor="lt")
 
     rows = [
         "Open the dashboard in any browser.",
-        "Click “Run paid request →”.",
-        "Watch the pipeline and 3 explorer links.",
-        "The server demo agent pays 0.25 test USDC.",
+        "Pick a paid endpoint in the selector.",
+        "All three return live Horizon data.",
+        "Click Run; agent pays 0.25 USDC.",
     ]
     for i, s in enumerate(rows):
         rp = ease_out(progress(t, 0.45 + i * 0.28, 0.35))
@@ -355,13 +361,13 @@ def draw_flow(img, d, t, dur):
         y = ly + 372 + i * 80 + int((1 - rp) * 24)
         d.rectangle([lx + 36, y, lx + 66, y + 30], fill=GREEN, outline=INK, width=4)
         draw_check(d, lx + 36, y, 30)
-        wrapped(d, lx + 84, y - 2, s, font("sans", 30), lw - 124, lh=36)
+        wrapped(d, lx + 84, y, s, font("sans", 28), lw - 124, lh=34)
 
     sticker(img, lx + 340, ly + 728, "TRY IT YOURSELF", GREEN, "bold", 34, angle=-4, p=pop(progress(t, 1.5, 0.35)))
 
     # right flow steps
     steps = [
-        (YELLOW, "402 challenged", "GET /api/premium/asset-report → PAYMENT-REQUIRED header · scheme \"passport\" · 0.25 USDC"),
+        (YELLOW, "402 challenged", "GET /api/premium/asset-report, account-summary or latest-ledger → PAYMENT-REQUIRED · scheme \"passport\" · 0.25 USDC"),
         (CYAN, "paid on Arbitrum", "PassportRouter.pay(invoiceId, stellarSeller, amount6) on Arbitrum Sepolia"),
         (WHITE, "LayerZero message", "Fixed 62-byte (+ seller) payload · EIDs 40231 → 40600 · fee from the router ETH float"),
         (PINK, "settled on Stellar", "PassportSettlement checks peer, cap and seller · pays 0.25 USDC to the seller from the vault"),
@@ -398,11 +404,11 @@ def draw_dashboard(img, d, t, dur):
     d.text((bx + 140, by + 31), DATA["host"] + "/dashboard", font=font("monob", 26), fill=YELLOW, anchor="lm")
     chip(d, bx + bw - 258, by + 12, "HOSTED", GREEN, "bold", 22, padx=14, pady=6, shadow=4)
 
-    # health cards
+    # health cards (after the 2026-12-25 selector run)
     health = [
-        ("ROUTER ETH FLOAT", "0.101 ETH", YELLOW),
-        ("SETTLEMENT VAULT", "10 USDC", CYAN),
-        ("DEMO AGENT", "14.75 USDC", PINK),
+        ("ROUTER ETH FLOAT", "0.115 ETH", YELLOW),
+        ("SETTLEMENT VAULT", "24.75 USDC", CYAN),
+        ("DEMO AGENT", "10.50 USDC", PINK),
         ("PEERS", "LINKED", GREEN),
     ]
     hx, hy, hw, hh, hgap = 95, 215, 412, 122, 19
@@ -418,9 +424,13 @@ def draw_dashboard(img, d, t, dur):
         d.text((x + 42, y + 46), value, font=font("bold", 40), fill=INK, anchor="lt")
         chip(d, x + hw - 78, y + 12, "OK", GREEN, "bold", 18, padx=9, pady=4, shadow=3, border=3)
 
-    t_click = 2.4
-    t_cut0 = 9.5
-    t_cut1 = 10.1
+    t_menu = 0.75
+    t_pick = 1.75
+    t_click = 2.9
+    t_cut0 = 10.3
+    t_cut1 = 10.9
+    selected_latest = t >= t_pick
+    menu_open = t_menu <= t < t_pick + 0.15
     running = t_click <= t < t_cut0
     after = t >= t_cut1
 
@@ -430,60 +440,96 @@ def draw_dashboard(img, d, t, dur):
     d.rectangle([lx, ly, lx + lw, ly + 54], fill=INK, outline=INK, width=6)
     d.text((lx + 20, ly + 27), "DEMO RUN · 402 → PAY → 202 → 200", font=font("monob", 22), fill=YELLOW, anchor="lm")
     d.text((lx + lw - 20, ly + 27), "0.25 USDC", font=font("monob", 22), fill=PINK, anchor="rm")
-    wrapped(d, lx + 28, ly + 80, "This sends a real testnet payment through GET /api/premium/asset-report and returns a live Stellar asset report. It takes about 30 seconds.", font("sans", 26), lw - 56, lh=34)
+
+    d.text((lx + 28, ly + 66), "PAID ENDPOINT", font=font("monob", 17), fill=GRAY, anchor="lt")
+    sel_x, sel_y, sel_w, sel_h = lx + 28, ly + 92, 450, 46
+    box(d, sel_x, sel_y, sel_w, sel_h, WHITE, shadow=5, border=4)
+    current_path = "/api/premium/latest-ledger" if selected_latest else "/api/premium/asset-report"
+    d.text((sel_x + 16, sel_y + 23), current_path, font=font("monob", 21), fill=INK, anchor="lm")
+    d.text((sel_x + sel_w - 22, sel_y + 22), "▾", font=font("bold", 26), fill=INK, anchor="mm")
+
+    if selected_latest:
+        desc = "This sends a real testnet payment through GET /api/premium/latest-ledger and returns the live latest Stellar ledger. It takes about 30 seconds."
+    else:
+        desc = "This sends a real testnet payment through GET /api/premium/asset-report and returns a live Stellar asset report. It takes about 30 seconds."
+    if not menu_open:
+        wrapped(d, lx + 28, ly + 154, desc, font("sans", 22), lw - 56, lh=27)
 
     # button
     press = 0
     if t_click <= t < t_click + 0.18:
         press = 6
-    btn_x, btn_y, btn_w, btn_h = lx + 28 + press, ly + 208 + press, lw - 56, 126
+    btn_x, btn_y, btn_w, btn_h = lx + 28 + press, ly + 244 + press, lw - 56, 104
     if after:
-        cd_left = max(1, 20 - int(max(0.0, t - 11.0)))
+        cd_left = max(1, 20 - int(max(0.0, t - 11.8)))
         bfill, blabel, bcol = YELLOW, f"Cooldown {cd_left} s", INK
     elif running:
         bfill, blabel, bcol = ORANGE, "Running paid call… (≈ 30 s)", INK
     else:
         bfill, blabel, bcol = YELLOW, "Run paid request →", INK
-    shadow = 12 - press
-    d.rectangle([btn_x + shadow, btn_y + shadow, btn_x + btn_w + shadow, btn_y + btn_h + shadow], fill=INK)
-    d.rectangle([btn_x, btn_y, btn_x + btn_w, btn_y + btn_h], fill=bfill, outline=INK, width=8)
-    if running:
-        # spinner
-        cx, cy, r = btn_x + 66, btn_y + btn_h / 2, 26
-        start = int((t * 300) % 360)
-        d.arc([cx - r, cy - r, cx + r, cy + r], start=start, end=start + 250, fill=INK, width=10)
-        d.text((cx + 50, btn_y + btn_h / 2), blabel, font=fit("bold", 42, blabel, btn_w - 150), fill=bcol, anchor="lm")
-    else:
-        d.text((btn_x + btn_w / 2, btn_y + btn_h / 2), blabel, font=fit("bold", 48, blabel, btn_w - 60), fill=bcol, anchor="mm")
+    if not menu_open:
+        shadow = 12 - press
+        d.rectangle([btn_x + shadow, btn_y + shadow, btn_x + btn_w + shadow, btn_y + btn_h + shadow], fill=INK)
+        d.rectangle([btn_x, btn_y, btn_x + btn_w, btn_y + btn_h], fill=bfill, outline=INK, width=8)
+        if running:
+            cx, cy, r = btn_x + 66, btn_y + btn_h / 2, 24
+            start = int((t * 300) % 360)
+            d.arc([cx - r, cy - r, cx + r, cy + r], start=start, end=start + 250, fill=INK, width=10)
+            d.text((cx + 48, btn_y + btn_h / 2), blabel, font=fit("bold", 38, blabel, btn_w - 150), fill=bcol, anchor="lm")
+        else:
+            d.text((btn_x + btn_w / 2, btn_y + btn_h / 2), blabel, font=fit("bold", 46, blabel, btn_w - 60), fill=bcol, anchor="mm")
 
-    # cursor moving to the button
-    if 1.2 <= t < 3.05:
-        cp = ease_in_out(progress(t, 1.2, 1.15))
-        tx, ty = lerp(280, btn_x + btn_w - 170, cp), lerp(925, btn_y + 70, cp)
-        if t >= t_click:
-            tx, ty = btn_x + btn_w - 170, btn_y + 70
+    # hint lines under button
+    if not menu_open:
+        if after:
+            d.text((lx + 28, ly + 362), "Done · 30 s challenge → 200", font=font("bold", 27), fill=INK, anchor="lt")
+            d.text((lx + 28, ly + 398), "gas 0.0000072101 ETH · LZ fee 0.00647384 ETH", font=font("monob", 20), fill=GRAY, anchor="lt")
+            d.text((lx + 28, ly + 424), "Stellar fee 0.0176633 XLM (executor) · paid 0.25 test USDC", font=font("monob", 18), fill=GRAY, anchor="lt")
+        elif running:
+            dots = "." * (1 + int((t * 3) % 4))
+            msg = "402 challenged ✓ → paid on Arbitrum ✓ → waiting" + dots
+            d.text((lx + 28, ly + 366), msg, font=fit("monob", 24, msg, lw - 56), fill=INK, anchor="lt")
+            d.text((lx + 28, ly + 406), "1 run at a time · 20 s cooldown · 6 of 13 runs used today", font=font("monob", 19), fill=GRAY, anchor="lt")
+        else:
+            d.text((lx + 28, ly + 366), "server demo agent pays · no wallet needed", font=font("monob", 23), fill=INK, anchor="lt")
+            d.text((lx + 28, ly + 406), "1 run at a time · 20 s cooldown · 6 of 13 runs used today", font=font("monob", 19), fill=GRAY, anchor="lt")
+
+    # open selector menu
+    if menu_open:
+        menu_x, menu_y, menu_w = sel_x, sel_y + sel_h + 6, sel_w
+        opts = ["/api/premium/asset-report", "/api/premium/account-summary", "/api/premium/latest-ledger"]
+        box(d, menu_x, menu_y, menu_w, 3 * 42 + 12, WHITE, shadow=8, border=4)
+        for i, path in enumerate(opts):
+            yy = menu_y + 6 + i * 42
+            hovered = i == 2 and t >= t_menu + 0.25
+            if hovered:
+                d.rectangle([menu_x + 8, yy + 3, menu_x + menu_w - 8, yy + 39], fill=YELLOW, outline=INK, width=2)
+            d.text((menu_x + 18, yy + 21), path, font=font("monob", 20), fill=INK, anchor="lm")
+
+    # cursor: open selector, pick latest-ledger, click Run
+    if 0.15 <= t < t_click + 0.55:
+        arrow_pt = (sel_x + sel_w - 38, sel_y + 23)
+        option_pt = (sel_x + 228, sel_y + 58 + 2 * 42 + 21)
+        btn_pt = (btn_x + btn_w - 170, btn_y + btn_h / 2)
+        start_pt = (lx + 690, ly + 392)
+        if t < t_menu:
+            cp = ease_in_out(progress(t, 0.15, t_menu - 0.15))
+            tx, ty = lerp(start_pt[0], arrow_pt[0], cp), lerp(start_pt[1], arrow_pt[1], cp)
+        elif t < t_pick:
+            cp = ease_in_out(progress(t, t_menu + 0.15, (t_pick - 0.15) - (t_menu + 0.15)))
+            tx, ty = lerp(arrow_pt[0], option_pt[0], cp), lerp(arrow_pt[1], option_pt[1], cp)
+        else:
+            cp = ease_in_out(progress(t, t_pick + 0.25, (t_click - 0.15) - (t_pick + 0.25)))
+            tx, ty = lerp(option_pt[0], btn_pt[0], cp), lerp(option_pt[1], btn_pt[1], cp)
         pts = [(0, 0), (0, 40), (11, 30), (19, 48), (27, 44), (19, 26), (33, 26)]
         s = 1.5
         poly = [(tx + px * s, ty + py * s) for px, py in pts]
         d.polygon(poly, fill=WHITE, outline=INK)
         d.line(poly + [poly[0]], fill=INK, width=4)
-        if t_click <= t < t_click + 0.5:
-            rr = int(20 + (t - t_click) * 150)
-            d.ellipse([tx - rr, ty - rr, tx + rr, ty + rr], outline=INK, width=5)
-
-    # hint line under button
-    if after:
-        d.text((lx + 28, ly + 352), "Done · 26.7 s challenge → 200", font=font("bold", 28), fill=INK, anchor="lt")
-        d.text((lx + 28, ly + 394), "gas 0.000007486 ETH · LZ fee 0.00647384 ETH", font=font("monob", 21), fill=GRAY, anchor="lt")
-        d.text((lx + 28, ly + 422), "Stellar fee 0.5553 XLM · paid 0.25 test USDC", font=font("monob", 21), fill=GRAY, anchor="lt")
-    elif running:
-        dots = "." * (1 + int((t * 3) % 4))
-        msg = "402 challenged ✓ → paid on Arbitrum ✓ → waiting" + dots
-        d.text((lx + 28, ly + 360), msg, font=fit("monob", 25, msg, lw - 56), fill=INK, anchor="lt")
-        d.text((lx + 28, ly + 402), "1 run at a time · 20 s cooldown · daily cap 100", font=font("monob", 20), fill=GRAY, anchor="lt")
-    else:
-        d.text((lx + 28, ly + 360), "server demo agent pays · no wallet needed", font=font("monob", 24), fill=INK, anchor="lt")
-        d.text((lx + 28, ly + 402), "1 run at a time · 20 s cooldown · daily cap 100", font=font("monob", 20), fill=GRAY, anchor="lt")
+        for click_t in (t_menu, t_pick, t_click):
+            if click_t <= t < click_t + 0.35:
+                rr = int(18 + (t - click_t) * 150)
+                d.ellipse([tx - rr, ty - rr, tx + rr, ty + rr], outline=INK, width=5)
 
     # right panel
     rx, ry, rw, rh = 990, 365, 840, 450
@@ -494,7 +540,7 @@ def draw_dashboard(img, d, t, dur):
         d.text((rx + rw - 20, ry + 27), "0.25 test USDC", font=font("monob", 22), fill=CYAN, anchor="rm")
         steps = ["402 challenged", "paid on Arbitrum", "message delivered", "settled on Stellar", "200 OK served"]
         if running:
-            thresholds = [2.7, 3.6, 5.2, 6.8, 8.4]
+            thresholds = [3.2, 4.0, 5.6, 7.2, 8.8]
         else:
             thresholds = [99] * 5
         for i, s in enumerate(steps):
@@ -508,14 +554,13 @@ def draw_dashboard(img, d, t, dur):
                 chip(d, rx + rw - 112, y - 2, "done", GREEN, "bold", 18, padx=10, pady=4, shadow=3, border=3)
             elif running and i == sum(1 for th in thresholds if t >= th):
                 d.text((rx + rw - 30, y + 17), "…", font=font("bold", 34), fill=INK, anchor="rm")
-        # progress bar
         pfrac = clamp((t - t_click) / (thresholds[4] - t_click)) if running else 0
         bx0, bx1, pyy = rx + 26, rx + rw - 26, ry + rh - 52
         d.rectangle([bx0, pyy, bx1, pyy + 22], fill=WHITE, outline=INK, width=4)
         if pfrac > 0:
             d.rectangle([bx0 + 3, pyy + 3, bx0 + 3 + (bx1 - bx0 - 6) * pfrac, pyy + 19], fill=CYAN)
-        note = "wait for delivery…" if running else "click Run paid request →"
-        d.text((rx + rw / 2, pyy - 18), note, font=font("monob", 20), fill=GRAY, anchor="mb")
+        note = "wait for delivery…" if running else "pick an endpoint, then click Run paid request →"
+        d.text((rx + rw / 2, pyy - 18), note, font=font("monob", 19), fill=GRAY, anchor="mb")
     else:
         rp = pop(progress(t, t_cut1, 0.4))
         oy = int((1 - clamp(rp)) * 30)
@@ -523,8 +568,7 @@ def draw_dashboard(img, d, t, dur):
         d.rectangle([rx, ry + oy, rx + rw, ry + oy + 78], fill=GREEN, outline=INK, width=8)
         d.text((rx + 30, ry + oy + 39), "PAID AND SERVED", font=font("bold", 42), fill=INK, anchor="lm")
         draw_check(d, rx + rw - 76, ry + oy + 22, 34)
-
-        chip(d, rx + 500, ry + oy + 16, "26.7 s", ORANGE, "bold", 28, padx=14, pady=8, shadow=5)
+        chip(d, rx + 500, ry + oy + 16, "30 s", ORANGE, "bold", 28, padx=14, pady=8, shadow=5)
 
         chips = [
             ("402 challenged", YELLOW),
@@ -536,11 +580,11 @@ def draw_dashboard(img, d, t, dur):
         for i, ((s, col), (cxp, cyp)) in enumerate(zip(chips, positions)):
             cp = pop(progress(t, t_cut1 + 0.1 + i * 0.14, 0.3))
             if cp > 0:
-                w, h, _, _ = measure_chip(s + " ✓", "bold", 30, padx=16, pady=10)
                 dx = int((1 - clamp(cp)) * 26)
                 chip(d, cxp + dx, cyp, s + " ✓", col, "bold", 30, padx=16, pady=10, shadow=6)
 
-        d.text((rx + 30, ry + oy + 268), f"Invoice: {DATA['invoice_short']}   Arb tx: {DATA['arb_short']}", font=font("monob", 21), fill=GRAY, anchor="lt")
+        d.text((rx + 30, ry + oy + 252), "Resource: /api/premium/latest-ledger", font=font("monob", 22), fill=INK, anchor="lt")
+        d.text((rx + 30, ry + oy + 288), f"Invoice: {DATA['invoice_short']} · Arb tx: {DATA['arb_short']}", font=font("monob", 19), fill=GRAY, anchor="lt")
 
         links = [("Arbiscan ↗", WHITE), ("LayerZero Scan ↗", WHITE), ("Receipt →", YELLOW)]
         x = rx + 30
@@ -548,19 +592,18 @@ def draw_dashboard(img, d, t, dur):
             lp = pop(progress(t, t_cut1 + 0.7 + i * 0.16, 0.3))
             if lp > 0:
                 w, h, _, _ = measure_chip(s, "bold", 24, padx=12, pady=8)
-                yy = ry + oy + 326 + int((1 - clamp(lp)) * 20)
+                yy = ry + oy + 330 + int((1 - clamp(lp)) * 20)
                 chip(d, int(x), yy, s, col, "bold", 24, padx=12, pady=8, shadow=5)
                 x += w + 22
 
     # cut wipe
     if t_cut0 <= t < t_cut1:
         cp = ease_in_out((t - t_cut0) / (t_cut1 - t_cut0))
-        # bars cover the content, sweep left on second half
         xoff = 0 if cp < 0.5 else int(-W * (cp - 0.5) * 2)
         for (col, y0, hh) in [(YELLOW, 100, 290), (INK, 390, 300), (PINK, 690, 300)]:
             d.rectangle([xoff, y0, xoff + W, y0 + hh], fill=col, outline=INK, width=6)
         d.text((xoff + W / 2, 540), "WAIT CUT", font=font("bold", 150), fill=YELLOW, anchor="mm")
-        d.text((xoff + W / 2, 660), "REAL RUN WAS 26.7 s", font=font("monob", 44), fill=WHITE, anchor="mm")
+        d.text((xoff + W / 2, 660), "REAL RUN WAS 30 s", font=font("monob", 44), fill=WHITE, anchor="mm")
 
     # recent calls strip after the result
     if after:
@@ -568,15 +611,101 @@ def draw_dashboard(img, d, t, dur):
         if rc > 0:
             ry0 = 845 + int((1 - rc) * 60)
             box(d, 95, ry0, 1735, 96, WHITE, shadow=8, border=6)
-            d.text((117, ry0 + 16), "RECENT CALLS", font=font("monob", 19), fill=GRAY, anchor="lt")
-            chip(d, 117, ry0 + 46, "served", GREEN, "bold", 24, padx=12, pady=6, shadow=4)
-            d.text((290, ry0 + 56), DATA["invoice_short"], font=font("monob", 26), fill=INK, anchor="lt")
-            x = 700
+            d.text((117, ry0 + 12), "RECENT CALLS", font=font("monob", 18), fill=GRAY, anchor="lt")
+            chip(d, 117, ry0 + 44, "served", GREEN, "bold", 24, padx=12, pady=6, shadow=4)
+            d.text((290, ry0 + 26), "GET /api/premium/latest-ledger", font=font("monob", 22), fill=INK, anchor="lt")
+            d.text((290, ry0 + 58), DATA["invoice_short"], font=font("monob", 21), fill=GRAY, anchor="lt")
+            x = 930
             for s, col in [("Receipt →", YELLOW), ("Arbiscan ↗", WHITE), ("LZ Scan ↗", WHITE)]:
                 w, h, _, _ = measure_chip(s, "bold", 24, padx=12, pady=7)
                 chip(d, int(x), ry0 + 40, s, col, "bold", 24, padx=12, pady=7, shadow=4)
                 x += w + 18
-            d.text((1690, ry0 + 58), "3 explorer links", font=font("monob", 20), fill=GRAY, anchor="rm")
+            d.text((1700, ry0 + 58), "3 explorer links", font=font("monob", 20), fill=GRAY, anchor="rm")
+
+
+# --------------------------------------------------------------------------- scene 4: three paid endpoints
+
+
+def draw_endpoints(img, d, t, dur):
+    p = ease_out(progress(t, 0, 0.5))
+    bx, by, bw, bh = 60, 130 + int((1 - p) * 60), 1800, 840
+    box(d, bx, by, bw, bh, WHITE, shadow=16, border=8)
+    chip(d, bx + 36, by + 26, "PAID ENDPOINTS · 0.25 TEST USDC EACH", YELLOW, "bold", 26, padx=16, pady=8)
+    d.text((bx + 36, by + 92), "THREE LIVE ENDPOINTS, ONE PAYMENT FLOW", font=font("bold", 54), fill=INK, anchor="lt")
+    d.text((bx + 36, by + 160), "All three calls were paid and served on the host with live Horizon testnet data.", font=font("sans", 28), fill=(70, 64, 56), anchor="lt")
+
+    cards = [
+        {
+            "title": "ASSET REPORT",
+            "color": YELLOW,
+            "path": "/api/premium/asset-report",
+            "rows": [
+                ("asset", "USDC:GBBD47IF…ZLLFLA5"),
+                ("issuer domain", "centre.io"),
+                ("trustline sample", "3 accounts"),
+                ("exists", "true"),
+            ],
+            "invoice": "0x604ee774…d5753701",
+            "footer": "passport-fetch call · receipt served",
+        },
+        {
+            "title": "ACCOUNT SUMMARY",
+            "color": CYAN,
+            "path": "/api/premium/account-summary",
+            "rows": [
+                ("account", "GD6VVZJ2…SJJ26"),
+                ("sequence", "27397789654712348"),
+                ("USDC", "2139.2998777"),
+                ("XLM", "8809.1903674"),
+            ],
+            "invoice": "0xc6471464…644e18d4",
+            "footer": "passport-fetch call · 32 s",
+        },
+        {
+            "title": "LATEST LEDGER",
+            "color": PINK,
+            "path": "/api/premium/latest-ledger",
+            "rows": [
+                ("sequence", "6436530"),
+                ("closedAt", "2026-12-25T13:45:09Z"),
+                ("protocol · ops", "30 · 37"),
+                ("exists", "true"),
+            ],
+            "invoice": "0xf3b6a101…9c9e731e",
+            "footer": "dashboard selector run · 30 s",
+        },
+    ]
+    xs = [96, 684, 1272]
+    cw, ch, cy = 540, 556, by + 206
+    for i, c in enumerate(cards):
+        cp = pop(progress(t, 0.2 + i * 0.35, 0.45))
+        if cp <= 0:
+            continue
+        x = xs[i]
+        y = cy + int((1 - clamp(cp)) * 70)
+        box(d, x, y, cw, ch, WHITE, shadow=12, border=6)
+        d.rectangle([x, y, x + cw, y + 60], fill=INK, outline=INK, width=6)
+        d.text((x + 22, y + 30), c["title"], font=font("monob", 27), fill=c["color"], anchor="lm")
+        chip(d, x + 24, y + 80, "served", GREEN, "bold", 24, padx=12, pady=6, shadow=4)
+        chip(d, x + cw - 148, y + 80, "0.25 USDC", YELLOW, "bold", 20, padx=10, pady=7, shadow=4)
+        d.text((x + 24, y + 136), c["path"], font=fit("monob", 23, c["path"], cw - 48), fill=INK, anchor="lt")
+        d.line([(x + 24, y + 178), (x + cw - 24, y + 178)], fill=INK, width=4)
+        for j, (k, v) in enumerate(c["rows"]):
+            rp = ease_out(progress(t, 0.55 + i * 0.35 + j * 0.1, 0.3))
+            if rp <= 0:
+                continue
+            ry = y + 196 + j * 64 + int((1 - rp) * 14)
+            d.text((x + 24, ry), k, font=font("monob", 16), fill=GRAY, anchor="lt")
+            d.text((x + 24, ry + 22), v, font=fit("monob", 22, v, cw - 48), fill=INK, anchor="lt")
+        d.line([(x + 24, y + 456), (x + cw - 24, y + 456)], fill=INK, width=3)
+        d.text((x + 24, y + 470), "INVOICE", font=font("monob", 15), fill=GRAY, anchor="lt")
+        d.text((x + 24, y + 490), c["invoice"], font=font("monob", 20), fill=INK, anchor="lt")
+        d.text((x + 24, y + 528), c["footer"], font=fit("monob", 16, c["footer"], cw - 48), fill=GRAY, anchor="lt")
+
+    cap_p = ease_out(progress(t, 2.2, 0.4))
+    if cap_p > 0:
+        cap = "The dashboard selector offers all three endpoints; the receipt shows which resource was served."
+        d.text((W / 2, 920 + int((1 - cap_p) * 16)), cap, font=font("bold", 28), fill=INK, anchor="mt")
 
 
 # --------------------------------------------------------------------------- scene 4: receipt
@@ -601,7 +730,7 @@ def draw_receipt(img, d, t, dur):
     d.text((lx + lw - 24, ly + 30), "status: served", font=font("monob", 24), fill=GREEN, anchor="rm")
 
     rows = [
-        ("RESOURCE", "/api/premium/asset-report"),
+        ("RESOURCE", "/api/premium/latest-ledger"),
         ("AMOUNT", "0.25 USDC · 250000 (6 dp) · 2500000 (7 dp)"),
         ("SELLER", DATA["seller_short"]),
         ("INVOICE", DATA["invoice_short"]),
@@ -641,27 +770,28 @@ def draw_receipt(img, d, t, dur):
         ('  "status": "served",', TERM_GREEN),
         ('  "amount6": "250000",', WHITE),
         (f'  "seller": "{DATA["seller_short"]}",', WHITE),
-        ('  "resource": "/api/premium/asset-report",', WHITE),
+        ('  "resource": "/api/premium/latest-ledger",', WHITE),
         (f'  "baseTx": "{DATA["arb_short"]}",', WHITE),
         (f'  "stellarTx": "{DATA["stellar_short"]}",', WHITE),
-        ('  "links": {', WHITE),
-        ('    "base": "sepolia.arbiscan.io/tx/…",', TERM_YELLOW),
-        ('    "lzScan": "testnet.layerzeroscan.com/tx/…",', TERM_YELLOW),
-        ('    "stellar": "stellar.expert/explorer/testnet/tx/…"', TERM_YELLOW),
-        ("  },", WHITE),
         ('  "payload": {', WHITE),
-        ('    "asset": "USDC:GBBD47IF…ZLLFLA5",', TERM_CYAN),
         ('    "network": "testnet",', WHITE),
         ('    "source": "horizon-testnet.stellar.org",', WHITE),
-        ('    "exists": true', TERM_GREEN),
-        ("  }", WHITE),
+        ('    "exists": true,', TERM_GREEN),
+        ('    "ledger": {', WHITE),
+        ('      "sequence": 6436530,', TERM_CYAN),
+        ('      "hash": "c6a3f75f…f95860e",', WHITE),
+        ('      "closedAt": "2026-12-25T13:45:09Z",', WHITE),
+        ('      "protocolVersion": 30,', WHITE),
+        ('      "operationCount": 37', WHITE),
+        ("    }", WHITE),
+        ("  },", WHITE),
+        ('  "notes": []', WHITE),
         ("}", WHITE),
     ]
     for i, (line, col) in enumerate(json_lines):
         shown = t >= 0.75 + i * 0.09
         if shown:
-            d.text((rx + 26, ry + 60 + i * 30), line, font=font("monob", 21), fill=col, anchor="lt")
-
+            d.text((rx + 26, ry + 58 + i * 26), line, font=font("monob", 20), fill=col, anchor="lt")
 
 # --------------------------------------------------------------------------- scene 5: explorers
 
@@ -672,24 +802,24 @@ def draw_explorers(img, d, t, dur):
             "title": "ARBISCAN",
             "color": CYAN,
             "chip": "SUCCESS",
-            "hash": ["0xdc8a5af19bd46db3e3842ff6850915b8", "2f32a66a4b861ba31bbb16a4551ec879"],
-            "rows": ["Arbitrum Sepolia · chain 421614", "Gas fee: 0.000007486 ETH", "Paid: 0.25 USDC"],
+            "hash": ["0x8b19fd05c9816996ed9bdf3dfe96afcf", "91e16f324a377a1f8f9a6f10e9402c03"],
+            "rows": ["Arbitrum Sepolia · block 340913398", "Gas fee: 0.0000072101 ETH", "Paid: 0.25 USDC"],
             "t0": 0.1,
         },
         {
             "title": "LAYERZERO SCAN",
             "color": PINK,
             "chip": "DELIVERED",
-            "hash": ["0x0069769f2fed90f7a4b236cca927f3d3", "10e0cea219ae26c4fee1ea4462e155d7"],
-            "rows": ["destination: SUCCEEDED", "Route: EID 40231 → 40600", "Stellar tx: 98f5dd45…32218e0"],
+            "hash": ["0x48cbee86069b736dcd3f287aa3498114", "55a6b5278e21d80ad20a4b87f5c4dd5a"],
+            "rows": ["destination: SUCCEEDED", "Route: EID 40231 → 40600", "Stellar tx: a3184305…047cc62f"],
             "t0": 0.35,
         },
         {
             "title": "STELLAR EXPERT",
             "color": YELLOW,
             "chip": "SUCCESSFUL",
-            "hash": ["98f5dd45d8ad8ceddfae03603967b64a", "063143937e207c4f062f1636e32218e0"],
-            "rows": ["Ledger: 6406959", "Fee: 5,553,968 stroops", "Seller: +0.25 USDC"],
+            "hash": ["a31843050b3872b37d5ee5e19e771bff", "b452ac7b1d5f9863ad8f7706047cc62f"],
+            "rows": ["Ledger: 6436530", "Fee: 176,633 stroops", "Source: LayerZero executor"],
             "t0": 0.6,
         },
     ]
@@ -704,19 +834,15 @@ def draw_explorers(img, d, t, dur):
         box(d, x, y, cw, ch, WHITE, shadow=14, border=8)
         d.rectangle([x, y, x + cw, y + 74], fill=INK, outline=INK, width=8)
         d.text((x + 26, y + 37), c["title"], font=font("monob", 30), fill=c["color"], anchor="lm")
-        # big status chip
         cp = pop(progress(t, c["t0"] + 0.55, 0.35))
         if cp > 0:
-            w, h, _, _ = measure_chip(c["chip"], "bold", 42, padx=22, pady=10)
             chip(d, x + 28, y + 104 + int((1 - clamp(cp)) * 20), c["chip"], GREEN, "bold", 42, padx=22, pady=10, shadow=8, border=6)
-        # hash
         hp = ease_out(progress(t, c["t0"] + 0.85, 0.4))
         if hp > 0:
             d.text((x + 28, y + 196), "TX HASH" if i != 1 else "GUID", font=font("monob", 20), fill=GRAY, anchor="lt")
             for j, line in enumerate(c["hash"]):
                 d.text((x + 28, y + 226 + j * 32), line, font=font("monob", 24), fill=INK, anchor="lt")
             d.text((x + 28, y + 300), "… (shortened on screen)", font=font("monob", 17), fill=GRAY, anchor="lt")
-        # divider
         d.line([(x + 28, y + 348), (x + cw - 28, y + 348)], fill=INK, width=5)
         for j, row in enumerate(c["rows"]):
             rp = ease_out(progress(t, c["t0"] + 1.2 + j * 0.3, 0.35))
@@ -726,11 +852,10 @@ def draw_explorers(img, d, t, dur):
             d.rectangle([x + 28, yy + 8, x + 46, yy + 26], fill=c["color"], outline=INK, width=4)
             d.text((x + 62, yy), row, font=fit("sans", 29, row, cw - 96), fill=INK, anchor="lt")
 
-    # caption
-    p = ease_out(progress(t, 2.6, 0.4))
+    p = ease_out(progress(t, 2.4, 0.4))
     if p > 0:
-        d.text((W / 2, 946 + int((1 - p) * 20)), "All three links are on the receipt · no login · no wallet", font=font("bold", 34), fill=INK, anchor="mt")
-    sticker(img, 1640, 810, "VERIFY YOURSELF", CYAN, "bold", 28, angle=-3, p=pop(progress(t, 3.2, 0.35)))
+        d.text((W / 2, 946 + int((1 - p) * 20)), "All three links are on the receipt · Stellar decides is_paid()", font=font("bold", 34), fill=INK, anchor="mt")
+    sticker(img, 1640, 810, "VERIFY YOURSELF", CYAN, "bold", 28, angle=-3, p=pop(progress(t, 2.9, 0.35)))
 
 
 # --------------------------------------------------------------------------- scene 6: CLI
@@ -747,29 +872,34 @@ def draw_cli(img, d, t, dur):
     chip(d, tx + tw - 176, ty + 13, "SDK CLI", YELLOW, "bold", 22, padx=14, pady=6, shadow=4)
 
     lines = [
-        (0.25, 2.2, "typed", "$ npm run passport-fetch -- \\", TERM_YELLOW),
-        (0.25, 2.2, "typed", "  https://web-production-809eb8a8.up.railway.app/api/premium/asset-report", TERM_YELLOW),
-        (2.4, 0.25, "type", "Invoice: " + DATA["invoice"], WHITE),
-        (3.1, 0.25, "type", "Arbitrum tx: https://sepolia.arbiscan.io/tx/0xdc8a5af1…1ec879", TERM_CYAN),
-        (4.0, 0.5, "blink", "Waiting for LayerZero delivery and Stellar settlement...", TERM_ORANGE),
-        (6.4, 0.3, "type", "Payment settled. Response:", TERM_GREEN),
-        (6.9, 0.05, "type", "{", WHITE),
-        (7.0, 0.05, "type", '  "asset": "USDC:GBBD47IF6LWK7P7MDEVSCWR7DPUWV3NY3DTQEVFL4NAT4AQH3ZLLFLA5",', TERM_CYAN),
-        (7.1, 0.05, "type", '  "network": "testnet",', WHITE),
-        (7.2, 0.05, "type", '  "source": "horizon-testnet.stellar.org",', WHITE),
-        (7.3, 0.05, "type", '  "exists": true', TERM_GREEN),
-        (7.4, 0.05, "type", "}", WHITE),
-        (9.6, 0.25, "type", "Arbiscan: https://sepolia.arbiscan.io/tx/0xdc8a5af1…", TERM_CYAN),
-        (10.1, 0.25, "type", "LayerZero Scan: https://testnet.layerzeroscan.com/tx/0xdc8a5af1…", TERM_CYAN),
-        (10.6, 0.25, "type", "Stellar Expert: https://stellar.expert/explorer/testnet/tx/98f5dd45…", TERM_CYAN),
-        (11.1, 0.25, "type", "Receipt: https://web-production-809eb8a8.up.railway.app/receipt/…", TERM_CYAN),
+        (0.2, 1.7, "typed", "$ npm run passport-fetch -- \\", TERM_YELLOW),
+        (0.2, 1.7, "typed", "  https://passport402.up.railway.app/api/premium/latest-ledger", TERM_YELLOW),
+        (2.0, 0.2, "type", "Invoice: " + DATA["cli_invoice"], WHITE),
+        (2.5, 0.2, "type", "Arbitrum tx: https://sepolia.arbiscan.io/tx/" + DATA["cli_arb_short"], TERM_CYAN),
+        (3.2, 0.4, "blink", "Waiting for LayerZero delivery and Stellar settlement...", TERM_ORANGE),
+        (5.0, 0.25, "type", "Payment settled. Response:", TERM_GREEN),
+        (5.4, 0.04, "type", "{", WHITE),
+        (5.47, 0.04, "type", '  "network": "testnet",', WHITE),
+        (5.54, 0.04, "type", '  "source": "horizon-testnet.stellar.org",', WHITE),
+        (5.61, 0.04, "type", '  "exists": true,', TERM_GREEN),
+        (5.68, 0.04, "type", '  "ledger": {', WHITE),
+        (5.75, 0.04, "type", '    "sequence": 6435777,', TERM_CYAN),
+        (5.82, 0.04, "type", '    "closedAt": "2026-12-25T12:42:24Z",', WHITE),
+        (5.89, 0.04, "type", '    "protocolVersion": 30,', WHITE),
+        (5.96, 0.04, "type", '    "operationCount": 70', WHITE),
+        (6.03, 0.04, "type", "  },", WHITE),
+        (6.10, 0.04, "type", '  "notes": []', WHITE),
+        (6.17, 0.04, "type", "}", WHITE),
+        (7.4, 0.25, "type", "Arbiscan: https://sepolia.arbiscan.io/tx/" + DATA["cli_arb_short"], TERM_CYAN),
+        (7.9, 0.25, "type", "LayerZero Scan: https://testnet.layerzeroscan.com/tx/" + DATA["cli_arb_short"], TERM_CYAN),
+        (8.4, 0.25, "type", "Stellar Expert: https://stellar.expert/explorer/testnet/tx/" + DATA["cli_stellar_short"], TERM_CYAN),
+        (8.9, 0.25, "type", "Receipt: https://" + DATA["host"] + "/receipt/…", TERM_CYAN),
     ]
-    x0, y0, lh = tx + 30, ty + 96, 41
+    x0, y0, lh = tx + 30, ty + 92, 31
     last_cursor = None
     for i, (t0, td, mode, s, col) in enumerate(lines):
         y = y0 + i * lh
         if mode == "typed":
-            # both command lines type together character by character
             if t < t0:
                 continue
             total_chars = sum(len(ls[3]) for ls in lines[:2])
@@ -780,9 +910,9 @@ def draw_cli(img, d, t, dur):
             else:
                 vis = s[: max(0, shown - first_len)]
             if vis:
-                d.text((x0, y), vis, font=font("monob", 24), fill=col, anchor="lt")
+                d.text((x0, y), vis, font=font("monob", 20), fill=col, anchor="lt")
             if shown < total_chars:
-                last_cursor = (x0 + font("monob", 24).getlength(vis) + 2, y)
+                last_cursor = (x0 + font("monob", 20).getlength(vis) + 2, y)
                 break
             else:
                 last_cursor = None
@@ -795,15 +925,14 @@ def draw_cli(img, d, t, dur):
             vis = s[: max(1, int(len(s) * frac))] if frac < 1 else s
         elif mode == "blink":
             pass
-        d.text((x0, y), vis, font=font("monob", 24), fill=col, anchor="lt")
-        last_cursor = (x0 + font("monob", 24).getlength(vis) + 2, y)
+        d.text((x0, y), vis, font=font("monob", 20), fill=col, anchor="lt")
+        last_cursor = (x0 + font("monob", 20).getlength(vis) + 2, y)
         if mode == "type" and clamp((t - t0) / td) < 1:
             break
     if last_cursor and (int(t * 2.5) % 2 == 0):
         cx, cy = last_cursor
-        d.rectangle([cx, cy + 3, cx + 13, cy + 30], fill=TERM_YELLOW)
+        d.rectangle([cx, cy + 3, cx + 12, cy + 27], fill=TERM_YELLOW)
 
-    # right column
     rp = ease_out(progress(t, 0.4, 0.4))
     if rp > 0:
         rx, ry, rw = 1470, 140 + int((1 - rp) * 40), 390
@@ -826,8 +955,8 @@ def draw_cli(img, d, t, dur):
     sticker(img, 1665, 765, "ANY AGENT CAN CALL", CYAN, "bold", 27, angle=4, p=pop(progress(t, 1.4, 0.35)))
 
     if t >= 1.0:
-        d.text((1470, 850), "Values from the 2026-12-23", font=font("monob", 19), fill=GRAY, anchor="lt")
-        d.text((1470, 880), "hosted smoke test.", font=font("monob", 19), fill=GRAY, anchor="lt")
+        d.text((1470, 850), "Values from the 2026-12-25", font=font("monob", 19), fill=GRAY, anchor="lt")
+        d.text((1470, 880), "latest-ledger paid call.", font=font("monob", 19), fill=GRAY, anchor="lt")
         d.text((1470, 910), "Hashes shortened on screen.", font=font("monob", 19), fill=GRAY, anchor="lt")
 
 
@@ -842,7 +971,6 @@ def draw_duplicate(img, d, t, dur):
     chip(d, cx + 36, cy + 34, "DUPLICATE CHECK · READ-ONLY SIMULATION", PINK, "bold", 26, padx=16, pady=8)
     d.text((cx + 36, cy + 100), "ONE INVOICE = ONE PAYMENT", font=font("bold", 68), fill=INK, anchor="lt")
 
-    # command card
     box(d, cx + 36, cy + 206, cw - 72, 326, INK, shadow=8, border=6)
     cmd = [
         ("$ cast call 0xe2C21C28542aEF3709C57f18D4286b492a42B0AD \\", TERM_YELLOW),
@@ -853,7 +981,7 @@ def draw_duplicate(img, d, t, dur):
         ("    --rpc-url https://sepolia-rollup.arbitrum.io/rpc", WHITE),
     ]
     total = sum(len(s) for s, _ in cmd)
-    shown = int(clamp((t - 0.2) / 2.6) * total)
+    shown = int(clamp((t - 0.15) / 2.0) * total)
     for i, (s, col) in enumerate(cmd):
         if shown <= 0:
             break
@@ -861,8 +989,7 @@ def draw_duplicate(img, d, t, dur):
         shown -= len(s)
         d.text((cx + 64, cy + 232 + i * 45), s[:n], font=font("monob", 25), fill=col, anchor="lt")
 
-    # result card
-    rp = pop(progress(t, 3.1, 0.4))
+    rp = pop(progress(t, 2.4, 0.4))
     if rp > 0:
         oy = int((1 - clamp(rp)) * 40)
         rx, ry, rw, rh = cx + 36, cy + 556 + oy, cw - 72, 150
@@ -871,13 +998,12 @@ def draw_duplicate(img, d, t, dur):
         d.text((rx + 32, ry + 30), "Error: execution reverted: InvoiceUsed()", font=font("monob", 44), fill=INK, anchor="lt")
         d.text((rx + 32, ry + 96), f"used({DATA['invoice_short']}) = true", font=font("monob", 26), fill=INK, anchor="lt")
 
-    # info boxes
     boxes = [
-        (0.4, cx + 36, "E2E DUPLICATE CHECK", "A read-only simulation, then used(invoice) = true. No new payment."),
-        (0.55, cx + 932, "STELLAR SIDE TOO", "payment[invoiceId] is single-use: a second settle reverts AlreadyPaid."),
+        (0.15, cx + 36, "E2E DUPLICATE CHECK", "Read-only simulation on the selector run invoice; used(invoice) = true. No new payment."),
+        (0.3, cx + 932, "STELLAR SIDE TOO", "payment[invoiceId] is single-use: a second settle reverts AlreadyPaid."),
     ]
     for delay, bx, title, body in boxes:
-        bp = ease_out(progress(t, 4.0 + delay, 0.4))
+        bp = ease_out(progress(t, 3.1 + delay, 0.4))
         if bp <= 0:
             continue
         by = cy + 736 + int((1 - bp) * 20)
@@ -886,7 +1012,7 @@ def draw_duplicate(img, d, t, dur):
         d.text((bx + 42, by + 12), title, font=font("monob", 22), fill=INK, anchor="lt")
         d.text((bx + 42, by + 48), body, font=fit("sans", 23, body, 800), fill=(70, 64, 56), anchor="lt")
 
-    sticker(img, cx + cw - 210, cy + 76, "NO DOUBLE PAY", PINK, "bold", 36, angle=5, p=pop(progress(t, 3.5, 0.35)))
+    sticker(img, cx + cw - 210, cy + 76, "NO DOUBLE PAY", PINK, "bold", 36, angle=5, p=pop(progress(t, 2.75, 0.35)))
 
 
 # --------------------------------------------------------------------------- scene 8: end card
@@ -897,24 +1023,23 @@ def draw_end(img, d, t, dur):
     cx, cy, cw, ch = 80, 145 + int((1 - p) * 70), 1760, 835
     box(d, cx, cy, cw, ch, WHITE, shadow=18, border=8)
 
-    hp = pop(progress(t, 0.2, 0.4))
+    hp = pop(progress(t, 0.15, 0.4))
     if hp > 0:
         y = cy + 50 + int((1 - clamp(hp)) * 50)
         d.text((cx + cw / 2 + 10, y + 10), "PASSPORT 402", font=font("bold", 168), fill=PINK, anchor="mt")
         d.text((cx + cw / 2, y), "PASSPORT 402", font=font("bold", 168), fill=INK, anchor="mt")
 
-    p = ease_out(progress(t, 0.45, 0.4))
+    p = ease_out(progress(t, 0.35, 0.4))
     if p > 0:
         d.text((cx + cw / 2, cy + 290), "Pay for a Stellar API with one HTTP 402.", font=font("bold", 44), fill=INK, anchor="mt")
 
-    # three boxes
     boxes = [
-        (YELLOW, "TRY THE DEMO", ["web-production-809eb8a8", ".up.railway.app"]),
+        (YELLOW, "TRY THE DEMO", ["passport402", ".up.railway.app"]),
         (CYAN, "CODE · MIT LICENSE", ["github.com/abrcrmb/", "passport402"]),
         (PINK, "TRUST MODEL & LIMITS", ["docs/security.md", "no audit · testnet only"]),
     ]
     for i, (col, label, vals) in enumerate(boxes):
-        bp = pop(progress(t, 0.7 + i * 0.18, 0.4))
+        bp = pop(progress(t, 0.55 + i * 0.14, 0.4))
         if bp <= 0:
             continue
         bx = 115 + i * 575
@@ -924,31 +1049,32 @@ def draw_end(img, d, t, dur):
         for j, v in enumerate(vals):
             d.text((bx + 24, by + 60 + j * 34), v, font=fit("monob", 28, v, 490), fill=INK, anchor="lt")
 
-    p = ease_out(progress(t, 1.25, 0.4))
+    p = ease_out(progress(t, 0.95, 0.4))
     if p > 0:
         line = "TESTNET ONLY · TEST USDC · NOT AUDITED · NOT MAINNET READY"
         d.text((cx + cw / 2, cy + 548), line, font=fit("bold", 36, line, 1560), fill=INK, anchor="mt")
-        sub = "Operator-funded vault and ETH float · owner powers · custom passport scheme"
-        d.text((cx + cw / 2, cy + 608), sub, font=fit("sans", 28, sub, 1560), fill=(70, 64, 56), anchor="mt")
+        sub = "Three paid live endpoints · operator-funded vault and ETH float · owner powers · custom passport scheme"
+        d.text((cx + cw / 2, cy + 606), sub, font=fit("sans", 25, sub, 1600), fill=(70, 64, 56), anchor="mt")
 
-    sticker(img, 320, cy + 735, "0.25 test USDC", CYAN, "bold", 34, angle=-4, p=pop(progress(t, 1.55, 0.35)))
-    sticker(img, 900, cy + 748, "26.7 s end-to-end", GREEN, "bold", 34, angle=3, p=pop(progress(t, 1.7, 0.35)))
-    sticker(img, 1500, cy + 735, "0.00647 ETH LZ fee", ORANGE, "bold", 34, angle=-3, p=pop(progress(t, 1.85, 0.35)))
+    sticker(img, 320, cy + 735, "0.25 test USDC", CYAN, "bold", 34, angle=-4, p=pop(progress(t, 1.2, 0.35)))
+    sticker(img, 900, cy + 748, "30 s end-to-end", GREEN, "bold", 34, angle=3, p=pop(progress(t, 1.35, 0.35)))
+    sticker(img, 1500, cy + 735, "0.00647 ETH LZ fee", ORANGE, "bold", 34, angle=-3, p=pop(progress(t, 1.5, 0.35)))
 
-    p = ease_out(progress(t, 2.0, 0.4))
+    p = ease_out(progress(t, 1.65, 0.4))
     if p > 0:
         d.text((cx + cw / 2, cy + 790), "Stellar Hacks: Full Orbit · 2026 · github.com/abrcrmb/passport402", font=font("monob", 21), fill=GRAY, anchor="mt")
 
 
 SCENES = [
-    {"key": "title", "tag": "01 · TITLE", "dur": 6.0, "color": YELLOW, "draw": draw_title},
+    {"key": "title", "tag": "01 · TITLE", "dur": 5.0, "color": YELLOW, "draw": draw_title},
     {"key": "flow", "tag": "02 · THE FLOW", "dur": 7.0, "color": CYAN, "draw": draw_flow},
     {"key": "dashboard", "tag": "03 · HOSTED DASHBOARD", "dur": 27.0, "color": ORANGE, "draw": draw_dashboard},
-    {"key": "receipt", "tag": "04 · RECEIPT", "dur": 7.0, "color": GREEN, "draw": draw_receipt},
-    {"key": "explorers", "tag": "05 · EXPLORERS", "dur": 11.0, "color": PINK, "draw": draw_explorers},
-    {"key": "cli", "tag": "06 · SDK CLI", "dur": 16.0, "color": CYAN, "draw": draw_cli},
-    {"key": "duplicate", "tag": "07 · DUPLICATE CHECK", "dur": 9.0, "color": RED, "draw": draw_duplicate},
-    {"key": "end", "tag": "08 · TRY IT", "dur": 7.0, "color": YELLOW, "draw": draw_end},
+    {"key": "endpoints", "tag": "04 · THREE PAID ENDPOINTS", "dur": 8.0, "color": ORANGE, "draw": draw_endpoints},
+    {"key": "receipt", "tag": "05 · RECEIPT", "dur": 7.0, "color": GREEN, "draw": draw_receipt},
+    {"key": "explorers", "tag": "06 · EXPLORERS", "dur": 9.0, "color": PINK, "draw": draw_explorers},
+    {"key": "cli", "tag": "07 · SDK CLI", "dur": 14.0, "color": CYAN, "draw": draw_cli},
+    {"key": "duplicate", "tag": "08 · DUPLICATE CHECK", "dur": 7.0, "color": RED, "draw": draw_duplicate},
+    {"key": "end", "tag": "09 · TRY IT", "dur": 6.0, "color": YELLOW, "draw": draw_end},
 ]
 TOTAL = sum(s["dur"] for s in SCENES)
 
