@@ -8,7 +8,11 @@ export default defineConfig({
     },
   },
   test: {
-    include: ["packages/**/src/__tests__/**/*.test.ts", "apps/**/__tests__/**/*.test.ts"],
+    include: [
+      "packages/**/src/__tests__/**/*.test.ts",
+      "apps/**/__tests__/**/*.test.ts",
+      "scripts/__tests__/**/*.test.ts",
+    ],
     environment: "node",
   },
 });
