@@ -99,6 +99,11 @@ export function parseTargetAmount(text: string, decimals: number, label: string)
   return BigInt(whole) * 10n ** BigInt(decimals) + fractionValue;
 }
 
+/** Exit code after funding: 1 when the router float ends below the requested target. */
+export function routerFloatExitCode(ethFloatWei: bigint, floatTargetWei: bigint): number {
+  return ethFloatWei < floatTargetWei ? 1 : 0;
+}
+
 export function parseFundArgs(argv: string[]): FundCliOptions {
   let floatTargetWei = DEFAULT_ETH_FLOAT_TARGET_WEI;
   let vaultTarget7 = DEFAULT_VAULT_TARGET7;
@@ -729,14 +734,15 @@ async function main(argv: string[] = process.argv.slice(2)): Promise<void> {
   console.log("");
   console.log("Funding checks done.");
   console.log("Next: npm run doctor");
-  if (ethFloat < floatTargetWei) {
+  const exitCode = routerFloatExitCode(ethFloat, floatTargetWei);
+  if (exitCode !== 0) {
     console.log(
       `Warning: router ETH float is ${formatUnits(ethFloat, 18)} ETH, below the requested ${formatUnits(floatTargetWei, 18, 18)} ETH target.`,
     );
+    process.exitCode = exitCode;
   }
   if (ethFloat < ETH_FLOAT_MIN_WEI) {
     console.log("Warning: router ETH float is below 0.005 ETH. Run npm run fund again.");
-    process.exitCode = 1;
   }
 }
 
