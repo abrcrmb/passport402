@@ -1,13 +1,16 @@
 /**
  * Fund the day-2 gate.
  *
- * 1. Arbitrum Sepolia: top up the PassportRouter ETH float to 0.01 ETH from
- *    the deployer wallet.
+ * 1. Arbitrum Sepolia: top up the PassportRouter ETH float to the float target
+ *    (default 0.01 ETH, minimum 0.005 ETH) from the deployer wallet.
  * 2. Stellar testnet: make sure the seller (default: the Stellar owner) has a
  *    USDC trustline.
  * 3. Stellar testnet: if the owner is short on USDC, swap test XLM to test USDC
- *    on the Stellar DEX, then move USDC into the settlement vault up to 10 USDC.
+ *    on the Stellar DEX, then move USDC into the settlement vault up to the
+ *    vault target (default 10 USDC, minimum 5 USDC).
  * 4. Report the demo agent balances.
+ *
+ * Targets: npm run fund -- [--float <ETH>] [--vault <USDC>]
  *
  * Needs DEPLOYER_PRIVATE_KEY, STELLAR_DEPLOY_SECRET and DEMO_AGENT_PRIVATE_KEY
  * (testnet only). Testnet only. Never prints a secret.
@@ -16,7 +19,7 @@ import { execFileSync } from "node:child_process";
 import { createPrivateKey, createPublicKey } from "node:crypto";
 import { existsSync, readFileSync, writeFileSync } from "node:fs";
 import { dirname, resolve } from "node:path";
-import { fileURLToPath } from "node:url";
+import { fileURLToPath, pathToFileURL } from "node:url";
 
 const root = resolve(dirname(fileURLToPath(import.meta.url)), "..");
 const deploymentsPath = resolve(root, "deployments/testnet.json");
@@ -54,13 +57,95 @@ const HORIZON_URL = "https://horizon-testnet.stellar.org";
 const FRIENDBOT_URL = "https://friendbot.stellar.org";
 const USDC_ISSUER_FALLBACK = "GBBD47IF6LWK7P7MDEVSCWR7DPUWV3NY3DTQEVFL4NAT4AQH3ZLLFLA5";
 
-const ETH_FLOAT_TARGET_WEI = 10_000_000_000_000_000n; // 0.01 ETH
+const DEFAULT_ETH_FLOAT_TARGET_WEI = 10_000_000_000_000_000n; // 0.01 ETH
 const ETH_FLOAT_MIN_WEI = 5_000_000_000_000_000n; // 0.005 ETH
-const VAULT_TARGET7 = 100_000_000n; // 10 USDC (7 dp)
+const DEFAULT_VAULT_TARGET7 = 100_000_000n; // 10 USDC (7 dp)
+const VAULT_MIN7 = 50_000_000n; // 5 USDC (7 dp)
 const AGENT_USDC_WARN6 = 1_000_000n; // 1 USDC (6 dp)
 const XLM_RESERVE_STROOPS = 50_000_000n; // keep 5 XLM for fees
 
+const USAGE = `Usage: npm run fund -- [options]
+
+Options:
+  --float <ETH>    Router ETH float target (minimum 0.005, default 0.01)
+  --vault <USDC>   Settlement vault target (minimum 5, default 10)
+  -h, --help       Show this help
+
+Examples:
+  npm run fund
+  npm run fund -- --float 0.02 --vault 25`;
+
 const BASE32 = "ABCDEFGHIJKLMNOPQRSTUVWXYZ234567";
+
+export interface FundCliOptions {
+  help: boolean;
+  floatTargetWei: bigint;
+  vaultTarget7: bigint;
+}
+
+export function parseTargetAmount(text: string, decimals: number, label: string): bigint {
+  const trimmed = text.trim();
+  const match = /^(\d+)(?:\.(\d+))?$/.exec(trimmed);
+  if (!match) {
+    throw new Error(`${label} must be a positive decimal number, for example 0.02.`);
+  }
+  const whole = match[1] ?? "0";
+  const fraction = match[2] ?? "";
+  if (fraction.length > decimals) {
+    throw new Error(`${label} supports at most ${decimals} decimal places.`);
+  }
+  const fractionText = fraction.padEnd(decimals, "0");
+  const fractionValue = fractionText ? BigInt(fractionText) : 0n;
+  return BigInt(whole) * 10n ** BigInt(decimals) + fractionValue;
+}
+
+export function parseFundArgs(argv: string[]): FundCliOptions {
+  let floatTargetWei = DEFAULT_ETH_FLOAT_TARGET_WEI;
+  let vaultTarget7 = DEFAULT_VAULT_TARGET7;
+  let help = false;
+
+  for (let i = 0; i < argv.length; i++) {
+    const arg = argv[i] ?? "";
+    if (arg === "-h" || arg === "--help") {
+      help = true;
+      continue;
+    }
+    let name = arg;
+    let value: string | undefined;
+    const equals = arg.indexOf("=");
+    if (arg.startsWith("--") && equals > 2) {
+      name = arg.slice(0, equals);
+      value = arg.slice(equals + 1);
+    }
+    if (name === "--float" || name === "--float-target") {
+      const raw = value ?? argv[++i];
+      if (!raw) throw new Error(`${name} needs an ETH amount, for example 0.02.`);
+      const parsed = parseTargetAmount(raw, 18, name);
+      if (parsed < ETH_FLOAT_MIN_WEI) {
+        throw new Error(
+          `Router float target ${formatUnits(parsed, 18, 18)} ETH is below the ${formatUnits(ETH_FLOAT_MIN_WEI, 18, 18)} ETH minimum.`,
+        );
+      }
+      floatTargetWei = parsed;
+    } else if (name === "--vault" || name === "--vault-target") {
+      const raw = value ?? argv[++i];
+      if (!raw) throw new Error(`${name} needs a USDC amount, for example 15.`);
+      const parsed = parseTargetAmount(raw, 7, name);
+      if (parsed < VAULT_MIN7) {
+        throw new Error(
+          `Vault target ${formatUnits(parsed, 7, 7)} USDC is below the ${formatUnits(VAULT_MIN7, 7, 7)} USDC minimum.`,
+        );
+      }
+      vaultTarget7 = parsed;
+    } else if (arg.startsWith("-")) {
+      throw new Error(`Unknown option: ${arg}. Run npm run fund -- --help.`);
+    } else {
+      throw new Error(`Unexpected argument: ${arg}. Run npm run fund -- --help.`);
+    }
+  }
+
+  return { help, floatTargetWei, vaultTarget7 };
+}
 
 function loadEnv(): void {
   const envPath = resolve(root, ".env");
@@ -434,7 +519,14 @@ async function swapXlmToUsdc(p: {
   );
 }
 
-async function main(): Promise<void> {
+async function main(argv: string[] = process.argv.slice(2)): Promise<void> {
+  const options = parseFundArgs(argv);
+  if (options.help) {
+    console.log(USAGE);
+    return;
+  }
+  const { floatTargetWei, vaultTarget7 } = options;
+
   loadEnv();
 
   const deployments = JSON.parse(readFileSync(deploymentsPath, "utf8")) as Deployments;
@@ -474,10 +566,11 @@ async function main(): Promise<void> {
 
   // 1. Arbitrum Sepolia: router ETH float.
   console.log("1/4 Check PassportRouter ETH float on Arbitrum Sepolia...");
+  console.log(`  Targets: router float ${formatUnits(floatTargetWei, 18, 18)} ETH, vault ${formatUnits(vaultTarget7, 7, 7)} USDC`);
   let ethFloat = firstUint(castCall(arbRpcUrl, arb.router, "ethFloat()(uint256)"));
-  if (ethFloat < ETH_FLOAT_TARGET_WEI) {
+  if (ethFloat < floatTargetWei) {
     const gasReserve = 500_000_000_000_000n; // 0.0005 ETH
-    const toTarget = ETH_FLOAT_TARGET_WEI - ethFloat;
+    const toTarget = floatTargetWei - ethFloat;
     const toMinimum = ETH_FLOAT_MIN_WEI - ethFloat;
     const deployerBalance = castBalanceWei(arbRpcUrl, deployer);
     let topUp: bigint | null = null;
@@ -491,6 +584,10 @@ async function main(): Promise<void> {
           `Deployer ${deployer} has ${formatUnits(deployerBalance, 18)} ETH on Arbitrum Sepolia. It needs at least ${formatUnits(toMinimum + gasReserve, 18)} ETH (router float top-up to the 0.005 ETH minimum plus gas). Get test ETH from a faucet, for example https://www.alchemy.com/faucets/arbitrum-sepolia , https://faucet.quicknode.com/arbitrum/sepolia or https://faucets.chain.link/arbitrum-sepolia , then run npm run fund again.`,
         );
       }
+    } else {
+      console.log(
+        `  Warning: deployer ${deployer} has ${formatUnits(deployerBalance, 18)} ETH; it cannot top the router to ${formatUnits(floatTargetWei, 18, 18)} ETH (needs ${formatUnits(toTarget + gasReserve, 18, 18)} ETH).`,
+      );
     }
     if (topUp !== null) {
       console.log(
@@ -506,7 +603,7 @@ async function main(): Promise<void> {
     }
   }
   console.log(
-    `  Router ETH float: ${formatUnits(ethFloat, 18)} ETH${ethFloat < ETH_FLOAT_MIN_WEI ? " (below 0.005 ETH minimum)" : ""}`,
+    `  Router ETH float: ${formatUnits(ethFloat, 18)} ETH${ethFloat < ETH_FLOAT_MIN_WEI ? " (below 0.005 ETH minimum)" : ethFloat < floatTargetWei ? " (below target)" : ""}`,
   );
 
   // 2. Stellar seller trustline. Seller defaults to the Stellar owner.
@@ -559,8 +656,8 @@ async function main(): Promise<void> {
       }),
     );
   let vault = readVault();
-  if (vault < VAULT_TARGET7) {
-    const deficit = VAULT_TARGET7 - vault;
+  if (vault < vaultTarget7) {
+    const deficit = vaultTarget7 - vault;
     let ownerUsdc = sacBalance7({
       usdcSac: stellar.usdcSac,
       account: owner,
@@ -603,7 +700,7 @@ async function main(): Promise<void> {
     vault = readVault();
   }
   console.log(`  Vault balance: ${formatUnits(vault, 7)} USDC`);
-  if (vault < 50_000_000n) {
+  if (vault < VAULT_MIN7) {
     throw new Error("Vault is below the 5 USDC warning floor.");
   }
 
@@ -630,15 +727,23 @@ async function main(): Promise<void> {
   writeFileSync(deploymentsPath, `${JSON.stringify(deployments, null, 2)}\n`);
 
   console.log("");
-  console.log("Day-2 gate funding checks done.");
-  console.log("Next: npm run gate:pay");
+  console.log("Funding checks done.");
+  console.log("Next: npm run doctor");
+  if (ethFloat < floatTargetWei) {
+    console.log(
+      `Warning: router ETH float is ${formatUnits(ethFloat, 18)} ETH, below the requested ${formatUnits(floatTargetWei, 18, 18)} ETH target.`,
+    );
+  }
   if (ethFloat < ETH_FLOAT_MIN_WEI) {
     console.log("Warning: router ETH float is below 0.005 ETH. Run npm run fund again.");
     process.exitCode = 1;
   }
 }
 
-main().catch((error: unknown) => {
-  console.error(redactSecrets(error instanceof Error ? error.message : String(error)));
-  process.exit(1);
-});
+const invokedPath = process.argv[1] ? pathToFileURL(resolve(process.argv[1])).href : "";
+if (invokedPath && import.meta.url === invokedPath) {
+  main().catch((error: unknown) => {
+    console.error(redactSecrets(error instanceof Error ? error.message : String(error)));
+    process.exit(1);
+  });
+}
