@@ -16,7 +16,7 @@ The hosted demo needs no wallet or login. A visitor chooses one of three paid en
 
 **What was built:** Solidity router, Rust `PassportSettlement` LayerZero OApp, TypeScript SDK, Next.js seller app and dashboard, SQLite receipt store, retry executor, verifier, doctor and preflight scripts, CI, and testnet evidence. `PassportRouter` is verified on Sourcify.
 
-**Honest limits:** Testnet only. It uses a custom `passport` payment scheme, an operator-funded vault and ETH float, and owner powers. It is not audited, not trustless, not non-custodial, and not ready for mainnet. `PassportSettlement` is not source-verified; the docs include a rebuild recipe so you can compare the deployed WASM hash.
+**Honest limits:** Testnet only. It uses a custom `passport` payment scheme, an operator-funded vault and ETH float, and owner powers. It is not audited, not trustless, not non-custodial, and not ready for mainnet. `PassportSettlement` is not source-verified; the docs include a rebuild recipe, and a fresh-clone rebuild on 2026-12-26 matched the deployed WASM hash byte for byte.
 
 **Tech stack:** Solidity, Foundry, Rust, Soroban, LayerZero, TypeScript, Next.js, SQLite.
 
