@@ -2,7 +2,7 @@
 
 Event: Stellar Hacks: Full Orbit. Deadline: **2026-12-29 20:00 UTC**. Testnet only.
 
-## Submission status (v2, 2026-12-27 15:12 UTC; new router and settlement live, both x402 options offered, standard `exact` payment and multisig refund proven live, Stellar settlement StellarExpert-validated, 200M gas option, remote doctor 11/11 and preflight 13/13 passed; old v1 contracts drained and historical; tests 161 Vitest + 30 Forge)
+## Submission status (v2, 2026-12-27 15:35 UTC; new router and settlement live, both x402 options offered, standard `exact` payment and multisig refund proven live, v2 browser dashboard/receipt flow checked, both v2 EVM contracts Sourcify-verified, Stellar settlement StellarExpert-validated, 200M gas option, remote doctor 11/11 and preflight 13/13 passed; old v1 contracts drained and historical; tests 161 Vitest + 30 Forge)
 
 ### v2 changes delivered on 2026-12-27
 
@@ -12,15 +12,17 @@ Event: Stellar Hacks: Full Orbit. Deadline: **2026-12-29 20:00 UTC**. Testnet on
 - **Stellar WASM verification:** release `v0.2.1` (workflow run `52125367411`, success) built `passport-settlement_v0.2.0.wasm` (50,111 bytes, sha256 `4536a8ec…c48e`) with `source_repo` (SEP-55) and `cliver`/`rsver`/`rssdkver` (SEP-58); the deployed contract `CDKD4VA…` has StellarExpert validation `status: verified` (commit `611f731…`, path `contracts-stellar`). No Docker `bldimg` digest.
 - **Lower cost:** router option changed from 700M to 200M gas (`0x0003010011010000000000000000000000000bebc200`); v2 payment LayerZero fee `0.001854820293091423` ETH vs `0.00647384` at 700M, latency 26 s. Hosted server retry/background sweep remains configured with the dedicated executor (`24.9148330` XLM).
 
+Rows that cite 2026-12-22 to 2026-12-26 are v1 historical evidence; v2 rows are dated 2026-12-27.
+
 | Item | Status | Evidence |
 |---|---|---|
 | Public repo on `main` | Ready | https://github.com/abrcrmb/passport402 |
 | Hosted demo | Ready | https://passport402.up.railway.app |
-| Demo video (90 s) | Ready | [`docs/demo.mp4`](demo.mp4), refreshed 2026-12-26: dashboard **Paid endpoint** selector opens with all three options and selects `latest-ledger`; a new scene shows all three live paid endpoints (`asset-report`, `account-summary`, `latest-ledger`) with live Horizon data |
+| Demo video (90 s) | Ready (pre-v2) | [`docs/demo.mp4`](demo.mp4), refreshed 2026-12-26: dashboard **Paid endpoint** selector opens with all three options and selects `latest-ledger`; a new scene shows all three live paid endpoints (`asset-report`, `account-summary`, `latest-ledger`) with live Horizon data. It was recorded before the v2 deployment and shows the v1 contracts and the `passport` flow; it does not show the v2 x402 `exact`, refund or multisig features |
 | README: addresses, trust model, honest limits, cost table, flow links | Ready | [`README.md`](../README.md) |
-| Tests, typecheck, build | Pass | `npx vitest run`: 17 files, 161 tests; `cd contracts-evm && forge test`: 30 tests in 2 suites; `npm run typecheck`; `npm run build` (v2 changes; rerun after final edits) |
-| Hosted health | Pass | `npm run doctor -- --remote https://passport402.up.railway.app`: 11 checks, 11 ok, 0 warn, 0 fail (20:11 UTC, after float top-up to 0.34 ETH) |
-| Judging runway | Pass | `npm run preflight -- --remote https://passport402.up.railway.app` at 20:11 UTC: 13 checks, 13 ok, 0 warn, 0 fail; 12 funded demo runs possible now (cap left 12 today, 1/13 used; float covers 51 runs at 0.34 ETH, agent USDC 40, vault 97) |
+| Tests, typecheck, build | Pass | `npx vitest run`: 17 files, 161 tests; `cd contracts-evm && forge test`: 30 tests in 2 suites; `npm run typecheck`; `npm run build` (last run 2026-12-27 after the v2 code changes; later edits were docs only) |
+| Hosted health | Pass | `npm run doctor -- --remote https://passport402.up.railway.app`: 11 checks, 11 ok, 0 warn, 0 fail at 2026-12-27 15:35 UTC (float `0.327961701919462192` ETH, `usdcCollected` `10.75` USDC, vault `23.5` USDC, agent `9.25` USDC, retry executor `24.914` XLM; deployment match passes) |
+| Judging runway | Pass | `npm run preflight -- --remote https://passport402.up.railway.app` at 2026-12-27 15:35 UTC: 13 checks, 13 ok, 0 warn, 0 fail; 11 funded demo runs possible now (cap left 11 today, 2/13 used; float 174 runs at `0.327961` ETH, agent 37, vault 94) |
 | Quick top-up targets in `npm run fund` | Pass | `npm run fund -- --float <ETH> --vault <USDC>` accepts targets above the minimums (`0.005` ETH, `5` USDC; defaults `0.01` ETH, `10` USDC); 10 unit tests in `scripts/__tests__/fund-targets.test.ts` (including non-zero exit when the router float ends below the requested `--float` target); `--help` and below-minimum rejection checked on 2026-12-26; commands are in README |
 | `PassportSettlement` v0.2.0 release and explorer verification | Pass | Release `v0.2.1` built by StellarExpert workflow (`52125367411`): WASM 50,111 bytes, sha256 `4536a8ec76448c652a50e906280e9ef99ddb78519e6d953ca6e218ce3835c48e`, `source_repo github:abrcrmb/passport402`, `cliver 30.1.0`, `rsver 1.101.0`, `rssdkver 25.1.1`. StellarExpert API for `CDKD4VA…`: `validation.status: verified`, provider StellarExpert, commit `611f731…`. Deployed from the release asset. v1 rebuild hash check (fresh clone, 55,273 bytes, sha256 `550f9dac…63e6`) is historical |
 | Standard x402 Stellar payment | Pass | Official `@x402/fetch` + `@x402/stellar` client paid hosted `/api/premium/asset-report`: `200`, `PAYMENT-RESPONSE.success: true`, Stellar tx `c11fcc7a…`, ledger `6472096`, buyer `5.00 -> 4.75` USDC, seller `+0.25` |
@@ -41,14 +43,15 @@ Event: Stellar Hacks: Full Orbit. Deadline: **2026-12-29 20:00 UTC**. Testnet on
 | Operator auth on the host | Pass | `/operator` without auth returns `401` + `WWW-Authenticate: Basic`; with `operator` + `OPERATOR_TOKEN` returns `200` |
 | **Submit the project on the event portal** | **Manual step** | The operator must paste the repo URL, hosted URL and video link in the event submission form before the deadline. This is not automatic. |
 
-## Funded state at 2026-12-27 15:12 UTC (v2, current)
+## Funded state at 2026-12-27 15:35 UTC (v2, current)
 
-- Router `0x0fd2d7e08c2a76c21549f05f574829fbd801e91a`: ETH float `0.329816522212553615` ETH and USDC `10.50` (`usdcCollected`). Covers about 175 passport runs at `0.0018548` ETH each before the 0.005 ETH floor.
-- Settlement `CDKD4VAEXPCL5SANXKTHTNBTYNC6VTL4CJTQ5XYXF6YRNCDSTBI5XTC4`: vault `23.75` USDC.
-- Demo agent: `9.50` USDC and `0.0052076` ETH. Deployer: `0.0227865` ETH. Owner 2: `0.004` ETH. Retry executor: `24.9148330` XLM. Seller/owner: `2124.0498777` USDC and `8799.6754888` XLM at 15:12 UTC (before the exact payment and gate updates; see `docs/evidence.md` for latest).
+- Router `0x0fd2d7e08c2a76c21549f05f574829fbd801e91a`: ETH float `0.327961701919462192` ETH and USDC `10.75` (`usdcCollected`). Covers about 174 passport runs at `0.001854820293091423` ETH each before the 0.005 ETH floor. Old v1 router: 0 ETH and 0 USDC.
+- Settlement `CDKD4VAEXPCL5SANXKTHTNBTYNC6VTL4CJTQ5XYXF6YRNCDSTBI5XTC4`: vault `23.5` USDC.
+- Demo agent: `9.25` USDC and `0.0051991055` ETH. Deployer: `0.0227865316` ETH. Owner 2: `0.0039988482` ETH. Retry executor: `24.9148330` XLM (guard 0/20 attempts, 5 XLM left today). Seller/owner: `2124.2998777` USDC and `8799.6754888` XLM.
 - Buyer `GAIES…`: `4.75` USDC and `9999.9999900` XLM after the standard exact payment.
-- Remote `doctor` 11/11 ok and remote `preflight` 13/13 ok at 15:12 UTC. The `preflight` per-run cost constant was then updated to `0.0018548` ETH; a rerun after that change reports about 175 float runs.
-- Demo button cap: 1 of 13 runs used on 2026-12-27; resets at 00:00 UTC.
+- Remote `doctor` 11/11 ok and remote `preflight` 13/13 ok at 15:35 UTC; `preflight` reports 11 funded demo runs possible now.
+- Latest v2 payment: browser dashboard run at 15:30–15:32 UTC, invoice `0xc61d03…c3e4`, 0.25 USDC, LayerZero fee `0.001854820293091423` ETH from the float, Stellar fee `176505` stroops, served in 25 s (created 15:31:03, served 15:31:28 UTC).
+- Demo button cap: 2 of 13 runs used on 2026-12-27; resets at 00:00 UTC.
 
 ## Funded state before v2 (2026-12-26 20:11 UTC; historical)
 

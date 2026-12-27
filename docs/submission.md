@@ -1,12 +1,12 @@
 # Event portal submission text and links
 
-Status: ready to paste. The actual portal submission is a manual step and is not done by the repo. Event: Stellar Hacks: Full Orbit. Deadline: 2026-12-29 20:00 UTC.
+Status: ready to paste (reviewed against the live v2 state on 2026-12-27 15:35 UTC). The actual portal submission is a manual step and is not done by the repo. Event: Stellar Hacks: Full Orbit. Deadline: 2026-12-29 20:00 UTC.
 
 ## Submission text
 
 **Project name:** Passport 402
 
-**Tagline:** Pay for a Stellar API with one HTTP 402. An AI agent pays test USDC on Arbitrum, and a LayerZero message settles it on Stellar.
+**Tagline:** Pay for a Stellar API with one HTTP 402. Pay with standard x402 Stellar test USDC, or let an AI agent pay test USDC on Arbitrum and settle through LayerZero on Stellar.
 
 **Description:**
 
@@ -26,7 +26,7 @@ Required:
 
 - **Repository:** https://github.com/abrcrmb/passport402
 - **Hosted demo:** https://passport402.up.railway.app
-- **Demo video:** https://github.com/abrcrmb/passport402/blob/main/docs/demo.mp4
+- **Demo video:** https://github.com/abrcrmb/passport402/blob/main/docs/demo.mp4 (recorded 2026-12-26, before the v2 deployment: it shows the v1 contracts and the `passport` flow, not the v2 x402 `exact`, refund or multisig features)
 - **Demo video direct file (if the form needs a direct file):** https://raw.githubusercontent.com/abrcrmb/passport402/main/docs/demo.mp4
 
 Optional:
@@ -39,10 +39,10 @@ Optional:
 
 ## Current testnet state
 
-As of 2026-12-27 15:12 UTC (v2 contracts, 200M option): the new router `0x0fd2d7e08c2a76c21549f05f574829fbd801e91a` holds `0.329816522212553615` ETH float and `10.50` USDC (`usdcCollected`), which covers about 175 passport runs at `0.0018548` ETH each before the `0.005` ETH floor; the live host cap is 13 demo button runs per UTC day (1/13 used today). The new settlement `CDKD4VAEXPCL5SANXKTHTNBTYNC6VTL4CJTQ5XYXF6YRNCDSTBI5XTC4` holds `23.75` USDC vault. The demo agent holds `9.50` USDC and `0.0052076` ETH; deployer holds `0.0227865` ETH; owner 2 holds `0.004` ETH; retry executor holds `24.9148330` XLM. Remote `doctor` passed 11/11 and remote `preflight` passed 13/13 at 15:12 UTC. On 2026-12-27 the hosted seller also served a real standard x402 Stellar `exact` payment (Stellar tx `c11fcc7a…`), and a real refund of an undeliverable `passport` payment completed through multisig proposal 1 (`0xdeee751c…`, 0.25 USDC returned). New EVM contracts: router `0x0fd2d7e08c2a76c21549f05f574829fbd801e91a`, multisig `0xdc4cef9771468b1296676148e5709075c67bf9e0`; Stellar settlement WASM is StellarExpert `status: verified` from release `v0.2.1` (sha256 `4536a8ec…c48e`). Old v1 contracts are drained and historical. Details in `docs/evidence.md`.
+As of 2026-12-27 15:35 UTC (v2 contracts, 200M option): the router `0x0fd2d7e08c2a76c21549f05f574829fbd801e91a` holds `0.327961701919462192` ETH float and `10.75` USDC (`usdcCollected`), which covers about 174 passport runs at `0.001854820293091423` ETH each before the `0.005` ETH floor; the live host cap is 13 demo button runs per UTC day (2/13 used today, 11 runs left today). The settlement `CDKD4VAEXPCL5SANXKTHTNBTYNC6VTL4CJTQ5XYXF6YRNCDSTBI5XTC4` holds `23.5` USDC vault. The demo agent holds `9.25` USDC and `0.0051991` ETH; deployer holds `0.0227865` ETH; owner 2 holds `0.004` ETH; retry executor holds `24.9148330` XLM; seller holds `2124.2998777` USDC and `8799.6754888` XLM; buyer holds `4.75` USDC. Remote `doctor` passed 11/11 and remote `preflight` passed 13/13 at 15:35 UTC. On 2026-12-27 the hosted seller also served a real standard x402 Stellar `exact` payment (Stellar tx `c11fcc7a…`), a real refund of an undeliverable `passport` payment completed through multisig proposal 1 (`0xdeee751c…`, 0.25 USDC returned), a real v2 browser dashboard/receipt flow succeeded (invoice `0xc61d03…c3e4`, Arb tx `0x690bc9f5…`, Stellar tx `64e2bf97…`), and both v2 EVM contracts are Sourcify `exact_match`. New EVM contracts: router `0x0fd2d7e08c2a76c21549f05f574829fbd801e91a`, multisig `0xdc4cef9771468b1296676148e5709075c67bf9e0`; Stellar settlement WASM is StellarExpert `status: verified` from release `v0.2.1` (sha256 `4536a8ec…c48e`). Old v1 contracts are drained and historical (old router 0 ETH and 0 USDC). Details in `docs/evidence.md`.
 
 Before v2, as of 2026-12-26 20:11 UTC: router float `0.34` ETH, deployer `0.026848346` ETH, vault `24.25` test USDC, demo agent `10.00` test USDC, remote doctor 11/11 and preflight 13/13. The 2026-12-26 top-up history is kept in `docs/evidence.md`.
 
 ## Link checks
 
-Last checks: HTTP endpoint checks on 2026-12-27 15:12 UTC for `/api/health` and the hosted `402` challenge (both with v2 contracts and both `accepts` options); deeper link check on 2026-12-26 18:31 UTC. The repo, hosted demo, dashboard, verifier and demo video page returned HTTP 200 without login. The direct video file returned HTTP 200 (2,535,663 bytes, `application/octet-stream`; it downloads the MP4). `/operator` returned 401, as it should (it needs the operator password). These were HTTP checks only, not a browser review.
+Checked on 2026-12-27 15:35 UTC: repo, hosted home, `/dashboard`, `/verify`, `/api/health`, demo video page and raw MP4 file, evidence and checklist pages, Sourcify lookup/API for both v2 contracts, StellarExpert contract page/API, release page, GitHub Actions run `52125367411`, StellarExpert transaction page and the LayerZero Scan API all returned HTTP 200. `/operator` returned 401, as it should (it needs the operator password). The demo video file is 2,535,663 bytes and the raw URL returns `application/octet-stream`. Arbiscan links returned 403 and the LayerZero Scan web transaction page returned 429 to scripted HTTP requests (bot blocks); both Arbitrum RPC and Horizon confirmed the v2 browser-run transactions, and the LayerZero Scan API returned `DELIVERED / SUCCEEDED`. All 51 relative README links and all relative links in `docs/*.md` exist. The hosted `402` challenge on `/api/premium/asset-report` lists `passport` (router `0x0fd2d7…`, settlement `CDKD4VA…`) and `exact` (`stellar:testnet`, seller `GD6VVZ…`, `areFeesSponsored: true`). The real browser flow on v2 was checked separately on 2026-12-27 15:30–15:32 UTC and is recorded in `docs/evidence.md`.
