@@ -13,6 +13,11 @@ export interface Deployment {
     usdc: string;
     router: string;
     optionsHex: string;
+    /** v2: 2-of-2 multisig that owns the router and gates refunds/owner calls. */
+    ownerMultisig?: string;
+    owner2?: string;
+    multisigThreshold?: number;
+    multisigOwners?: string[];
   };
   stellar: {
     rpcUrl: string;

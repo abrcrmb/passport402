@@ -9,7 +9,8 @@ import {
   createProof,
   decodePaymentRequired,
   encodeProof,
-  type PaymentRequiredAccept,
+  isPassportAccept,
+  type PassportAccept,
 } from "./challenge.ts";
 import { loadDeployment } from "./deployment.ts";
 import { payForInvoice } from "./evm.ts";
@@ -155,9 +156,7 @@ export async function passportFetch<T = unknown>(
     throw new Error("402 response is missing the PAYMENT-REQUIRED header.");
   }
   const challenge = decodePaymentRequired(requiredHeader);
-  const accept: PaymentRequiredAccept | undefined = challenge.accepts.find(
-    (item) => item.scheme === "passport",
-  );
+  const accept: PassportAccept | undefined = challenge.accepts.find(isPassportAccept);
   if (!accept) {
     throw new Error("Challenge has no passport payment option.");
   }

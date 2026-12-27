@@ -5,6 +5,7 @@
 export * from "./types.ts";
 export * from "./codec.ts";
 export * from "./challenge.ts";
+export * from "./x402.ts";
 export * from "./deployment.ts";
 export * from "./evm.ts";
 export * from "./stellar.ts";

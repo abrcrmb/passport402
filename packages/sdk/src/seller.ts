@@ -9,15 +9,25 @@ import { resolve } from "node:path";
 import { isValidSellerStrKey } from "./codec.ts";
 import {
   PAYMENT_REQUIRED_HEADER,
+  PAYMENT_RESPONSE_HEADER,
   PAYMENT_SIGNATURE_HEADER,
+  STELLAR_TESTNET_NETWORK,
   createPaymentRequired,
-  decodeProof,
+  decodeAnyProof,
+  encodeHeaderJson,
   encodePaymentRequired,
   parseUsdc6,
+  type ExactStellarProof,
 } from "./challenge.ts";
 import { openInvoiceDb } from "./db.ts";
 import { loadDeployment } from "./deployment.ts";
 import { createStellarReaderFromDeployment } from "./stellar.ts";
+import {
+  createExactStellarRequirement,
+  exactStellarAcceptMismatch,
+  settleExactStellarPayment,
+  verifyExactStellarPayment,
+} from "./x402.ts";
 import type {
   Deployment,
   Hex,
@@ -55,6 +65,12 @@ export interface WithPassportOptions {
   maxNewInvoicesPerWindow?: number;
   /** Window for the new-invoice limit, in seconds. Default: 60. */
   invoiceWindowSeconds?: number;
+  /** Offer the standard x402 Stellar `exact` option next to `passport`. Default: true. */
+  x402Stellar?: boolean;
+  /** x402 facilitator base URL. Default: X402_FACILITATOR_URL or https://x402.org/facilitator. */
+  x402FacilitatorUrl?: string;
+  /** Injected fetch for x402 facilitator calls (tests). Default: globalThis.fetch. */
+  fetchImpl?: typeof fetch;
 }
 
 const SERVED_CACHE_SECONDS = 15 * 60;
@@ -142,6 +158,7 @@ export function withPassport(handler: PassportHandler, options: WithPassportOpti
       mimeType: options.mimeType,
       maxTimeoutSeconds: options.maxTimeoutSeconds,
       error,
+      x402Stellar: options.x402Stellar !== false,
     });
     const receipt = `/api/passport/receipt/${invoiceId}`;
     return jsonResponse(
@@ -192,6 +209,156 @@ export function withPassport(handler: PassportHandler, options: WithPassportOpti
     return makeChallenge(request, resource, invoiceId, error);
   }
 
+  async function handleExactStellar(
+    request: Request,
+    resource: string,
+    proof: ExactStellarProof,
+  ): Promise<Response> {
+    if (options.x402Stellar === false) {
+      return createChallengeInvoice(request, resource, "Standard x402 Stellar payments are not enabled; pay this new invoice");
+    }
+    const deployment = getDeployment();
+    const requirement = createExactStellarRequirement({
+      amount7: price7.toString(),
+      stellarAsset: deployment.stellar.usdcSac,
+      seller,
+      maxTimeoutSeconds: options.maxTimeoutSeconds,
+    });
+    const mismatch = exactStellarAcceptMismatch(proof.accepted, requirement);
+    if (mismatch) {
+      return createChallengeInvoice(request, resource, `${mismatch} Pay this new invoice`);
+    }
+
+    const facilitator = {
+      ...(options.x402FacilitatorUrl ? { url: options.x402FacilitatorUrl } : {}),
+      ...(options.fetchImpl ? { fetchImpl: options.fetchImpl } : {}),
+    };
+    let verified;
+    try {
+      verified = await verifyExactStellarPayment({ proof, requirement, facilitator });
+    } catch (error) {
+      return jsonResponse(
+        {
+          error: "x402 facilitator unavailable; payment was not accepted",
+          detail: error instanceof Error ? error.message : String(error),
+        },
+        503,
+        { "Retry-After": String(RETRY_AFTER_SECONDS) },
+      );
+    }
+    if (!verified.isValid) {
+      return createChallengeInvoice(
+        request,
+        resource,
+        verified.invalidMessage ?? verified.invalidReason ?? "x402 payment verification failed; pay this new invoice",
+      );
+    }
+
+    let settled;
+    try {
+      settled = await settleExactStellarPayment({ proof, requirement, facilitator });
+    } catch (error) {
+      return jsonResponse(
+        {
+          error: "x402 settlement unavailable; payment was not accepted",
+          detail: error instanceof Error ? error.message : String(error),
+        },
+        503,
+        { "Retry-After": String(RETRY_AFTER_SECONDS) },
+      );
+    }
+    if (!settled.success) {
+      return createChallengeInvoice(
+        request,
+        resource,
+        settled.errorMessage ?? settled.errorReason ?? "x402 settlement failed; pay this new invoice",
+      );
+    }
+    if (settled.network !== STELLAR_TESTNET_NETWORK || !/^[0-9a-fA-F]{64}$/.test(settled.transaction)) {
+      return jsonResponse(
+        {
+          error: "x402 settlement response was incomplete; check the Stellar transaction before paying again",
+          transaction: settled.transaction,
+        },
+        502,
+      );
+    }
+
+    let invoiceId: Hex;
+    do {
+      invoiceId = `0x${randomBytes(32).toString("hex")}` as Hex;
+    } while (store.getInvoice(invoiceId));
+    const payer = settled.payer ?? verified.payer ?? "";
+    store.createInvoice({
+      id: invoiceId,
+      resource,
+      seller,
+      price6: price6.toString(),
+      price7: price7.toString(),
+      status: "paid",
+      createdAt: now(),
+      proofAt: now(),
+      paidAt: now(),
+      servedAt: null,
+      baseTx: null,
+      lzGuid: null,
+      stellarTx: settled.transaction,
+      servedPayload: null,
+    });
+    const payment = {
+      invoiceId,
+      seller,
+      amount7: price7,
+      payer,
+      settledAt: now(),
+    };
+    const paymentHeaders = {
+      [PAYMENT_RESPONSE_HEADER]: encodeHeaderJson({
+        success: true,
+        transaction: settled.transaction,
+        network: STELLAR_TESTNET_NETWORK,
+        ...(payer ? { payer } : {}),
+      }),
+    };
+
+    let result: Response | PassportHandlerResult;
+    try {
+      result = await handler(request, { invoiceId, payment });
+    } catch {
+      store.updateInvoice(invoiceId, { status: "failed" });
+      return jsonResponse({ error: "Handler failed after payment", invoiceId }, 500, paymentHeaders);
+    }
+
+    if (isResponse(result)) {
+      const status = result.status;
+      const bodyText = await result.text();
+      const headers: Record<string, string> = {};
+      result.headers.forEach((value, key) => {
+        headers[key] = value;
+      });
+      if (status >= 400) {
+        store.updateInvoice(invoiceId, { status: "failed" });
+        return new Response(bodyText, { status, headers: { ...headers, ...paymentHeaders } });
+      }
+      if (!headers["content-type"]) headers["content-type"] = "application/json; charset=utf-8";
+      store.updateInvoice(invoiceId, { status: "served", servedAt: now(), servedPayload: bodyText });
+      return new Response(bodyText, { status, headers: { ...headers, ...paymentHeaders } });
+    }
+
+    const status = result.status ?? 200;
+    const headers: Record<string, string> = {
+      "content-type": "application/json; charset=utf-8",
+      ...(result.headers ?? {}),
+    };
+    const bodyText = result.body === undefined ? "" : JSON.stringify(result.body);
+    if (status >= 400) {
+      store.updateInvoice(invoiceId, { status: "failed" });
+      return new Response(bodyText, { status, headers: { ...headers, ...paymentHeaders } });
+    }
+    store.updateInvoice(invoiceId, { status: "served", servedAt: now(), servedPayload: bodyText });
+    return new Response(bodyText, { status, headers: { ...headers, ...paymentHeaders } });
+  }
+
   async function readIsPaid(invoiceId: string): Promise<boolean> {
     const cached = paidCache.get(invoiceId);
     const nowMs = now() * 1000;
@@ -234,9 +401,12 @@ export function withPassport(handler: PassportHandler, options: WithPassportOpti
 
     let proof;
     try {
-      proof = decodeProof(signature);
+      proof = decodeAnyProof(signature);
     } catch {
       return createChallengeInvoice(request, resource, "Invalid payment proof; pay this new invoice");
+    }
+    if (!("scheme" in proof)) {
+      return handleExactStellar(request, resource, proof);
     }
 
     const invoiceId = proof.payload.invoiceId.toLowerCase();

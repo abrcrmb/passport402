@@ -24,6 +24,10 @@
     "preflight": "tsx scripts/preflight.ts",
     "e2e": "tsx scripts/e2e.ts",
     "retry-lz": "tsx scripts/retry-lz.ts",
+    "refund": "tsx scripts/refund.ts",
+    "multisig:stellar": "tsx scripts/stellar-multisig.ts",
+    "deploy-multisig": "tsx scripts/deploy-multisig.ts",
+    "x402-fetch": "tsx scripts/x402-client.ts",
     "passport-fetch": "tsx packages/sdk/src/bin/passport-fetch.ts",
     "passport-verify": "tsx packages/sdk/src/bin/passport-verify.ts",
     "dev": "npm run dev -w web",
@@ -33,6 +37,9 @@
   },
   "devDependencies": {
     "@types/node": "^24.0.0",
+    "@x402/core": "^2.35.0",
+    "@x402/fetch": "^2.35.0",
+    "@x402/stellar": "^2.35.0",
     "tsx": "^4.20.0",
     "typescript": "^5.9.0",
     "vitest": "^5.1.2"

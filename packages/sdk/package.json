@@ -10,6 +10,7 @@
     ".": "./src/index.ts",
     "./codec": "./src/codec.ts",
     "./challenge": "./src/challenge.ts",
+    "./x402": "./src/x402.ts",
     "./evm": "./src/evm.ts",
     "./stellar": "./src/stellar.ts",
     "./seller": "./src/seller.ts",

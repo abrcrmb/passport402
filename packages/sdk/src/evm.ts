@@ -71,6 +71,38 @@ export const ROUTER_ABI = [
     inputs: [],
     outputs: [{ name: "", type: "uint32" }],
   },
+  {
+    type: "function",
+    name: "owner",
+    stateMutability: "view",
+    inputs: [],
+    outputs: [{ name: "", type: "address" }],
+  },
+  {
+    type: "function",
+    name: "payments",
+    stateMutability: "view",
+    inputs: [{ name: "", type: "bytes32" }],
+    outputs: [
+      { name: "payer", type: "address" },
+      { name: "amount6", type: "uint64" },
+      { name: "refunded", type: "bool" },
+    ],
+  },
+  {
+    type: "function",
+    name: "refund",
+    stateMutability: "nonpayable",
+    inputs: [{ name: "invoiceId", type: "bytes32" }],
+    outputs: [],
+  },
+  {
+    type: "function",
+    name: "transferOwnership",
+    stateMutability: "nonpayable",
+    inputs: [{ name: "newOwner", type: "address" }],
+    outputs: [],
+  },
 ] as const;
 
 export const ERC20_ABI = [
