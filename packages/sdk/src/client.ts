@@ -6,13 +6,16 @@ import {
   ARBITRUM_SEPOLIA_NETWORK,
   PAYMENT_REQUIRED_HEADER,
   PAYMENT_SIGNATURE_HEADER,
+  STELLAR_TESTNET_NETWORK,
   createProof,
   decodePaymentRequired,
   encodeProof,
+  isExactStellarAccept,
   isPassportAccept,
   type PassportAccept,
 } from "./challenge.ts";
 import { loadDeployment } from "./deployment.ts";
+import { payExactStellar, type ExactStellarPayFn } from "./exact-client.ts";
 import { payForInvoice } from "./evm.ts";
 import { authorizeSpend, type PassportSpendLimits } from "./spend-limits.ts";
 import type { Deployment, Hex } from "./types.ts";
@@ -42,6 +45,8 @@ export interface PassportFetchResult<T = unknown> {
   lzGuid?: string;
   links: PassportLinks;
   receiptUrl?: string;
+  /** Payment option used: cross-chain `passport` or standard Stellar `exact`. */
+  scheme?: "passport" | "exact";
 }
 
 export interface PassportPayInput {
@@ -58,8 +63,17 @@ export interface PassportFetchOptions {
   method?: string;
   headers?: Record<string, string>;
   body?: BodyInit | null;
-  /** Testnet agent private key used to pay USDC. Not needed when `pay` is injected. */
+  /** Testnet agent private key used to pay USDC on Arbitrum. Not needed when `pay` is injected. */
   privateKey?: Hex;
+  /**
+   * Stellar testnet buyer secret. When set, the client pays the standard x402
+   * `exact` option on Stellar by default (no Arbitrum tx, no LayerZero wait).
+   */
+  stellarSecret?: string;
+  /** Use standard x402 Stellar `exact` when `stellarSecret` is set and offered. Default: true. */
+  preferExact?: boolean;
+  /** Injected exact payer for tests. Default: official @x402 client. */
+  payExact?: ExactStellarPayFn;
   timeoutSeconds?: number;
   pollIntervalMs?: number;
   fetchImpl?: typeof fetch;
@@ -157,6 +171,65 @@ export async function passportFetch<T = unknown>(
   }
   const challenge = decodePaymentRequired(requiredHeader);
   const accept: PassportAccept | undefined = challenge.accepts.find(isPassportAccept);
+  const exactAccept = challenge.accepts.find(isExactStellarAccept);
+
+  // Standard x402 Stellar `exact` is the default when the buyer holds Stellar
+  // testnet USDC and the seller offers it. Passport stays available for buyers
+  // whose funds are on Arbitrum (no stellarSecret, or preferExact: false).
+  if (options.stellarSecret && options.preferExact !== false && exactAccept) {
+    if (exactAccept.network !== STELLAR_TESTNET_NETWORK) {
+      throw new Error(`Unsupported network in exact challenge: ${exactAccept.network}.`);
+    }
+    if (exactAccept.asset !== deployment.stellar.usdcSac) {
+      throw new Error("Challenge exact asset is not Stellar testnet USDC from deployments/testnet.json.");
+    }
+    const expectedSeller = accept?.extra.stellarSeller ?? deployment.stellar.seller;
+    if (exactAccept.payTo !== expectedSeller) {
+      throw new Error("Challenge exact payTo does not match the seller from the passport option or deployments/testnet.json.");
+    }
+    const amount7 = BigInt(exactAccept.amount);
+    if (accept && amount7 !== BigInt(accept.extra.stellarAmount)) {
+      throw new Error("Challenge exact amount does not match the passport amount.");
+    }
+    if (amount7 % 10n !== 0n) {
+      throw new Error("Challenge exact amount is not a whole 6-decimal USDC amount.");
+    }
+    const spendAuthorization = await authorizeSpend({
+      amount6: amount7 / 10n,
+      seller: exactAccept.payTo,
+      limits: options.spendLimits,
+    });
+    progress("challenged", "x402 exact");
+    try {
+      const exactPayer = options.payExact ?? payExactStellar;
+      const exact = await exactPayer({
+        url,
+        method,
+        headers: options.headers,
+        body: options.body,
+        paymentRequiredHeader: requiredHeader,
+        stellarSecret: options.stellarSecret,
+        fetchImpl,
+        ...(rpcUrl ? { rpcUrl } : {}),
+      });
+      const stellarTx = exact.settlement?.transaction;
+      if (stellarTx) progress("paid-exact", stellarTx);
+      if (exact.status === 200) progress("served", exact.settlement?.payer ?? "exact");
+      return {
+        status: exact.status,
+        ok: exact.ok,
+        body: exact.body as T | string | null,
+        text: exact.text,
+        scheme: "exact",
+        ...(stellarTx ? { stellarTx } : {}),
+        links: buildLinks(undefined, stellarTx),
+      };
+    } catch (error) {
+      await spendAuthorization.release().catch(() => {});
+      throw error;
+    }
+  }
+
   if (!accept) {
     throw new Error("Challenge has no passport payment option.");
   }
@@ -285,5 +358,6 @@ export async function passportFetch<T = unknown>(
     ...(lzGuid ? { lzGuid } : {}),
     links: buildLinks(baseTx, stellarTx, receiptUrl),
     ...(receiptUrl ? { receiptUrl } : {}),
+    scheme: "passport",
   };
 }

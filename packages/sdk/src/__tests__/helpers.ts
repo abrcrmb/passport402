@@ -37,6 +37,7 @@ export const testDeployment: Deployment = {
 export function challengeFor(
   invoiceId: string,
   resourceUrl = "http://localhost/api/premium/asset-report",
+  options: { x402Stellar?: boolean } = {},
 ): { header: string; json: ReturnType<typeof createPaymentRequired> } {
   const json = createPaymentRequired({
     invoiceId: invoiceId as `0x${string}`,
@@ -50,6 +51,7 @@ export function challengeFor(
     resourceUrl,
     description: "Stellar asset report",
     mimeType: "application/json",
+    x402Stellar: options.x402Stellar,
   });
   return { header: encodePaymentRequired(json), json };
 }

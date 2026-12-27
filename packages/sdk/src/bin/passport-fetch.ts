@@ -5,12 +5,17 @@ import { pathToFileURL } from "node:url";
 import { parseUsdc6 } from "../challenge.ts";
 import { PassportTimeoutError, passportFetch, type PassportPayFn, type PassportSpendLimits } from "../client.ts";
 import { loadDeployment } from "../deployment.ts";
+import type { ExactStellarPayFn } from "../exact-client.ts";
 import type { Deployment, Hex } from "../types.ts";
 
 const USAGE = `Usage: passport-fetch <url> [options]
 
 Options:
   --key <0x...>     Arbitrum Sepolia testnet agent key (default: env AGENT_PRIVATE_KEY)
+  --stellar-key <S...>  Stellar testnet buyer key. When set, pays the standard x402
+                    exact option on Stellar by default (default: env
+                    STELLAR_BUYER_SECRET or X402_CLIENT_SECRET)
+  --passport        Force the cross-chain passport option even with a Stellar key
   --json            Print machine-readable JSON only
   --timeout <sec>   Max wait for Stellar settlement (default: 120)
   --max-price <USDC>     Refuse challenges above this price (for example: 0.25)
@@ -26,6 +31,7 @@ Never use a mainnet key.`;
 export interface CliDeps {
   fetchImpl?: typeof fetch;
   pay?: PassportPayFn;
+  payExact?: ExactStellarPayFn;
   env?: Record<string, string | undefined>;
   stdout?: (text: string) => void;
   stderr?: (text: string) => void;
@@ -48,6 +54,8 @@ export async function runCli(argv: string[], deps: CliDeps = {}): Promise<number
 
   let url: string | undefined;
   let key: string | undefined;
+  let stellarKey: string | undefined;
+  let forcePassport = false;
   let json = false;
   let timeoutSeconds = 120;
   let maxPrice6: bigint | undefined;
@@ -77,6 +85,14 @@ export async function runCli(argv: string[], deps: CliDeps = {}): Promise<number
         err("--key needs a value.");
         return 1;
       }
+    } else if (arg === "--stellar-key") {
+      stellarKey = argv[++i];
+      if (!stellarKey) {
+        err("--stellar-key needs a value.");
+        return 1;
+      }
+    } else if (arg === "--passport") {
+      forcePassport = true;
     } else if (arg === "--json") {
       json = true;
     } else if (arg === "--timeout") {
@@ -143,6 +159,7 @@ export async function runCli(argv: string[], deps: CliDeps = {}): Promise<number
   }
 
   const agentKey = key ?? env.AGENT_PRIVATE_KEY;
+  const stellarBuyerKey = stellarKey ?? env.STELLAR_BUYER_SECRET ?? env.X402_CLIENT_SECRET;
   const hasSpendLimits =
     maxPrice6 !== undefined ||
     allowedSeller !== undefined ||
@@ -160,8 +177,11 @@ export async function runCli(argv: string[], deps: CliDeps = {}): Promise<number
   const onProgress = json
     ? undefined
     : (event: string, detail?: string) => {
-        if (event === "challenged") out(`Invoice: ${detail ?? ""}`);
-        else if (event === "paid") out(`Arbitrum tx: https://sepolia.arbiscan.io/tx/${detail ?? ""}`);
+        if (event === "challenged") {
+          if (detail === "x402 exact") out("Payment option: standard x402 Stellar exact");
+          else out(`Invoice: ${detail ?? ""}`);
+        } else if (event === "paid") out(`Arbitrum tx: https://sepolia.arbiscan.io/tx/${detail ?? ""}`);
+        else if (event === "paid-exact") out(`Stellar tx: https://stellar.expert/explorer/testnet/tx/${detail ?? ""}`);
         else if (event === "pending") out("Waiting for LayerZero delivery and Stellar settlement...");
         else if (event === "served") out("Payment settled. Response:");
       };
@@ -169,9 +189,11 @@ export async function runCli(argv: string[], deps: CliDeps = {}): Promise<number
   try {
     const result = await passportFetch(url, {
       privateKey: agentKey as Hex | undefined,
+      ...(stellarBuyerKey ? { stellarSecret: stellarBuyerKey, preferExact: !forcePassport } : {}),
       timeoutSeconds,
       fetchImpl: deps.fetchImpl,
       pay: deps.pay,
+      payExact: deps.payExact,
       deployment,
       rpcUrl: env.ARBITRUM_RPC_URL,
       spendLimits,
@@ -184,6 +206,7 @@ export async function runCli(argv: string[], deps: CliDeps = {}): Promise<number
           {
             status: result.status,
             ok: result.ok,
+            scheme: result.scheme ?? null,
             invoiceId: result.invoiceId ?? null,
             baseTx: result.baseTx ?? null,
             stellarTx: result.stellarTx ?? null,

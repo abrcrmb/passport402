@@ -260,7 +260,8 @@ async function reserveDailyBudget(
 export async function authorizeSpend(input: {
   amount6: bigint;
   seller: string;
-  router: string;
+  /** PassportRouter address; omit for standard x402 Stellar exact payments. */
+  router?: string;
   limits?: PassportSpendLimits;
 }): Promise<SpendAuthorization> {
   const { amount6, seller, router, limits } = input;
@@ -282,6 +283,7 @@ export async function authorizeSpend(input: {
   }
   if (
     limits.allowedRouter !== undefined &&
+    router !== undefined &&
     router.toLowerCase() !== limits.allowedRouter.trim().toLowerCase()
   ) {
     throw new PassportSpendLimitError(
