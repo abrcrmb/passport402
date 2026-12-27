@@ -66,11 +66,13 @@ async function main(): Promise<void> {
   const rawTransaction = paymentPayload.payload.transaction;
   if (typeof rawTransaction !== "string") throw new Error("x402 client returned no transaction XDR.");
   const tx = new Transaction(rawTransaction, networkPassphrase);
-  type V1Envelope = {
-    v1?: () => { tx: () => { ext: () => { sorobanData: () => unknown } } };
-  };
-  const envelope = tx.toEnvelope() as unknown as V1Envelope;
-  const sorobanData = envelope.v1?.()?.tx?.()?.ext?.()?.sorobanData?.();
+  // stellar-sdk exposes transaction fields as either methods or plain objects depending on version.
+  const unwrap = (value: unknown): any => (typeof value === "function" ? (value as () => unknown)() : value);
+  const envelope = unwrap(tx.toEnvelope());
+  const v1 = unwrap(envelope?.v1);
+  const txBody = unwrap(v1?.tx);
+  const ext = unwrap(txBody?.ext);
+  const sorobanData = unwrap(ext?.sorobanData ?? ext?.soroban_data);
   if (sorobanData) {
     // Keep the client fee bid at 1 stroop; the facilitator controls settlement fees.
     paymentPayload = {

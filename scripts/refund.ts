@@ -144,18 +144,23 @@ async function main(): Promise<void> {
   const privateKey1 = requireEnv("DEPLOYER_PRIVATE_KEY");
   const privateKey2 = process.env.OWNER2_PRIVATE_KEY;
 
-  const [payer, amount6Raw, refundedRaw] = [
-    parseWord(cast(["call", arb.router, "payments(bytes32)(address,uint64,bool)", invoiceId, "--rpc-url", rpcUrl]), 0),
-    parseWord(cast(["call", arb.router, "payments(bytes32)(address,uint64,bool)", invoiceId, "--rpc-url", rpcUrl]), 1),
-    parseWord(cast(["call", arb.router, "payments(bytes32)(address,uint64,bool)", invoiceId, "--rpc-url", rpcUrl]), 2),
-  ];
-  if (!/^0x[0-9a-fA-F]{40}$/.test(payer) || /^0x0{40}$/i.test(payer)) {
+  const readPaymentRecord = (): { payer: string; amount6: bigint; refunded: boolean } => {
+    const raw = JSON.parse(
+      cast(["call", arb.router, "payments(bytes32)(address,uint64,bool)", invoiceId, "--rpc-url", rpcUrl, "--json"]),
+    ) as [unknown, unknown, unknown];
+    const payerValue = String(raw[0] ?? "");
+    const refundedValue = raw[2] === true || String(raw[2]).toLowerCase() === "true";
+    return { payer: payerValue, amount6: BigInt(String(raw[1] ?? "0")), refunded: refundedValue };
+  };
+  const record = readPaymentRecord();
+  if (!/^0x[0-9a-fA-F]{40}$/.test(record.payer) || /^0x0{40}$/i.test(record.payer)) {
     throw new Error(`No payment record for invoice ${invoiceId}. Nothing to refund.`);
   }
-  if (refundedRaw.toLowerCase() === "true") {
+  if (record.refunded) {
     throw new Error(`Invoice ${invoiceId} was already refunded.`);
   }
-  const amount6 = BigInt(amount6Raw);
+  const payer = record.payer;
+  const amount6 = record.amount6;
   if (amount6 <= 0n) throw new Error(`Payment record for ${invoiceId} has zero amount.`);
   console.log(`Invoice: ${invoiceId}`);
   console.log(`  payer:  ${payer}`);
@@ -202,7 +207,9 @@ async function main(): Promise<void> {
     console.log("  No --tx given: relying on Stellar is_paid=false only. Pass --tx to check LayerZero Scan too.");
   }
 
-  const owner = parseWord(cast(["call", arb.router, "owner()(address)", "--rpc-url", rpcUrl]), 0);
+  const owner = String(
+    JSON.parse(cast(["call", arb.router, "owner()(address)", "--rpc-url", rpcUrl, "--json"])),
+  );
   const multisig = arb.ownerMultisig;
   const ownerIsMultisig =
     !!multisig && owner.toLowerCase() === multisig.toLowerCase() && !!deployment.arbitrumSepolia.multisigOwners?.length;
@@ -229,9 +236,15 @@ async function main(): Promise<void> {
     if (owner1Address.toLowerCase() === owner2Address.toLowerCase()) {
       throw new Error("The two multisig owner keys must be different.");
     }
+    const owner2Eth = BigInt(cast(["balance", owner2Address, "--rpc-url", rpcUrl]).trim());
+    if (owner2Eth < 200_000_000_000_000n) {
+      throw new Error(
+        `Owner 2 ${owner2Address} has only ${Number(owner2Eth) / 1e18} ETH on Arbitrum Sepolia. Fund it with a small amount of test ETH for the confirm() gas before refunding.`,
+      );
+    }
 
-    const nextIdOutput = cast(["call", multisig as string, "nextId()(uint256)", "--rpc-url", rpcUrl]);
-    const proposalId = BigInt(parseWord(nextIdOutput, 0));
+    const nextIdRaw = JSON.parse(cast(["call", multisig as string, "nextId()(uint256)", "--rpc-url", rpcUrl, "--json"]));
+    const proposalId = BigInt(String(nextIdRaw));
     const calldata = cast(["calldata", "refund(bytes32)", invoiceId]);
     console.log(`  multisig proposal id: ${proposalId.toString()}`);
 
@@ -287,11 +300,7 @@ async function main(): Promise<void> {
     console.log(`  tx https://sepolia.arbiscan.io/tx/${refundTxHash}`);
   }
 
-  const afterRefunded = parseWord(
-    cast(["call", arb.router, "payments(bytes32)(address,uint64,bool)", invoiceId, "--rpc-url", rpcUrl]),
-    2,
-  ).toLowerCase();
-  if (afterRefunded !== "true") {
+  if (!readPaymentRecord().refunded) {
     throw new Error("Refund transaction succeeded but payments(invoiceId).refunded is still false.");
   }
   console.log(`Refund complete: ${Number(amount6) / 1e6} USDC returned to ${payer}. payments.refunded = true.`);

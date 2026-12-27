@@ -29,7 +29,7 @@ const DEADLINE_ISO = "2026-12-29T20:00:00Z";
 const PRICE6 = 250_000n; // 0.25 USDC at 6 dp
 const PRICE7 = 2_500_000n; // 0.25 USDC at 7 dp
 const FLOAT_FLOOR_WEI = 5_000_000_000_000_000n; // 0.005 ETH
-const LZ_FEE_WEI = 6_473_840_000_000_000n; // observed 0.00647384 ETH per run at the 700M option
+const LZ_FEE_WEI = 1_854_820_293_091_423n; // observed 0.0018548 ETH per run at the 200M option (2026-12-27)
 
 type Status = "OK" | "WARN" | "FAIL";
 
