@@ -115,7 +115,7 @@ if (!bytecode || bytecode === "0x") {
 const owners = [deployer, owner2];
 const encodedArgs = execFileSync(
   "cast",
-  ["abi-encode", "constructor(address[],uint256)", JSON.stringify(owners), "2"],
+  ["abi-encode", "constructor(address[],uint256)", `[${owners.join(",")}]`, "2"],
   { encoding: "utf8" },
 ).trim();
 if (!encodedArgs.startsWith("0x")) throw new Error("cast abi-encode returned unexpected output.");

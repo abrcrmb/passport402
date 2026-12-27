@@ -9,8 +9,15 @@
     "sendUln302": "0x4f7cd4da19abb31b0ec98b9066b9e857b1bf9c0e",
     "executor": "0x5df3a1cebbd9c8ba7f8df51fd632a9aef8308897",
     "usdc": "0x75faf114eafb1BDbe2F0316DF893fd58CE46AA4d",
-    "router": "0xe2c21c28542aef3709c57f18d4286b492a42b0ad",
-    "optionsHex": "0x00030100110100000000000000000000000029b92700"
+    "router": "0x0fd2d7e08c2a76c21549f05f574829fbd801e91a",
+    "optionsHex": "0x0003010011010000000000000000000000000bebc200",
+    "ownerMultisig": "0xdc4cef9771468b1296676148e5709075c67bf9e0",
+    "owner2": "0xb8F93Cdfc568991fA131AE3934FeE0C278eD6cf1",
+    "multisigThreshold": 2,
+    "multisigOwners": [
+      "0x30d1e018A914Bd5cc635E4eDE91fc3fD1852F2b7",
+      "0xb8F93Cdfc568991fA131AE3934FeE0C278eD6cf1"
+    ]
   },
   "baseSepolia": {
     "chainId": 84532,
@@ -31,10 +38,23 @@
     "executor": "CCAVZ7ESAV3PDJ6PISRCXVZCXFFH4NGI7K7MVMZZDR33LC5AD3UPZATT",
     "usdcSac": "CBIELTK6YBZJU5UP2WWQEUCYKLPU6AUNZ2BQ4WWFEIE3USCIHMXQDAMA",
     "usdcIssuer": "GBBD47IF6LWK7P7MDEVSCWR7DPUWV3NY3DTQEVFL4NAT4AQH3ZLLFLA5",
-    "settlement": "CBYEBMJ7JN42OLTMZR5D2A52WM6X53U7ETTPN5HHD25YEQ6SBVG6UVE4",
-    "settlementPeerBytes32": "0x7040b13f4b79a72e6ccc7a3d03bab33d7eee9f24e6f6f4e71ebb8243d20d4dea",
+    "settlement": "CDKD4VAEXPCL5SANXKTHTNBTYNC6VTL4CJTQ5XYXF6YRNCDSTBI5XTC4",
+    "settlementPeerBytes32": "0xd43e5404bbc4bec80dbaa679b433c345eacd7c12670edf172fb11688729851db",
     "seller": "GD6VVZJ2KFQEAI742LSWMKBJCICBE2S4KJDJOHHDQUX2N5BBNQ2SJJ26",
-    "evmRouterPeerBytes32": "0x000000000000000000000000e2c21c28542aef3709c57f18d4286b492a42b0ad"
+    "evmRouterPeerBytes32": "0x0000000000000000000000000fd2d7e08c2a76c21549f05f574829fbd801e91a",
+    "settlementVersion": "0.2.0",
+    "settlementWasmSha256": "4536a8ec76448c652a50e906280e9ef99ddb78519e6d953ca6e218ce3835c48e",
+    "settlementRelease": "v0.2.1_contracts_stellar_passport-settlement_pkg0.2.0_cli30.1.0",
+    "settlementBuildMetadata": {
+      "sourceRepo": "github:abrcrmb/passport402",
+      "cliver": "30.1.0",
+      "rsver": "1.101.0",
+      "rssdkver": "25.1.1",
+      "releaseTag": "v0.2.1",
+      "workflowRun": "https://github.com/abrcrmb/passport402/actions/runs/52125367411",
+      "asset": "https://github.com/abrcrmb/passport402/releases/download/v0.2.1_contracts_stellar_passport-settlement_pkg0.2.0_cli30.1.0/passport-settlement_v0.2.0.wasm",
+      "note": "Built by StellarExpert soroban-build-workflow with SEP-55 source_repo and SEP-58 cliver/rsver/rssdkver metadata; no Docker bldimg digest."
+    }
   },
   "spike": {
     "stellarHello": "CBYGOYOTKHMQU2T3V4WZTZZKAV576S7HM7VI3BL4JITJ5IDGQKPPFMHN",
@@ -65,5 +85,10 @@
     "price6": "250000",
     "price7": "2500000",
     "vaultTarget7": "100000000"
+  },
+  "legacy": {
+    "router": "0xe2c21c28542aef3709c57f18d4286b492a42b0ad",
+    "settlement": "CBYEBMJ7JN42OLTMZR5D2A52WM6X53U7ETTPN5HHD25YEQ6SBVG6UVE4",
+    "note": "v1 testnet deployment. All funds moved to v2 and old router drained (0 ETH, 0 USDC); old settlement vault 0 USDC. Kept as historical evidence; no refund function."
   }
 }
