@@ -18,6 +18,14 @@ contract PassportRouter is ReentrancyGuard {
     uint256 public constant MAX_SELLER_LEN = 64;
     uint8 public constant MESSAGE_VERSION = 1;
 
+    /// @notice One payment record per invoice. Used by `refund` to return an
+    /// undelivered payment to the exact payer and amount that paid it.
+    struct PaymentRecord {
+        address payer;
+        uint64 amount6;
+        bool refunded;
+    }
+
     address public owner;
     address public immutable usdc;
     address public immutable endpoint;
@@ -25,6 +33,7 @@ contract PassportRouter is ReentrancyGuard {
     bytes32 public stellarPeer;
     bytes public options;
     mapping(bytes32 => bool) public used;
+    mapping(bytes32 => PaymentRecord) public payments;
     bool public paused;
 
     event InvoicePaid(
@@ -35,6 +44,8 @@ contract PassportRouter is ReentrancyGuard {
     event GasFunded(address indexed from, uint256 amount);
     event GasWithdrawn(address indexed to, uint256 amount);
     event UsdcWithdrawn(address indexed to, uint256 amount);
+    event InvoiceRefunded(bytes32 indexed invoiceId, address indexed payer, uint64 amount6);
+    event OwnerTransferred(address indexed previousOwner, address indexed newOwner);
     // Event names differ from the Paused error because Solidity shares one namespace.
     event RouterPaused();
     event RouterUnpaused();
@@ -51,6 +62,8 @@ contract PassportRouter is ReentrancyGuard {
     error BadEid();
     error BadOptions();
     error ZeroAddress();
+    error NoPayment();
+    error AlreadyRefunded();
 
     modifier onlyOwner() {
         if (msg.sender != owner) revert NotOwner();
@@ -101,6 +114,7 @@ contract PassportRouter is ReentrancyGuard {
         if (peer == bytes32(0)) revert PeerNotSet();
 
         used[invoiceId] = true;
+        payments[invoiceId] = PaymentRecord({payer: msg.sender, amount6: amount6, refunded: false});
 
         IERC20(usdc).safeTransferFrom(msg.sender, address(this), uint256(amount6));
 
@@ -137,6 +151,29 @@ contract PassportRouter is ReentrancyGuard {
 
     function usdcCollected() external view returns (uint256) {
         return IERC20(usdc).balanceOf(address(this));
+    }
+
+    /// @notice Return one undelivered payment to the payer that made it.
+    /// Owner only (the owner is the 2-of-2 PassportOwnerMultisig in the live
+    /// deployment). The operator must check Stellar `is_paid(invoiceId)` is
+    /// false and the LayerZero message cannot settle before calling this.
+    /// The payer and amount come from the on-chain payment record, so a refund
+    /// can never be redirected to another address or exceed what was paid.
+    function refund(bytes32 invoiceId) external onlyOwner nonReentrant {
+        PaymentRecord memory record = payments[invoiceId];
+        if (record.payer == address(0)) revert NoPayment();
+        if (record.refunded) revert AlreadyRefunded();
+
+        payments[invoiceId].refunded = true;
+        IERC20(usdc).safeTransfer(record.payer, uint256(record.amount6));
+        emit InvoiceRefunded(invoiceId, record.payer, record.amount6);
+    }
+
+    function transferOwnership(address newOwner) external onlyOwner {
+        if (newOwner == address(0)) revert ZeroAddress();
+        address previous = owner;
+        owner = newOwner;
+        emit OwnerTransferred(previous, newOwner);
     }
 
     function setPeer(uint32 eid, bytes32 peer) external onlyOwner {

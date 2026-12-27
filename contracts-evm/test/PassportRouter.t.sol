@@ -68,6 +68,10 @@ contract PassportRouterTest is Test {
         router.pay(INV1, SELLER, AMOUNT6);
 
         assertTrue(router.used(INV1));
+        (address recordedPayer, uint64 recordedAmount, bool recordedRefunded) = router.payments(INV1);
+        assertEq(recordedPayer, agent);
+        assertEq(recordedAmount, AMOUNT6);
+        assertFalse(recordedRefunded);
         assertEq(usdc.balanceOf(agent), AGENT_BALANCE - AMOUNT6);
         assertEq(usdc.balanceOf(address(router)), AMOUNT6);
         assertEq(router.usdcCollected(), AMOUNT6);
@@ -384,6 +388,62 @@ contract PassportRouterTest is Test {
 
         vm.expectRevert(PassportRouter.ZeroAddress.selector);
         router.withdrawUSDC(address(0), 1);
+    }
+
+    // 8b. Refund returns the exact payment to the payer and is single-use.
+    function test_refundReturnsPayerOnce() public {
+        vm.prank(agent);
+        router.pay(INV1, SELLER, AMOUNT6);
+        assertEq(router.usdcCollected(), AMOUNT6);
+
+        vm.expectEmit(true, true, false, true, address(router));
+        emit PassportRouter.InvoiceRefunded(INV1, agent, AMOUNT6);
+        router.refund(INV1);
+
+        assertEq(usdc.balanceOf(agent), AGENT_BALANCE);
+        assertEq(router.usdcCollected(), 0);
+        (,, bool refunded) = router.payments(INV1);
+        assertTrue(refunded);
+
+        vm.expectRevert(PassportRouter.AlreadyRefunded.selector);
+        router.refund(INV1);
+
+        vm.expectRevert(PassportRouter.NoPayment.selector);
+        router.refund(INV2);
+    }
+
+    function test_refundNonOwnerReverts() public {
+        vm.prank(agent);
+        router.pay(INV1, SELLER, AMOUNT6);
+
+        vm.prank(bob);
+        vm.expectRevert(PassportRouter.NotOwner.selector);
+        router.refund(INV1);
+
+        assertEq(router.usdcCollected(), AMOUNT6);
+        assertEq(usdc.balanceOf(agent), AGENT_BALANCE - AMOUNT6);
+    }
+
+    function test_transferOwnership() public {
+        vm.expectEmit(true, true, false, true, address(router));
+        emit PassportRouter.OwnerTransferred(address(this), bob);
+        router.transferOwnership(bob);
+        assertEq(router.owner(), bob);
+
+        vm.expectRevert(PassportRouter.NotOwner.selector);
+        router.pause();
+
+        vm.prank(bob);
+        router.pause();
+        assertTrue(router.paused());
+
+        vm.prank(bob);
+        vm.expectRevert(PassportRouter.ZeroAddress.selector);
+        router.transferOwnership(address(0));
+
+        vm.prank(agent);
+        vm.expectRevert(PassportRouter.NotOwner.selector);
+        router.transferOwnership(agent);
     }
 
     // 9. A malicious token cannot re-enter pay().
