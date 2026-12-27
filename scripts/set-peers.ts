@@ -129,6 +129,8 @@ function redactSecrets(text: string): string {
     "STELLAR_DEPLOY_SECRET",
     "DEMO_AGENT_PRIVATE_KEY",
     "OPERATOR_STELLAR_SECRET",
+    "STELLAR_OWNER2_SECRET",
+    "OWNER2_PRIVATE_KEY",
   ]) {
     const value = process.env[name];
     if (value) out = out.split(value).join("<redacted>");
@@ -202,6 +204,9 @@ execFileSync(
     stellar.settlement,
     "--source-account",
     stellarSecret,
+    ...(process.env.STELLAR_OWNER2_SECRET
+      ? ["--sign-with-key", process.env.STELLAR_OWNER2_SECRET]
+      : []),
     "--rpc-url",
     stellarRpcUrl,
     "--network-passphrase",

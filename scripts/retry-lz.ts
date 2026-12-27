@@ -94,6 +94,8 @@ function redactSecrets(text: string): string {
     "STELLAR_RETRY_SECRET",
     "DEMO_AGENT_PRIVATE_KEY",
     "OPERATOR_STELLAR_SECRET",
+    "STELLAR_OWNER2_SECRET",
+    "OWNER2_PRIVATE_KEY",
   ]) {
     const value = process.env[name];
     if (value) out = out.split(value).join("<redacted>");
@@ -224,6 +226,9 @@ function invokeArgs(p: {
     p.contract,
     "--source-account",
     p.sourceAccount,
+    ...(p.send && process.env.STELLAR_OWNER2_SECRET
+      ? ["--sign-with-key", process.env.STELLAR_OWNER2_SECRET]
+      : []),
     "--rpc-url",
     p.rpcUrl,
     "--network-passphrase",

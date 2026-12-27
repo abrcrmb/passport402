@@ -6,7 +6,7 @@
  * Needs STELLAR_DEPLOY_SECRET (testnet only) and arbitrumSepolia.router.
  */
 import { execFileSync } from "node:child_process";
-import { createPrivateKey, createPublicKey } from "node:crypto";
+import { createHash, createPrivateKey, createPublicKey } from "node:crypto";
 import { existsSync, readFileSync, writeFileSync } from "node:fs";
 import { dirname, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
@@ -15,10 +15,13 @@ const root = resolve(dirname(fileURLToPath(import.meta.url)), "..");
 const deploymentsPath = resolve(root, "deployments/testnet.json");
 const evidencePath = resolve(root, "docs/evidence.md");
 const contractsStellar = resolve(root, "contracts-stellar");
-const wasmPath = resolve(
+const builtWasmPath = resolve(
   contractsStellar,
   "target/wasm32v1-none/release/passport_settlement.wasm",
 );
+const wasmArg = process.argv.indexOf("--wasm");
+const externalWasm = wasmArg >= 0 ? process.argv[wasmArg + 1] : process.env.SETTLEMENT_WASM;
+const wasmPath = externalWasm ? resolve(root, externalWasm) : builtWasmPath;
 
 type Deployments = {
   arbitrumSepolia: { chainId: number; eid: number; router: string };
@@ -163,6 +166,8 @@ function redactSecrets(text: string): string {
     "STELLAR_DEPLOY_SECRET",
     "DEMO_AGENT_PRIVATE_KEY",
     "OPERATOR_STELLAR_SECRET",
+    "STELLAR_OWNER2_SECRET",
+    "OWNER2_PRIVATE_KEY",
   ]) {
     const value = process.env[name];
     if (value) out = out.split(value).join("<redacted>");
@@ -199,15 +204,22 @@ if (!stellar.endpointV2 || !stellar.usdcSac) {
 const owner = accountFromSecret(secret);
 const routerPeer = routerAddressToPeer(arb.router);
 
-console.log("Building PassportSettlement WASM...");
-execFileSync(
-  "cargo",
-  ["build", "--target", "wasm32v1-none", "--release", "-p", "passport-settlement"],
-  { cwd: contractsStellar, stdio: "inherit" },
-);
+if (!externalWasm) {
+  console.log("Building PassportSettlement WASM...");
+  execFileSync(
+    "cargo",
+    ["build", "--target", "wasm32v1-none", "--release", "-p", "passport-settlement"],
+    { cwd: contractsStellar, stdio: "inherit" },
+  );
+}
 if (!existsSync(wasmPath)) {
   throw new Error(`WASM not found at ${wasmPath}.`);
 }
+const wasmSha256 = createHash("sha256").update(readFileSync(wasmPath)).digest("hex");
+console.log(`Using WASM: ${wasmPath} (sha256 ${wasmSha256})`);
+const extraSigners = process.env.STELLAR_OWNER2_SECRET
+  ? ["--sign-with-key", process.env.STELLAR_OWNER2_SECRET]
+  : [];
 
 const stdout = execFileSync(
   "stellar",
@@ -218,6 +230,7 @@ const stdout = execFileSync(
     wasmPath,
     "--source-account",
     secret,
+    ...extraSigners,
     "--rpc-url",
     rpcUrl,
     "--network-passphrase",
@@ -255,7 +268,7 @@ writeFileSync(deploymentsPath, `${JSON.stringify(deployments, null, 2)}\n`);
 
 const date = new Date().toISOString().slice(0, 10);
 appendEvidence(
-  `- ${date} - deploy PassportSettlement on Stellar testnet: \`${contractId}\` - https://stellar.expert/explorer/testnet/contract/${contractId}`,
+  `- ${date} - deploy PassportSettlement v0.2.0 on Stellar testnet: \`${contractId}\` (WASM sha256 \`${wasmSha256}\`, release metadata: source_repo github:abrcrmb/passport402, cliver 30.1.0, rsver 1.101.0, rssdkver 25.1.1) - https://stellar.expert/explorer/testnet/contract/${contractId}`,
 );
 
 console.log("");

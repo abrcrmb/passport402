@@ -121,11 +121,16 @@ if (!bytecode || bytecode === "0x") {
   throw new Error("PassportRouter bytecode is empty in the Forge artifact.");
 }
 
-const owner = execFileSync("cast", ["wallet", "address", "--private-key", privateKey], {
+const deployer = execFileSync("cast", ["wallet", "address", "--private-key", privateKey], {
   encoding: "utf8",
 }).trim();
-if (!/^0x[0-9a-fA-F]{40}$/.test(owner)) {
+if (!/^0x[0-9a-fA-F]{40}$/.test(deployer)) {
   throw new Error("Could not derive the deployer address from DEPLOYER_PRIVATE_KEY.");
+}
+// Initial owner defaults to the deployer. Set ROUTER_OWNER to a multisig address to deploy owned by it.
+const owner = (process.env.ROUTER_OWNER ?? deployer).trim();
+if (!/^0x[0-9a-fA-F]{40}$/.test(owner)) {
+  throw new Error("ROUTER_OWNER is not a valid 20-byte EVM address.");
 }
 
 // Constructor: initialOwner, endpoint, usdc, stellarEid, stellarPeer, options.

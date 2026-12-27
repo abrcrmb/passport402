@@ -248,6 +248,8 @@ function redactSecrets(text: string): string {
     "STELLAR_DEPLOY_SECRET",
     "DEMO_AGENT_PRIVATE_KEY",
     "OPERATOR_STELLAR_SECRET",
+    "STELLAR_OWNER2_SECRET",
+    "OWNER2_PRIVATE_KEY",
   ]) {
     const value = process.env[name];
     if (value) out = out.split(value).join("<redacted>");
@@ -344,6 +346,9 @@ function stellarInvoke(p: {
       p.id,
       "--source-account",
       p.source,
+      ...(p.send && process.env.STELLAR_OWNER2_SECRET
+        ? ["--sign-with-key", process.env.STELLAR_OWNER2_SECRET]
+        : []),
       "--rpc-url",
       p.rpcUrl,
       "--network-passphrase",
@@ -417,6 +422,9 @@ async function ensureTrustline(p: {
       p.secret,
       "--line",
       `USDC:${p.issuer}`,
+      ...(process.env.STELLAR_OWNER2_SECRET
+        ? ["--sign-with-key", process.env.STELLAR_OWNER2_SECRET]
+        : []),
       "--rpc-url",
       p.rpcUrl,
       "--network-passphrase",
