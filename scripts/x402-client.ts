@@ -90,14 +90,23 @@ async function main(): Promise<void> {
     };
   }
   const paymentHeaders = httpClient.encodePaymentSignatureHeader(paymentPayload);
+  const paymentSignatureHeader =
+    (paymentHeaders as Record<string, string>)["PAYMENT-SIGNATURE"] ??
+    Object.values(paymentHeaders as Record<string, string>)[0] ??
+    null;
   const paidResponse = await fetch(url, { method: "GET", headers: paymentHeaders });
   const text = await paidResponse.text();
+  const paymentResponseHeader = paidResponse.headers.get("PAYMENT-RESPONSE");
   let settlement: unknown = null;
   try {
     settlement = httpClient.getPaymentSettleResponse((name) => paidResponse.headers.get(name));
   } catch {
     settlement = null;
   }
+  const settledTx =
+    settlement && typeof settlement === "object" && typeof (settlement as { transaction?: unknown }).transaction === "string"
+      ? (settlement as { transaction: string }).transaction
+      : null;
 
   if (json) {
     let body: unknown = text;
@@ -112,7 +121,14 @@ async function main(): Promise<void> {
           url,
           payer: signer.address,
           status: paidResponse.status,
+          paymentRequired: {
+            x402Version: paymentRequired.x402Version,
+            accepts: paymentRequired.accepts,
+          },
+          paymentSignatureHeader,
+          paymentResponseHeader,
           settlement,
+          explorer: settledTx ? `https://stellar.expert/explorer/testnet/tx/${settledTx}` : null,
           body,
         },
         null,

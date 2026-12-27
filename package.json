@@ -28,6 +28,7 @@
     "multisig:stellar": "tsx scripts/stellar-multisig.ts",
     "deploy-multisig": "tsx scripts/deploy-multisig.ts",
     "x402-fetch": "tsx scripts/x402-client.ts",
+    "x402-wrapped": "tsx scripts/x402-off-the-shelf.ts",
     "passport-fetch": "tsx packages/sdk/src/bin/passport-fetch.ts",
     "passport-verify": "tsx packages/sdk/src/bin/passport-verify.ts",
     "dev": "npm run dev -w web",
