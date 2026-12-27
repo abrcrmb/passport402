@@ -2,7 +2,15 @@
 
 Event: Stellar Hacks: Full Orbit. Deadline: **2026-12-29 20:00 UTC**. Testnet only.
 
-## Submission status (2026-12-26 20:11 UTC; router float topped up to 0.34 ETH from the deployer after OpenFaucet claims; float covers 51 runs, the full daily-cap ceiling to the deadline; deployer holds 0.026848346 ETH; remote doctor 11/11 and preflight 13/13 passed; 12 funded demo runs possible now; fresh-browser dashboard payment, receipt, explorer links and `/verify` paid/unpaid states checked earlier; buyer spend limits proven live; docs swept for current balances, runway, test counts and dates; verifier live; fund target options and float exit check added)
+## Submission status (v2, 2026-12-27 15:12 UTC; new router and settlement live, both x402 options offered, standard `exact` payment and multisig refund proven live, Stellar settlement StellarExpert-validated, 200M gas option, remote doctor 11/11 and preflight 13/13 passed; old v1 contracts drained and historical; tests 161 Vitest + 30 Forge)
+
+### v2 changes delivered on 2026-12-27
+
+- **Standard x402 Stellar scheme:** hosted `402` now lists `passport` and `exact` (`stellar:testnet`, USDC SAC, seller `payTo`, `areFeesSponsored: true`); official `@x402/fetch` + `@x402/stellar` client paid `GET /api/premium/asset-report` (`200` + `PAYMENT-RESPONSE.success: true`, Stellar tx `c11fcc7a…`, buyer USDC `5.00 -> 4.75`, seller `+0.25`). Details in `docs/evidence.md`.
+- **Refunds:** v2 `PassportRouter` records `payments[invoiceId]` and exposes owner-only `refund`. Testnet proof with an undeliverable message (invalid seller string, Scan `FAILED / SIMULATION_REVERTED`, Stellar `is_paid` false): multisig proposal 1 returned 0.25 USDC to the payer (`payments.refunded = true`). Script `npm run refund` checks `is_paid`, Scan status and owner 2 gas first.
+- **Multisig governance:** router owner is `PassportOwnerMultisig` `0xdc4cef9771468b1296676148e5709075c67bf9e0` (fixed owners `0x30d1…` and `0xb8F9…`, threshold 2). Stellar seller/owner account has 2 signers and thresholds low 1 / medium 2 / high 2. Old v1 router (`0xe2C21C…`) drained (0 ETH, 0 USDC); old vault drained (0 USDC).
+- **Stellar WASM verification:** release `v0.2.1` (workflow run `52125367411`, success) built `passport-settlement_v0.2.0.wasm` (50,111 bytes, sha256 `4536a8ec…c48e`) with `source_repo` (SEP-55) and `cliver`/`rsver`/`rssdkver` (SEP-58); the deployed contract `CDKD4VA…` has StellarExpert validation `status: verified` (commit `611f731…`, path `contracts-stellar`). No Docker `bldimg` digest.
+- **Lower cost:** router option changed from 700M to 200M gas (`0x0003010011010000000000000000000000000bebc200`); v2 payment LayerZero fee `0.001854820293091423` ETH vs `0.00647384` at 700M, latency 26 s. Hosted server retry/background sweep remains configured with the dedicated executor (`24.9148330` XLM).
 
 | Item | Status | Evidence |
 |---|---|---|
@@ -10,11 +18,14 @@ Event: Stellar Hacks: Full Orbit. Deadline: **2026-12-29 20:00 UTC**. Testnet on
 | Hosted demo | Ready | https://passport402.up.railway.app |
 | Demo video (90 s) | Ready | [`docs/demo.mp4`](demo.mp4), refreshed 2026-12-26: dashboard **Paid endpoint** selector opens with all three options and selects `latest-ledger`; a new scene shows all three live paid endpoints (`asset-report`, `account-summary`, `latest-ledger`) with live Horizon data |
 | README: addresses, trust model, honest limits, cost table, flow links | Ready | [`README.md`](../README.md) |
-| Tests, typecheck, build | Pass | `npx vitest run`: 16 files, 149 tests; `npm run typecheck`; `npm run build` |
+| Tests, typecheck, build | Pass | `npx vitest run`: 17 files, 161 tests; `cd contracts-evm && forge test`: 30 tests in 2 suites; `npm run typecheck`; `npm run build` (v2 changes; rerun after final edits) |
 | Hosted health | Pass | `npm run doctor -- --remote https://passport402.up.railway.app`: 11 checks, 11 ok, 0 warn, 0 fail (20:11 UTC, after float top-up to 0.34 ETH) |
 | Judging runway | Pass | `npm run preflight -- --remote https://passport402.up.railway.app` at 20:11 UTC: 13 checks, 13 ok, 0 warn, 0 fail; 12 funded demo runs possible now (cap left 12 today, 1/13 used; float covers 51 runs at 0.34 ETH, agent USDC 40, vault 97) |
 | Quick top-up targets in `npm run fund` | Pass | `npm run fund -- --float <ETH> --vault <USDC>` accepts targets above the minimums (`0.005` ETH, `5` USDC; defaults `0.01` ETH, `10` USDC); 10 unit tests in `scripts/__tests__/fund-targets.test.ts` (including non-zero exit when the router float ends below the requested `--float` target); `--help` and below-minimum rejection checked on 2026-12-26; commands are in README |
-| `PassportSettlement` rebuild hash check | Pass | Fresh clone of commit `6f29d4b` with the README recipe (Rust `1.91.0`, target `wasm32v1-none`, Node `24.22.1`): rebuilt WASM 55,273 bytes, sha256 `550f9dac…63e6`, byte-identical (`cmp`) to the WASM fetched from Stellar testnet RPC. This is a reproducible rebuild, not a source verification |
+| `PassportSettlement` v0.2.0 release and explorer verification | Pass | Release `v0.2.1` built by StellarExpert workflow (`52125367411`): WASM 50,111 bytes, sha256 `4536a8ec76448c652a50e906280e9ef99ddb78519e6d953ca6e218ce3835c48e`, `source_repo github:abrcrmb/passport402`, `cliver 30.1.0`, `rsver 1.101.0`, `rssdkver 25.1.1`. StellarExpert API for `CDKD4VA…`: `validation.status: verified`, provider StellarExpert, commit `611f731…`. Deployed from the release asset. v1 rebuild hash check (fresh clone, 55,273 bytes, sha256 `550f9dac…63e6`) is historical |
+| Standard x402 Stellar payment | Pass | Official `@x402/fetch` + `@x402/stellar` client paid hosted `/api/premium/asset-report`: `200`, `PAYMENT-RESPONSE.success: true`, Stellar tx `c11fcc7a…`, ledger `6472096`, buyer `5.00 -> 4.75` USDC, seller `+0.25` |
+| Refund of undelivered payment | Pass | Invalid-seller payment tx `0x2c9d0a47…`, Scan `FAILED / SIMULATION_REVERTED`, Stellar `is_paid: false`; multisig propose `0x4bd77bec…`, confirm `0x2262cf1d…`, execute `0xdeee751c…`; `payments.refunded: true`, 0.25 USDC returned to payer |
+| 2-of-2 multisig on both chains | Pass | EVM multisig `0xdc4cef97…` deployed tx `0x23550c21…`, router owner transferred tx `0x5acea1b8…`; Stellar owner SetOptions tx `7c312004…` (signers `GD6V…` + `GAIE…`, thresholds 1/2/2) |
 | Fresh-browser dashboard payment, receipt and verifier check | Pass | 2026-12-26 16:34-16:36 UTC, fresh hosted browser session on `/dashboard` (0 of 13 runs used); clicked **Run a paid request** with default `/api/premium/asset-report`. UI showed **Paid and served** for invoice `0xfc4fccd7…2d1ef1`; receipt page showed `served`, 0.25 USDC, Arb tx `0xab2f1275…`, Stellar tx `493e14ac…` and the three explorer links; `/verify?invoice=` showed **Payment confirmed on Stellar** with settlement tx `493e14ac…`; another invoice (`0x8e65682d…`) showed **No payment found on Stellar**. Arbiscan and LayerZero Scan pages hit bot checks (403/429 and Cloudflare/Vercel checkpoints); tx existence was checked through Arbitrum RPC, Horizon and Stellar Expert (200). Details in `docs/evidence.md` |
 | Fresh-browser judging rehearsal: two clean hosted flow runs | Pass | 2026-12-25, fresh browser contexts on `/dashboard`, clicked **Run a paid request**; UI showed `Paid and served` for invoices `0xf7e5b2…` (29.7 s from click) and `0x0b1e94…` (34 s from click); receipts `served`, 200 OK; three explorer links and screenshot [`docs/judging-run.png`](judging-run.png). An earlier browser attempt (`0xf28e6c…`) settled and served after our automation wait expired; links are in `docs/evidence.md` |
 | Two clean hosted e2e runs in a row | Pass | 2026-12-25 11:59 UTC, invoices `0x7a5aa4c2…` and `0xb377ec91…` (28.4 s and 30.7 s end-to-end) |
@@ -28,7 +39,16 @@ Event: Stellar Hacks: Full Orbit. Deadline: **2026-12-29 20:00 UTC**. Testnet on
 | Operator auth on the host | Pass | `/operator` without auth returns `401` + `WWW-Authenticate: Basic`; with `operator` + `OPERATOR_TOKEN` returns `200` |
 | **Submit the project on the event portal** | **Manual step** | The operator must paste the repo URL, hosted URL and video link in the event submission form before the deadline. This is not automatic. |
 
-## Funded state at 2026-12-26 20:11 UTC
+## Funded state at 2026-12-27 15:12 UTC (v2, current)
+
+- Router `0x0fd2d7e08c2a76c21549f05f574829fbd801e91a`: ETH float `0.329816522212553615` ETH and USDC `10.50` (`usdcCollected`). Covers about 175 passport runs at `0.0018548` ETH each before the 0.005 ETH floor.
+- Settlement `CDKD4VAEXPCL5SANXKTHTNBTYNC6VTL4CJTQ5XYXF6YRNCDSTBI5XTC4`: vault `23.75` USDC.
+- Demo agent: `9.50` USDC and `0.0052076` ETH. Deployer: `0.0227865` ETH. Owner 2: `0.004` ETH. Retry executor: `24.9148330` XLM. Seller/owner: `2124.0498777` USDC and `8799.6754888` XLM at 15:12 UTC (before the exact payment and gate updates; see `docs/evidence.md` for latest).
+- Buyer `GAIES…`: `4.75` USDC and `9999.9999900` XLM after the standard exact payment.
+- Remote `doctor` 11/11 ok and remote `preflight` 13/13 ok at 15:12 UTC. The `preflight` per-run cost constant was then updated to `0.0018548` ETH; a rerun after that change reports about 175 float runs.
+- Demo button cap: 1 of 13 runs used on 2026-12-27; resets at 00:00 UTC.
+
+## Funded state before v2 (2026-12-26 20:11 UTC; historical)
 
 - Router ETH float: `0.34` ETH (floor `0.005`, target `0.01`). Covers 51 more demo runs at `0.0064738404` ETH each before the floor. That equals the full daily-cap ceiling to the deadline (12 runs left today + 13 + 13 + 13); the daily cap (13 runs per UTC day) is the tighter limit today (12 runs left with 1/13 used).
 - Float top-up on 2026-12-26 evening UTC (19:44-20:11 UTC): four OpenFaucet proof-of-work claims of `0.05` ETH each went to the deployer (Arb txs [`0xa38e2cdd…`](https://sepolia.arbiscan.io/tx/0xa38e2cdd7df8991c775d6e4553d537889006d4bec60486f974f39f4a595f7d15) block `341298097`, [`0x0ddc2f26…`](https://sepolia.arbiscan.io/tx/0x0ddc2f263c1973ea3fdc8a2847ece238fe724a0ff46c4ba0819635224ca5962e) block `341304805`, [`0x818cd4d5…`](https://sepolia.arbiscan.io/tx/0x818cd4d510e83f7be6cf82ca4de54a5cc0b2e78a9f3d1c60c1b4c58aba3fc246) block `341304849` and [`0x848b63b6…`](https://sepolia.arbiscan.io/tx/0x848b63b62bc85d9ba2a8f0d6dd6dfc3823db3a6f5739db6e921c26b270caef21) block `341317528`), then two `npm run fund` runs moved `0.15` ETH in `fundGas()` tx [`0xc04f587c…`](https://sepolia.arbiscan.io/tx/0xc04f587cc0449fd82a633b3a2b398a01ed8f9bdfdc473fdd1e7372be32a2e774) (block `341312054`) and `0.025` ETH in `fundGas()` tx [`0xc6299c2f…`](https://sepolia.arbiscan.io/tx/0xc6299c2fd229c9129b373575333022037571b28274d8500400eccd27651bf5a5) (block `341317614`). Router `0.165` -> `0.34` ETH; deployer `0.001849258` -> `0.026848346` ETH. Details are in `docs/evidence.md`.
@@ -54,7 +74,7 @@ Event: Stellar Hacks: Full Orbit. Deadline: **2026-12-29 20:00 UTC**. Testnet on
 2. Open https://passport402.up.railway.app. Confirm the health cards (router float, settlement vault, demo agent, peers, retry executor, retry spend guard, background retry).
 3. Click **Run a paid request** once. Confirm the three explorer links and the receipt.
 4. Open `/operator` with username `operator` and the `OPERATOR_TOKEN` value. Confirm the **Retry safety** panel and the waiting list.
-5. Confirm `curl -sS -o /dev/null -w '%{http_code}\n' https://passport402.up.railway.app/operator` returns `401`.
+5. Confirm `curl -sS -o /dev/null -w '%{http_code}\n' https://passport402.up.railway.app/operator` returns `401`. Check the `402` challenge on a paid endpoint lists both `passport` and `exact` accepts for the v2 router and settlement `CDKD4VA…`.
 6. If the judge session needs more runs, check the cap and balances with `npm run preflight` first. Top up with `npm run fund -- --float <ETH> --vault <USDC>` if the runway is low. Targets must be at least `0.005` ETH and `5` USDC; defaults are `0.01` ETH and `10` USDC. Example: `npm run fund -- --float 0.02 --vault 25`. Confirm with remote `doctor` afterwards. Do not change the `lzReceive` gas option unless a fee surge requires it.
 
 ## If a run is delayed
@@ -63,7 +83,7 @@ Event: Stellar Hacks: Full Orbit. Deadline: **2026-12-29 20:00 UTC**. Testnet on
 - Wait for the background sweep (every 60 s, up to 5 attempts per invoice, 45 s spacing, 15 min window). The dashboard and `/operator` show the last sweep and the last retry note.
 - A manual **Retry delivery** on the receipt or `/operator` uses the same server retry executor and does not pay on Arbitrum again.
 - If the guard shows `budget_limited`, the reason is one of: low executor balance (reserve 5 XLM), daily spend cap (5 XLM), daily attempt cap (20), invalid/missing key, or a Horizon balance read error. Wait for 00:00 UTC or top up the executor.
-- Last-resort fallback with the owner key: `npm run retry-lz -- --invoice <invoiceId>`. This needs `STELLAR_DEPLOY_SECRET` and owner XLM.
+- Last-resort fallback with the owner keys: `npm run retry-lz -- --invoice <invoiceId>`. After the v2 multisig setup this needs both `STELLAR_DEPLOY_SECRET` and `STELLAR_OWNER2_SECRET` and owner XLM. For an undeliverable message that should not be settled, use `npm run refund -- --invoice <invoiceId> --tx <arbTxHash>` instead (needs `DEPLOYER_PRIVATE_KEY`, `OWNER2_PRIVATE_KEY` and owner 2 gas ETH).
 
 ## Manual submission step
 
@@ -72,4 +92,4 @@ The code, host and docs are ready, but submitting the entry is a manual action o
 - Repository: https://github.com/abrcrmb/passport402
 - Hosted demo: https://passport402.up.railway.app
 - Demo video: `docs/demo.mp4` in the repository
-- Short description: an AI agent pays test USDC on Arbitrum Sepolia, LayerZero settles the payment on Stellar testnet, and the seller serves the API after `is_paid`. Testnet only, custom `passport` scheme, operator-funded vault and ETH float, owner powers; not audited, not mainnet ready.
+- Short description: an AI agent or standard x402 client pays for a Stellar API with one HTTP 402. The `402` offers standard x402 Stellar `exact` and a cross-chain `passport` scheme (Arbitrum Sepolia USDC, LayerZero to Stellar testnet). The seller serves only after settlement succeeds. Testnet only; `passport` uses an operator-funded vault and ETH float; owner powers are 2-of-2 multisigs on both chains; refunds of undelivered payments are owner-gated; not audited, not mainnet ready.

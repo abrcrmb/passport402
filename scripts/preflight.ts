@@ -155,6 +155,7 @@ async function checkChallenge(url: string, deployment: Deployment, label: string
     }
     const challenge = decodePaymentRequired(header);
     const accept = challenge.accepts.find((item) => item.scheme === "passport");
+    const exact = challenge.accepts.find((item) => item.scheme === "exact");
     if (!accept) {
       record("FAIL", label, "challenge has no passport payment option");
       return;
@@ -165,8 +166,18 @@ async function checkChallenge(url: string, deployment: Deployment, label: string
     if (accept.asset.toLowerCase() !== arb.usdc.toLowerCase()) problems.push("asset is not Arbitrum Sepolia USDC");
     if (accept.payTo.toLowerCase() !== arb.router.toLowerCase()) problems.push("payTo is not PassportRouter");
     if (accept.extra.stellarSeller !== deployment.stellar.seller) problems.push("stellarSeller mismatch");
+    if (accept.extra.stellarSettlement !== deployment.stellar.settlement) problems.push("stellarSettlement mismatch");
     if (!/^0x[0-9a-fA-F]{64}$/.test(accept.extra.invoiceId) || /^0x0+$/.test(accept.extra.invoiceId)) {
       problems.push("invoiceId is not a non-zero 32-byte hex id");
+    }
+    if (!exact) {
+      problems.push("challenge has no standard exact Stellar option");
+    } else {
+      if (exact.network !== "stellar:testnet") problems.push(`exact network ${exact.network}`);
+      if (BigInt(exact.amount) !== PRICE7) problems.push(`exact amount ${exact.amount}, expected ${PRICE7}`);
+      if (exact.asset !== deployment.stellar.usdcSac) problems.push("exact asset is not Stellar USDC SAC");
+      if (exact.payTo !== deployment.stellar.seller) problems.push("exact payTo is not the seller");
+      if (exact.extra.areFeesSponsored !== true) problems.push("exact fees are not marked sponsored");
     }
     if (problems.length > 0) {
       record("FAIL", label, problems.join("; "));
@@ -175,7 +186,7 @@ async function checkChallenge(url: string, deployment: Deployment, label: string
     record(
       "OK",
       label,
-      `402 passport, 0.25 USDC on eip155:${arb.chainId}, invoice ${accept.extra.invoiceId.slice(0, 10)}...`,
+      `402 passport + exact, 0.25 USDC, eip155:${arb.chainId} router and stellar:testnet seller, invoice ${accept.extra.invoiceId.slice(0, 10)}...`,
     );
   } catch (error) {
     record("FAIL", label, errorText(error));
@@ -247,7 +258,7 @@ async function main(): Promise<void> {
   record(
     fundedRuns >= 3n ? "OK" : fundedRuns >= 1n ? "WARN" : "FAIL",
     "judging runway",
-    `${fundedRuns} funded demo runs possible now: cap left ${capLeft} (${dailyRuns}/${dailyCap} used today), agent ${agentRuns} (${trim(agentUsdc, 6, 2)} USDC), vault ${vaultRuns} (${trim(vault7, 7, 2)} USDC), float ${floatRuns} (${trim(ethFloat, 18, 6)} ETH above the 0.005 floor at 0.00647384 ETH per run)`,
+    `${fundedRuns} funded demo runs possible now: cap left ${capLeft} (${dailyRuns}/${dailyCap} used today), agent ${agentRuns} (${trim(agentUsdc, 6, 2)} USDC), vault ${vaultRuns} (${trim(vault7, 7, 2)} USDC), float ${floatRuns} (${trim(ethFloat, 18, 6)} ETH above the 0.005 floor at ${Number(LZ_FEE_WEI) / 1e18} ETH per run)`,
   );
   record(
     checks.ethFloatOk && checks.vaultOk && checks.peersOk && checks.agentFundsOk ? "OK" : "FAIL",

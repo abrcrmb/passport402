@@ -2,9 +2,9 @@
 
 Put a Stellar API behind a Passport 402 paywall with one wrapper. Testnet only.
 
-**What this is:** a custom `passport` payment scheme in an x402 v2 shaped `402` response. The payer pays test USDC on Arbitrum Sepolia; LayerZero settles the payment on Stellar testnet; the seller checks `is_paid(invoiceId)` on `PassportSettlement` and serves the response.
+**What this is:** `withPassport` returns a `402` in the x402 v2 shape with two `accepts` options: (1) the custom cross-chain `passport` scheme, where the payer pays test USDC on Arbitrum Sepolia, LayerZero settles the payment on Stellar testnet, and the seller checks `is_paid(invoiceId)` on `PassportSettlement`; and (2) the standard Stellar `exact` scheme, where a standard x402 client signs a Stellar USDC transfer authorization, the seller verifies and settles it through the x402 facilitator, and serves after settlement succeeds.
 
-**What this is not:** it is not any-x402 compatible, not trustless, not audited and not mainnet ready. The vault and ETH float are operator-funded. The seller runs the included Next.js app with SQLite, or imports the SDK middleware in another Node server.
+**What this is not:** the cross-chain `passport` option still needs the included client, and neither option is audited or mainnet ready. The vault and ETH float are operator-funded for `passport`; `exact` payments go directly from buyer to seller on Stellar through the facilitator (`https://x402.org/facilitator` on testnet). The seller runs the included Next.js app with SQLite, or imports the SDK middleware in another Node server.
 
 ## Quick start
 
@@ -45,8 +45,8 @@ export async function GET(request: Request): Promise<Response> {
 ```
 
 3. Keep `resource` as the path only (for example `/api/premium/my-report`). The middleware adds the query string, so one invoice covers one exact URL including its query.
-4. Run `npm run build`, then call the endpoint without a proof. You must get HTTP `402` with a `PAYMENT-REQUIRED` header that has one `scheme: "passport"` option.
-5. To make a real testnet call, use the SDK client (`npm run passport-fetch -- <url>`). It needs `DEMO_AGENT_PRIVATE_KEY` (testnet USDC and ETH) and takes about 30-50 s. Check the hosted runway first with `npm run preflight`.
+4. Run `npm run build`, then call the endpoint without a proof. You must get HTTP `402` with a `PAYMENT-REQUIRED` header whose `accepts` has a `scheme: "passport"` option and a `scheme: "exact"` option (`network: "stellar:testnet"`, `asset` = USDC SAC, `payTo` = seller, `amount` = price in 7 decimals, `extra.areFeesSponsored: true`).
+5. To make a real testnet `passport` call, use the SDK client (`npm run passport-fetch -- <url>`). It needs `DEMO_AGENT_PRIVATE_KEY` (testnet USDC and ETH) and takes about 30-50 s. Check the hosted runway first with `npm run preflight`. To make a standard x402 Stellar `exact` call, use `npm run x402-fetch -- <url>` with a funded testnet Stellar account in `X402_CLIENT_SECRET`; see [Standard x402 Stellar option](#standard-x402-stellar-option).
 
 ## `withPassport` options
 
@@ -58,7 +58,10 @@ export async function GET(request: Request): Promise<Response> {
 | `description`, `mimeType`, `maxTimeoutSeconds` | no | Shown in the `402` challenge. |
 | `deployment`, `chain`, `store` | no | Override the default testnet deployment file, Stellar reader and SQLite invoice store. In the app, pass `getDeployment()`, `createStellarReaderFromDeployment(...)` and `getInvoiceDb()`. |
 | `publicUrl` | no | Public origin used in the challenge resource URL and receipt links. |
-| `unpaidInvoiceTtlSeconds`, `maxNewInvoicesPerWindow`, `invoiceWindowSeconds` | no | Unpaid row cleanup (default 15 min) and new-invoice rate limit (default 60 per 60 s). |
+| `unpaidInvoiceTtlSeconds`, `maxNewInvoicesPerWindow`, `invoiceWindowSeconds` | no | Unpaid row cleanup (default 15 min) and new-invoice rate limit (default 60 per 60 s). For the `passport` option only; the standard `exact` flow does not create unpaid rows. |
+| `x402Stellar` | no | Offer the standard Stellar `exact` option next to `passport`. Default `true`; set `false` to return only the `passport` option. |
+| `x402FacilitatorUrl` | no | Facilitator base URL for `exact`; default `X402_FACILITATOR_URL` or `https://x402.org/facilitator`. |
+| `fetchImpl` | no | Injected `fetch` for facilitator calls (tests). Default `globalThis.fetch`. |
 
 ## Paid example endpoints in this repo
 
@@ -72,12 +75,54 @@ All three cost 0.25 test USDC and use `withPassport`. The route files are in `ap
 
 ## What a paid request does
 
-1. First call without a proof returns `402` with a fresh invoice (`invoiceId` in the `PAYMENT-REQUIRED` header).
-2. The client pays 0.25 USDC on Arbitrum Sepolia with `PassportRouter.pay(invoiceId, stellarSeller, 250000)`.
+### Cross-chain `passport` option
+
+1. First call without a proof returns `402` with a fresh invoice (`invoiceId` in the `PAYMENT-REQUIRED` `passport` option).
+2. The client pays 0.25 USDC on Arbitrum Sepolia with `PassportRouter.pay(invoiceId, stellarSeller, 250000)` on the v2 router (`0x0fd2d7…`).
 3. The client repeats the call with `PAYMENT-SIGNATURE` (invoice id and Arbitrum tx hash).
 4. LayerZero delivers the payment message to Stellar. While it is in flight, the seller returns `202` with `Retry-After` and a receipt link. A proof alone never serves the body.
 5. After Stellar `is_paid(invoiceId)` is true and the seller and amount match, the handler runs, the body is cached in SQLite for 15 minutes, and the seller returns `200`.
 6. A wrong or unknown proof gets a fresh `402`; an unpaid proof gets `202`; a proof for a different URL gets `403`; a proof with the wrong tx hash gets `403`.
+
+### Standard x402 Stellar `exact` option
+
+1. First call returns `402` with the `exact` accept option. The buyer's standard x402 client signs a Soroban USDC transfer to the seller for the 7-decimal price, with fees sponsored.
+2. The client repeats the request with `PAYMENT-SIGNATURE` carrying the standard x402 v2 payload (`x402Version: 2`, `accepted`, `payload.transaction`).
+3. The seller rejects any mismatch between `accepted` and its own offer, calls the facilitator `/verify`, then `/settle` with `{ x402Version: 2, paymentPayload, paymentRequirements }`. If either call fails or cannot be reached, the seller does not serve: it returns a fresh `402` for an invalid payment or `503` with `Retry-After` for a facilitator error.
+4. Only after settle returns `success: true` with a Stellar transaction on `stellar:testnet` does the handler run. The response includes `PAYMENT-RESPONSE` (base64 JSON: `success`, `transaction`, `network`, `payer`). The invoice is stored as `paid`/`served` with `stellarTx` set.
+5. These payments settle directly to the seller on Stellar and do not create a `PassportSettlement` payment record, so `/verify` cannot show them. Receipts for `passport` invoices are unchanged.
+
+## Standard x402 Stellar option
+
+Client example (the same flow as `scripts/x402-client.ts`, using the official packages):
+
+```ts
+import { x402Client, x402HTTPClient } from "@x402/fetch";
+import { createEd25519Signer, getNetworkPassphrase } from "@x402/stellar";
+import { ExactStellarScheme } from "@x402/stellar/exact/client";
+
+const signer = createEd25519Signer(process.env.X402_CLIENT_SECRET!, "stellar:testnet");
+const client = new x402Client().register(
+  "stellar:*",
+  new ExactStellarScheme(signer, { url: "https://soroban-testnet.stellar.org" }),
+);
+const http = new x402HTTPClient(client);
+
+const first = await fetch(url);                      // 402
+const required = http.getPaymentRequiredResponse((name) => first.headers.get(name));
+const payload = await client.createPaymentPayload(required);
+const headers = http.encodePaymentSignatureHeader(payload);
+const paid = await fetch(url, { headers });          // 200 after verify + settle
+```
+
+Or from the CLI:
+
+```bash
+set -a; . ./.env.local; set +a
+X402_CLIENT_SECRET=<funded Stellar testnet secret> npm run x402-fetch -- "https://passport402.up.railway.app/api/premium/asset-report" --json
+```
+
+The buyer account needs a Stellar testnet USDC trustline and USDC. The live proof on 2026-12-27 used buyer `GAIES…` (0.25 USDC paid, settlement tx `c11fcc7a…`, ledger `6472096`) and returned the live asset report with `PAYMENT-RESPONSE.success: true`. See `docs/evidence.md`.
 
 ## Try it without paying
 
@@ -105,5 +150,5 @@ npm run passport-fetch -- "https://passport402.up.railway.app/api/premium/latest
 - **Testnet only.** Test USDC, no real funds, no audit, not mainnet ready.
 - **One URL per invoice.** Query strings are part of the resource.
 - **Unpaid rows** are pruned after 15 minutes; new invoices are limited to 60 per 60 seconds.
-- **No refunds.** If delivery fails, the funds stay in the router until the owner delivers the message or calls `withdrawUSDC`.
-- **Secrets stay server-side.** Keep `STELLAR_RETRY_SECRET` and `OPERATOR_TOKEN` in server environment variables.
+- **Refunds (v2).** If a `passport` delivery fails, the payer can get the USDC back through the owner-only router `refund` function, now behind the 2-of-2 multisig. `npm run refund -- --invoice <id> --tx <arbTxHash>` refuses when Stellar `is_paid` is true or LayerZero Scan reports DELIVERED/SUCCEEDED, then proposes, confirms and executes through the multisig. Refunds return USDC only (not the LayerZero fee) and the invoice stays used. The standard `exact` option has no router refund; it is a direct Stellar payment to the seller.
+- **Secrets stay server-side.** Keep `STELLAR_RETRY_SECRET` and `OPERATOR_TOKEN` in server environment variables. Owner keys (`STELLAR_DEPLOY_SECRET`, `STELLAR_OWNER2_SECRET`, `DEPLOYER_PRIVATE_KEY`, `OWNER2_PRIVATE_KEY`) are only for operator scripts and are not needed by the hosted web server. Both owner keys are needed for v2 owner actions on both chains.
