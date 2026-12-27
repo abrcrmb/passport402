@@ -46,7 +46,7 @@ export async function GET(request: Request): Promise<Response> {
 
 3. Keep `resource` as the path only (for example `/api/premium/my-report`). The middleware adds the query string, so one invoice covers one exact URL including its query.
 4. Run `npm run build`, then call the endpoint without a proof. You must get HTTP `402` with a `PAYMENT-REQUIRED` header whose `accepts` has a `scheme: "passport"` option and a `scheme: "exact"` option (`network: "stellar:testnet"`, `asset` = USDC SAC, `payTo` = seller, `amount` = price in 7 decimals, `extra.areFeesSponsored: true`).
-5. To make a real testnet `passport` call, use the SDK client (`npm run passport-fetch -- <url>`). It needs `DEMO_AGENT_PRIVATE_KEY` (testnet USDC and ETH) and takes about 30-50 s. Check the hosted runway first with `npm run preflight`. To make a standard x402 Stellar `exact` call, use `npm run x402-fetch -- <url>` with a funded testnet Stellar account in `X402_CLIENT_SECRET`; see [Standard x402 Stellar option](#standard-x402-stellar-option).
+5. To make a real testnet `passport` call, use the SDK client (`npm run passport-fetch -- <url>`). It needs `DEMO_AGENT_PRIVATE_KEY` (testnet USDC and ETH) and takes about 30-50 s. Check the hosted runway first with `npm run preflight`. To make a standard x402 Stellar `exact` call, use `npm run x402-fetch -- <url>` or `npm run x402-wrapped -- <url>` with a funded testnet Stellar account in `X402_CLIENT_SECRET`, or `passport-fetch -- <url> --stellar-key <S...>` (exact is the default when a Stellar key is set; `--passport` forces the cross-chain route); see [Standard x402 Stellar option](#standard-x402-stellar-option).
 
 ## `withPassport` options
 
@@ -120,9 +120,14 @@ Or from the CLI:
 ```bash
 set -a; . ./.env.local; set +a
 X402_CLIENT_SECRET=<funded Stellar testnet secret> npm run x402-fetch -- "https://passport402.up.railway.app/api/premium/asset-report" --json
+X402_CLIENT_SECRET=<funded Stellar testnet secret> npm run x402-wrapped -- "https://passport402.up.railway.app/api/premium/asset-report" --json
+# Or use the SDK client with the exact option as the default:
+npm run passport-fetch -- "https://passport402.up.railway.app/api/premium/latest-ledger" --stellar-key <S...> --json
 ```
 
-The buyer account needs a Stellar testnet USDC trustline and USDC. The live proof on 2026-12-27 used buyer `GAIES…` (0.25 USDC paid, settlement tx `c11fcc7a…`, ledger `6472096`) and returned the live asset report with `PAYMENT-RESPONSE.success: true`. See `docs/evidence.md`.
+`x402-wrapped` uses only the official `wrapFetchWithPayment` wrapper from `@x402/fetch` with `ExactStellarScheme` from `@x402/stellar` (no custom signing code). `x402-fetch` also prints the base64 `PAYMENT-SIGNATURE` and `PAYMENT-RESPONSE` headers.
+
+The buyer account needs a Stellar testnet USDC trustline and USDC. Live proofs on 2026-12-27 used buyer `GAIES…`: settlement tx `c11fcc7a…` (15:09 UTC, ledger `6472096`), `892a5c8e…` (16:08:20Z, ledger `6472808`), `wrapFetchWithPayment` tx `209d48f8…` (16:08:25Z, ledger `6472809`, 4.703 s client time), and `passport-fetch --stellar-key` tx `32ec46fa…` (16:12:20Z, ledger `6472856`). All returned the live data with `PAYMENT-RESPONSE.success: true` and no Arbitrum transaction. The live challenge and headers are in `docs/x402-live-proof.json`; details are in `docs/evidence.md`.
 
 ## Try it without paying
 
