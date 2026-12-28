@@ -4,9 +4,17 @@
  * Shows `withPassport` in a small Node HTTP server outside the Next.js app,
  * paying for a different API: live Stellar testnet fee stats from Horizon.
  *
- * Usage:
+ * Usage (local):
  *   EXAMPLE_SELLER_STELLAR_ADDRESS=G... npm run example-seller
  *   npm run passport-fetch -- http://127.0.0.1:3101/api/paid/fee-stats
+ *
+ * Usage (public host with HTTPS and a persistent disk):
+ *   EXAMPLE_SELLER_PUBLIC_URL=https://seller.example
+ *   EXAMPLE_SELLER_STELLAR_ADDRESS=G...
+ *   EXAMPLE_SELLER_DATA_DIR=/data
+ *   EXAMPLE_SELLER_HOST=0.0.0.0
+ *   PORT=3101
+ *   npm run example-seller
  *
  * The seller's Stellar address needs a testnet USDC trustline to receive
  * payments. No secret key is needed by this server.
@@ -115,6 +123,7 @@ async function sendWebResponse(res: ServerResponse, response: Response): Promise
 
 export interface ExampleSellerOptions {
   port?: number;
+  host?: string;
   publicUrl?: string;
   sellerStellarAddress?: string;
   dataDir?: string;
@@ -122,7 +131,8 @@ export interface ExampleSellerOptions {
 
 export function createExampleSeller(options: ExampleSellerOptions = {}) {
   const deployment = loadDeployment();
-  const port = options.port ?? Number(process.env.EXAMPLE_SELLER_PORT || 3101);
+  const port = options.port ?? Number(process.env.EXAMPLE_SELLER_PORT || process.env.PORT || 3101);
+  const host = options.host ?? process.env.EXAMPLE_SELLER_HOST ?? "127.0.0.1";
   const publicUrl = (options.publicUrl ?? process.env.EXAMPLE_SELLER_PUBLIC_URL ?? `http://127.0.0.1:${port}`).replace(/\/$/, "");
   const sellerStellarAddress =
     options.sellerStellarAddress ?? process.env.EXAMPLE_SELLER_STELLAR_ADDRESS ?? deployment.stellar.seller;
@@ -157,10 +167,22 @@ export function createExampleSeller(options: ExampleSellerOptions = {}) {
         await sendWebResponse(res, await paid(toWebRequest(req, publicUrl)));
         return;
       }
+      if (url.pathname === "/api/health") {
+        sendJson(res, 200, {
+          ok: true,
+          service: "passport402-example-seller",
+          network: "testnet",
+          endpoint: `${publicUrl}${PATH}`,
+          price: `${PRICE} USDC`,
+          seller: sellerStellarAddress,
+        });
+        return;
+      }
       if (url.pathname === "/") {
         sendJson(res, 200, {
           service: "passport402 example seller (testnet only)",
           endpoint: `${publicUrl}${PATH}`,
+          health: `${publicUrl}/api/health`,
           price: `${PRICE} USDC`,
           seller: sellerStellarAddress,
           payments: ["passport (Arbitrum Sepolia USDC -> LayerZero -> Stellar)", "exact (Stellar testnet USDC)"],
@@ -200,18 +222,22 @@ export function createExampleSeller(options: ExampleSellerOptions = {}) {
     });
   });
 
-  return { server, port, publicUrl, sellerStellarAddress, store };
+  return { server, port, host, publicUrl, sellerStellarAddress, store };
 }
 
 const invokedPath = process.argv[1] ? pathToFileURL(resolve(process.argv[1])).href : "";
 if (invokedPath && import.meta.url === invokedPath) {
-  const { server, port, publicUrl, sellerStellarAddress } = createExampleSeller();
-  server.listen(port, "127.0.0.1", () => {
+  const { server, port, host, publicUrl, sellerStellarAddress } = createExampleSeller();
+  server.listen(port, host, () => {
     console.log(`Passport 402 example seller (testnet only)`);
+    console.log(`  Listen: http://${host}:${port}`);
     console.log(`  URL:    ${publicUrl}${PATH}`);
     console.log(`  Seller: ${sellerStellarAddress}`);
     console.log(`  Price:  ${PRICE} USDC`);
-    console.log(`  Data:   data/example-seller/passport.db`);
+    console.log(`  Data:   ${process.env.EXAMPLE_SELLER_DATA_DIR || "data/example-seller"}/passport.db`);
+    if (host !== "127.0.0.1" && host !== "localhost" && /^https?:\/\/(127\.0\.0\.1|localhost)(:|$)/.test(publicUrl)) {
+      console.warn("  WARNING: set EXAMPLE_SELLER_PUBLIC_URL to the public HTTPS origin so 402 challenges and receipts use the public URL.");
+    }
   });
   const stop = () => server.close(() => process.exit(0));
   process.on("SIGINT", stop);
