@@ -1,0 +1,94 @@
+{
+  "recordedAt": "2026-12-28T09:17:16.452Z",
+  "url": "https://passport402.up.railway.app/api/premium/latest-ledger",
+  "flow": "standard x402 Stellar exact (direct buyer-to-seller settlement; no Arbitrum tx)",
+  "client": "scripts/x402-client.ts (official @x402/fetch x402Client + x402HTTPClient with @x402/stellar ExactStellarScheme)",
+  "status": 200,
+  "buyer": "GAIESLJF4JKF4HWHBI4QDTMGGHCTCSUIFILADTJISVOVV5TXJX2BASAO",
+  "seller": "GD6VVZJ2KFQEAI742LSWMKBJCICBE2S4KJDJOHHDQUX2N5BBNQ2SJJ26",
+  "paymentRequired": {
+    "x402Version": 2,
+    "accepts": [
+      {
+        "scheme": "passport",
+        "network": "eip155:421614",
+        "amount": "250000",
+        "asset": "0x75faf114eafb1BDbe2F0316DF893fd58CE46AA4d",
+        "payTo": "0x0fd2d7e08c2a76c21549f05f574829fbd801e91a",
+        "maxTimeoutSeconds": 300,
+        "extra": {
+          "invoiceId": "0xb348d6c776d4d65627889de944f5136fc415280e09d21de8ff560b07000920ef",
+          "stellarSeller": "GD6VVZJ2KFQEAI742LSWMKBJCICBE2S4KJDJOHHDQUX2N5BBNQ2SJJ26",
+          "stellarSettlement": "CDKD4VAEXPCL5SANXKTHTNBTYNC6VTL4CJTQ5XYXF6YRNCDSTBI5XTC4",
+          "stellarAsset": "CBIELTK6YBZJU5UP2WWQEUCYKLPU6AUNZ2BQ4WWFEIE3USCIHMXQDAMA",
+          "stellarAmount": "2500000",
+          "name": "USDC",
+          "version": "2"
+        }
+      },
+      {
+        "scheme": "exact",
+        "network": "stellar:testnet",
+        "amount": "2500000",
+        "asset": "CBIELTK6YBZJU5UP2WWQEUCYKLPU6AUNZ2BQ4WWFEIE3USCIHMXQDAMA",
+        "payTo": "GD6VVZJ2KFQEAI742LSWMKBJCICBE2S4KJDJOHHDQUX2N5BBNQ2SJJ26",
+        "maxTimeoutSeconds": 300,
+        "extra": {
+          "areFeesSponsored": true
+        }
+      }
+    ]
+  },
+  "paymentSignatureHeader": "eyJ4NDAyVmVyc2lvbiI6MiwicGF5bG9hZCI6eyJ0cmFuc2FjdGlvbiI6IkFBQUFBZ0FBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBUU5vQUFBQUFBQUFBQVFBQUFBRUFBQUFBQUFBQUFBQUFBQUJyTWlwREFBQUFBQUFBQUFFQUFBQUFBQUFBR0FBQUFBQUFBQUFCVUVYTlhzQnltbmFQMWEwQ1VGaFMzMDhDamM2RERsckZJZ202U0VnN0x3RUFBQUFJZEhKaGJuTm1aWElBQUFBREFBQUFFZ0FBQUFBQUFBQUFFRWt0SmVKVVhoN0hDamtCellZeHhURktpQ29XQWMwb2xWMWE5bmROOUJBQUFBQVNBQUFBQUFBQUFBRDlXdVU2VVdCQUkvelM1V1lvS1JJRUVtcGNVa2FYSE9PRkw2YjBJV3cxSkFBQUFBb0FBQUFBQUFBQUFBQUFBQUFBSmlXZ0FBQUFBUUFBQUFJQUFBQUFBQUFBQUJCSkxTWGlWRjRleHdvNUFjMkdNY1V4U29ncUZnSE5LSlZkV3ZaM1RmUVFYUGlTeGVYcDNsd0FZdlRkQUFBQUVBQUFBQUVBQUFBQkFBQUFFUUFBQUFFQUFBQUNBQUFBRHdBQUFBcHdkV0pzYVdOZmEyVjVBQUFBQUFBTkFBQUFJQkJKTFNYaVZGNGV4d281QWMyR01jVXhTb2dxRmdITktKVmRXdlozVGZRUUFBQUFEd0FBQUFsemFXZHVZWFIxY21VQUFBQUFBQUFOQUFBQVFOSFhCVXFDMmYrK2U2SWk0RWNyMTBEMkYxZDlvSktoa2I1WHBZazJKYjJHOWkybmZwTmlqWUZxeXJNTkd0SlBWL2UrSkthbkh2SUtpeHhEVHhjbE93MEFBQUFBQUFBQUFWQkZ6VjdBY3BwMmo5V3RBbEJZVXQ5UEFvM09ndzVheFNJSnVraElPeThCQUFBQUNIUnlZVzV6Wm1WeUFBQUFBd0FBQUJJQUFBQUFBQUFBQUJCSkxTWGlWRjRleHdvNUFjMkdNY1V4U29ncUZnSE5LSlZkV3ZaM1RmUVFBQUFBRWdBQUFBQUFBQUFBL1ZybE9sRmdRQ1A4MHVWbUtDa1NCQkpxWEZKR2x4empoUyttOUNGc05TUUFBQUFLQUFBQUFBQUFBQUFBQUFBQUFDWWxvQUFBQUFBQUFBQUJBQUFBQUFBQUFBSUFBQUFBQUFBQUFCQkpMU1hpVkY0ZXh3bzVBYzJHTWNVeFNvZ3FGZ0hOS0pWZFd2WjNUZlFRQUFBQUJnQUFBQUZRUmMxZXdIS2Fkby9WclFKUVdGTGZUd0tOem9NT1dzVWlDYnBJU0RzdkFRQUFBQlFBQUFBQkFBQUFBd0FBQUFFQUFBQUFFRWt0SmVKVVhoN0hDamtCellZeHhURktpQ29XQWMwb2xWMWE5bmROOUJBQUFBQUJWVk5FUXdBQUFBQkNQbjBGOHV5dnYrd1pLeUZhUHh2cGF1MjQyT2NDVkt2alFUNENCOTVXc2dBQUFBRUFBQUFBL1ZybE9sRmdRQ1A4MHVWbUtDa1NCQkpxWEZKR2x4empoUyttOUNGc05TUUFBQUFCVlZORVF3QUFBQUJDUG4wRjh1eXZ2K3daS3lGYVB4dnBhdTI0Mk9jQ1ZLdmpRVDRDQjk1V3NnQUFBQVlBQUFBQUFBQUFBQkJKTFNYaVZGNGV4d281QWMyR01jVXhTb2dxRmdITktKVmRXdlozVGZRUUFBQUFGVno0a3NYbDZkNWNBQUFBQUFBUWNjRUFBQUY0QUFBQk5BQUFBQUFBQUVEWkFBQUFBQT09In0sInJlc291cmNlIjp7InVybCI6Imh0dHBzOi8vcGFzc3BvcnQ0MDIudXAucmFpbHdheS5hcHAvYXBpL3ByZW1pdW0vbGF0ZXN0LWxlZGdlciIsImRlc2NyaXB0aW9uIjoiTGF0ZXN0IGNsb3NlZCBTdGVsbGFyIHRlc3RuZXQgbGVkZ2VyOiBzZXF1ZW5jZSwgaGFzaCwgY2xvc2UgdGltZSwgYmFzZSBmZWUsIG9wZXJhdGlvbiBjb3VudHMiLCJtaW1lVHlwZSI6ImFwcGxpY2F0aW9uL2pzb24ifSwiYWNjZXB0ZWQiOnsic2NoZW1lIjoiZXhhY3QiLCJuZXR3b3JrIjoic3RlbGxhcjp0ZXN0bmV0IiwiYW1vdW50IjoiMjUwMDAwMCIsImFzc2V0IjoiQ0JJRUxUSzZZQlpKVTVVUDJXV1FFVUNZS0xQVTZBVU5aMkJRNFdXRkVJRTNVU0NJSE1YUURBTUEiLCJwYXlUbyI6IkdENlZWWkoyS0ZRRUFJNzQyTFNXTUtCSkNJQ0JFMlM0S0pESk9ISERRVVgyTjVCQk5RMlNKSjI2IiwibWF4VGltZW91dFNlY29uZHMiOjMwMCwiZXh0cmEiOnsiYXJlRmVlc1Nwb25zb3JlZCI6dHJ1ZX19fQ==",
+  "paymentResponseHeader": "eyJzdWNjZXNzIjp0cnVlLCJ0cmFuc2FjdGlvbiI6IjRjNmYwYTczMTFiNTRiNjBhZDNjNDlhZDc0NGM2NWU5OTBkMGZkYTVlY2I2NjcxZjJiNmVmMDY2ZmIyN2NiNjAiLCJuZXR3b3JrIjoic3RlbGxhcjp0ZXN0bmV0IiwicGF5ZXIiOiJHQUlFU0xKRjRKS0Y0SFdIQkk0UURUTUdHSENUQ1NVSUZJTEFEVEpJU1ZPVlY1VFhKWDJCQVNBTyJ9",
+  "settlement": {
+    "success": true,
+    "transaction": "4c6f0a7311b54b60ad3c49ad744c65e990d0fda5ecb6671f2b6ef066fb27cb60",
+    "network": "stellar:testnet",
+    "payer": "GAIESLJF4JKF4HWHBI4QDTMGGHCTCSUIFILADTJISVOVV5TXJX2BASAO"
+  },
+  "explorer": "https://stellar.expert/explorer/testnet/tx/4c6f0a7311b54b60ad3c49ad744c65e990d0fda5ecb6671f2b6ef066fb27cb60",
+  "horizon": {
+    "hash": "4c6f0a7311b54b60ad3c49ad744c65e990d0fda5ecb6671f2b6ef066fb27cb60",
+    "ledger": 6485155,
+    "created_at": "2026-12-28T09:17:16Z",
+    "successful": true,
+    "fee_charged": "11709",
+    "source_account": "GC6CSXBV4C6RL3HEDTW57KXYXSSXKAWKGYDEOSATXM3XNKXSR2VRYN3K",
+    "operation_count": 1
+  },
+  "operations": [
+    {
+      "type": "invoke_host_function",
+      "function": "HostFunctionTypeHostFunctionTypeInvokeContract"
+    }
+  ],
+  "body": {
+    "network": "testnet",
+    "source": "horizon-testnet.stellar.org",
+    "fetchedAt": "2026-12-28T09:17:16.452Z",
+    "exists": true,
+    "ledger": {
+      "sequence": 6485155,
+      "hash": "a235946e810e35f99157fd0c749ae19aa689d0b1a70d4217c47486b3b2f485bb",
+      "closedAt": "2026-12-28T09:17:16Z",
+      "protocolVersion": 30,
+      "baseFeeStroops": 100,
+      "baseReserveStroops": 5000000,
+      "maxTxSetSize": 200,
+      "operationCount": 31,
+      "successfulTransactionCount": 27,
+      "failedTransactionCount": 2
+    },
+    "notes": []
+  },
+  "balancesAfter": {
+    "buyerUsdc": [
+      "3.5000000"
+    ],
+    "sellerUsdc": [
+      "2127.7998777"
+    ]
+  },
+  "notes": "Testnet only. Buyer USDC went from 3.75 to 3.50. The seller received 0.25 USDC directly. PassportSettlement vault stayed at 21 USDC because exact bypasses the cross-chain settlement, so /verify cannot show this transaction."
+}
