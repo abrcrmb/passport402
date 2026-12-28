@@ -73,6 +73,21 @@ export async function GET(request: Request): Promise<Response> {
 
 All three cost 0.25 test USDC and use `withPassport`. The route files are in `apps/web/app/api/premium/`.
 
+## Standalone example seller (different API)
+
+[`scripts/example-seller.ts`](../scripts/example-seller.ts) (`npm run example-seller`) shows `withPassport` in a plain Node HTTP server outside the Next.js app. It serves `GET /api/paid/fee-stats` for 0.25 test USDC and returns live Stellar testnet fee stats from Horizon `/fee_stats`. It also has a small `/api/passport/receipt/<invoiceId>` route.
+
+```bash
+EXAMPLE_SELLER_STELLAR_ADDRESS=<G... with a testnet USDC trustline> npm run example-seller
+# In another shell, with DEMO_AGENT_PRIVATE_KEY in .env.local:
+set -a; . ./.env.local; set +a
+AGENT_PRIVATE_KEY="$DEMO_AGENT_PRIVATE_KEY" npm run passport-fetch -- http://127.0.0.1:3101/api/paid/fee-stats
+```
+
+The server needs only the seller's public Stellar address, not a secret key. The address must be a Stellar testnet account with a USDC trustline.
+
+Live check on 2026-12-28 06:14:47–06:15:13 UTC: a separate testnet seller account `GCYB7SXA26QXTQX7CQ4YCIN2Z4BPVCZFCZM7NPO3XN2N7UMWDR74LLAC` (created for this proof, USDC trustline tx `386aa4a3…`) received a real `passport` payment through `withPassport`: invoice `0xda4d794a…`, Arb tx `0x2984c36d…`, Stellar tx `82155bd7…`, HTTP `200` with live fee stats, 26 s from challenge to served, seller USDC `0 -> 0.25`. The server ran locally on `127.0.0.1:3101`; the payer was the shared demo agent. This is a local example, not a hosted public seller or an independent third-party operator. Details are in [`docs/evidence.md`](evidence.md).
+
 ## What a paid request does
 
 ### Cross-chain `passport` option
