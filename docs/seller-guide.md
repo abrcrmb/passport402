@@ -104,9 +104,28 @@ npm run example-seller
 - `EXAMPLE_SELLER_DATA_DIR` must be on a persistent disk (for example `/data`), not an ephemeral filesystem; the invoice store is SQLite.
 - Use a separate Stellar testnet seller account for the independent operator. The server holds no Stellar secret.
 - Smoke check: `GET https://seller.example/api/health` returns `200` JSON, and `GET https://seller.example/api/paid/fee-stats` returns `402` with both `passport` and `exact` in `PAYMENT-REQUIRED`. Then pay it once with `npm run passport-fetch -- https://seller.example/api/paid/fee-stats` or `npm run x402-fetch -- https://seller.example/api/paid/fee-stats` and record the transaction.
-- This has **not** been deployed publicly yet. Running it under another org that you also control is still the same operator; a reviewer may not count it as an outside seller or an outside user.
+- **Hosted example (live):** Accensa (GitHub org [`accensa`](https://github.com/accensa)) hosts a public copy at https://seller-production-6b4305b9.up.railway.app/api/paid/fee-stats with source at [accensa/passport402-example-seller](https://github.com/accensa/passport402-example-seller). It uses its own Stellar testnet seller account (details below).
 
-Live check on 2026-12-28 06:14:47–06:15:13 UTC: a separate testnet seller account `GCYB7SXA26QXTQX7CQ4YCIN2Z4BPVCZFCZM7NPO3XN2N7UMWDR74LLAC` (created for this proof, USDC trustline tx `386aa4a3…`) received a real `passport` payment through `withPassport`: invoice `0xda4d794a…`, Arb tx `0x2984c36d…`, Stellar tx `82155bd7…`, HTTP `200` with live fee stats, 26 s from challenge to served, seller USDC `0 -> 0.25`. The server ran locally on `127.0.0.1:3101`; the payer was the shared demo agent. This is a local example, not a hosted public seller or an independent third-party operator. Details are in [`docs/evidence.md`](evidence.md).
+### Hosted Accensa example seller (live)
+
+Accensa runs a public copy of the example seller, separate from the Passport 402 repo:
+
+- **Repo:** https://github.com/accensa/passport402-example-seller (commit `fee80e8`)
+- **Endpoint:** https://seller-production-6b4305b9.up.railway.app/api/paid/fee-stats
+- **Health:** https://seller-production-6b4305b9.up.railway.app/api/health
+- **Receipt:** `https://seller-production-6b4305b9.up.railway.app/api/passport/receipt/<invoiceId>`
+- **Seller account:** `GA5XRIN2RVAV5HUEDJMKNES6JL2ZTESSY3DVYTFCKFTJPUROB4UESTRT` (Stellar testnet, USDC trustline tx `f2c6f0b15df7f07d67e7842a108c59da2a6368070bbd0a14b2698d843e72d178`). The server holds no key; the key is stored only as the encrypted Actions secret `ACCENSA_SELLER_STELLAR_SECRET` in the Accensa repo and is not in git or docs.
+- **Hosting:** Railway project `accensa-passport-example-seller`, service `seller`, deployment `cce4e214…` (`SUCCESS`, created `2026-12-28T09:42:08Z`), persistent volume at `/data`, env `EXAMPLE_SELLER_HOST=0.0.0.0`, `PORT=3101`, `EXAMPLE_SELLER_PUBLIC_URL=https://seller-production-6b4305b9.up.railway.app`.
+
+`GET /api/health` returned `200` with `ok: true`, the public endpoint and seller `GA5X…`. The free `GET /api/paid/fee-stats` returned `402` with `passport` (`eip155:421614`, `250000`, router `0x0fd2d7…`, `extra.stellarSeller` `GA5X…`, `stellarSettlement` `CDKD4VA…`) and `exact` (`stellar:testnet`, `2500000`, `payTo` `GA5X…`, `areFeesSponsored: true`). On 2026-12-28:
+
+- `passport` payment at 09:43:37–09:44:09 UTC (shared demo agent): HTTP `200`, invoice `0x35877324…`, Arb tx `0x30d61e4d…`, LayerZero GUID `0xa0c10b52…` (`DELIVERED / SUCCEEDED`), Stellar tx `87e3fb0c…`, 29 s from invoice creation to served.
+- `exact` payment at 09:44:21–09:44:27 UTC (buyer `GAIES…`): HTTP `200`, Stellar tx `5020ae84…`, 6 s, no Arbitrum tx.
+- Accensa seller USDC `0 -> 0.50`.
+
+Limits: the repo and seller key are separate from this project, and the org admin (`wagmiiii`) gave permission to set it up. It runs in a separate Railway project in the same Railway workspace as the demo, and the payers were project-controlled accounts (shared demo agent and owner-2 buyer), not an unrelated third-party customer. Treat it as an external-org seller example, not a fully independent merchant or an unrelated user.
+
+Earlier local check on 2026-12-28 06:14:47–06:15:13 UTC: a separate testnet seller account `GCYB7SXA26QXTQX7CQ4YCIN2Z4BPVCZFCZM7NPO3XN2N7UMWDR74LLAC` (created for this proof, USDC trustline tx `386aa4a3…`) received a real `passport` payment through `withPassport`: invoice `0xda4d794a…`, Arb tx `0x2984c36d…`, Stellar tx `82155bd7…`, HTTP `200` with live fee stats, 26 s from challenge to served, seller USDC `0 -> 0.25`. The server ran locally on `127.0.0.1:3101`; the payer was the shared demo agent. This was a local example, before the Accensa hosted deployment. Details are in [`docs/evidence.md`](evidence.md).
 
 ## What a paid request does
 
