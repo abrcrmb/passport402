@@ -86,6 +86,26 @@ AGENT_PRIVATE_KEY="$DEMO_AGENT_PRIVATE_KEY" npm run passport-fetch -- http://127
 
 The server needs only the seller's public Stellar address, not a secret key. The address must be a Stellar testnet account with a USDC trustline.
 
+### Host it publicly (for an outside operator)
+
+The example seller is a normal Node process. It binds to `127.0.0.1` by default; set `EXAMPLE_SELLER_HOST=0.0.0.0` on a public host. It takes its port from `EXAMPLE_SELLER_PORT` or `PORT` (default `3101`). To host it for someone outside this repo, use a public HTTPS host with one persistent process and a persistent disk for the SQLite file:
+
+```bash
+npm ci
+EXAMPLE_SELLER_PUBLIC_URL=https://seller.example \
+EXAMPLE_SELLER_STELLAR_ADDRESS=<G... testnet account with a USDC trustline> \
+EXAMPLE_SELLER_DATA_DIR=/data \
+EXAMPLE_SELLER_HOST=0.0.0.0 \
+PORT=3101 \
+npm run example-seller
+```
+
+- `EXAMPLE_SELLER_PUBLIC_URL` must be the public HTTPS origin with no trailing slash. The code warns at startup if it is left at the local default while listening on a non-loopback address. If it is wrong, `402` challenges and receipt links point at the wrong URL.
+- `EXAMPLE_SELLER_DATA_DIR` must be on a persistent disk (for example `/data`), not an ephemeral filesystem; the invoice store is SQLite.
+- Use a separate Stellar testnet seller account for the independent operator. The server holds no Stellar secret.
+- Smoke check: `GET https://seller.example/api/health` returns `200` JSON, and `GET https://seller.example/api/paid/fee-stats` returns `402` with both `passport` and `exact` in `PAYMENT-REQUIRED`. Then pay it once with `npm run passport-fetch -- https://seller.example/api/paid/fee-stats` or `npm run x402-fetch -- https://seller.example/api/paid/fee-stats` and record the transaction.
+- This has **not** been deployed publicly yet. Running it under another org that you also control is still the same operator; a reviewer may not count it as an outside seller or an outside user.
+
 Live check on 2026-12-28 06:14:47–06:15:13 UTC: a separate testnet seller account `GCYB7SXA26QXTQX7CQ4YCIN2Z4BPVCZFCZM7NPO3XN2N7UMWDR74LLAC` (created for this proof, USDC trustline tx `386aa4a3…`) received a real `passport` payment through `withPassport`: invoice `0xda4d794a…`, Arb tx `0x2984c36d…`, Stellar tx `82155bd7…`, HTTP `200` with live fee stats, 26 s from challenge to served, seller USDC `0 -> 0.25`. The server ran locally on `127.0.0.1:3101`; the payer was the shared demo agent. This is a local example, not a hosted public seller or an independent third-party operator. Details are in [`docs/evidence.md`](evidence.md).
 
 ## What a paid request does
@@ -104,6 +124,8 @@ Live check on 2026-12-28 06:14:47–06:15:13 UTC: a separate testnet seller acco
 1. First call returns `402` with the `exact` accept option. The buyer's standard x402 client signs a Soroban USDC transfer to the seller for the 7-decimal price, with fees sponsored.
 2. The client repeats the request with `PAYMENT-SIGNATURE` carrying the standard x402 v2 payload (`x402Version: 2`, `accepted`, `payload.transaction`).
 3. The seller rejects any mismatch between `accepted` and its own offer, calls the facilitator `/verify`, then `/settle` with `{ x402Version: 2, paymentPayload, paymentRequirements }`. If either call fails or cannot be reached, the seller does not serve: it returns a fresh `402` for an invalid payment or `503` with `Retry-After` for a facilitator error.
+
+   **Facilitator fallback:** there is no automatic second facilitator and no automatic switch to `passport`. The default is `https://x402.org/facilitator`; an operator who needs another provider sets `X402_FACILITATOR_URL` to a compatible facilitator (for example a self-hosted one) before starting the seller. While the configured facilitator is down, `exact` payments return `503` with `Retry-After` and no body is served. The cross-chain `passport` option does not call the facilitator and still works if the buyer uses it. Exact payments bypass `PassportSettlement`, so `/verify` cannot show them; the receipt stores the `stellarTx` from the facilitator settlement instead.
 4. Only after settle returns `success: true` with a Stellar transaction on `stellar:testnet` does the handler run. The response includes `PAYMENT-RESPONSE` (base64 JSON: `success`, `transaction`, `network`, `payer`). The invoice is stored as `paid`/`served` with `stellarTx` set.
 5. These payments settle directly to the seller on Stellar and do not create a `PassportSettlement` payment record, so `/verify` cannot show them. Receipts for `passport` invoices are unchanged.
 
@@ -171,4 +193,5 @@ npm run passport-fetch -- "https://passport402.up.railway.app/api/premium/latest
 - **One URL per invoice.** Query strings are part of the resource.
 - **Unpaid rows** are pruned after 15 minutes; new invoices are limited to 60 per 60 seconds.
 - **Refunds (v2).** If a `passport` delivery fails, the payer can get the USDC back through the owner-only router `refund` function, now behind the 2-of-2 multisig. `npm run refund -- --invoice <id> --tx <arbTxHash>` refuses when Stellar `is_paid` is true or LayerZero Scan reports DELIVERED/SUCCEEDED, then proposes, confirms and executes through the multisig. Refunds return USDC only (not the LayerZero fee) and the invoice stays used. The standard `exact` option has no router refund; it is a direct Stellar payment to the seller.
+- **Buyer spend limits are client-side only.** `passport-fetch` checks `--max-price`, `--seller`, `--router` and `--daily-budget` before paying. No contract enforces them; another client or a modified client can ignore them.
 - **Secrets stay server-side.** Keep `STELLAR_RETRY_SECRET` and `OPERATOR_TOKEN` in server environment variables. Owner keys (`STELLAR_DEPLOY_SECRET`, `STELLAR_OWNER2_SECRET`, `DEPLOYER_PRIVATE_KEY`, `OWNER2_PRIVATE_KEY`) are only for operator scripts and are not needed by the hosted web server. Both owner keys are needed for v2 owner actions on both chains.
