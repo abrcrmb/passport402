@@ -1,6 +1,6 @@
 # Event portal submission text and links
 
-Status: ready to paste (reviewed against the live v2 state on 2026-12-27 16:30 UTC). The actual portal submission is a manual step and is not done by the repo. Event: Stellar Hacks: Full Orbit. Deadline: 2026-12-29 20:00 UTC.
+Status: ready to paste (reviewed against the live v2 state on 2026-12-27 16:30 UTC; video links updated 2026-12-28 with the 60 s brag demo). The actual portal submission is a manual step and is not done by the repo. Event: Stellar Hacks: Full Orbit. Deadline: 2026-12-29 20:00 UTC.
 
 ## Submission text
 
@@ -26,8 +26,9 @@ Required:
 
 - **Repository:** https://github.com/abrcrmb/passport402
 - **Hosted demo:** https://passport402.up.railway.app
-- **Demo video (v2):** https://github.com/abrcrmb/passport402/blob/main/docs/demo-v2.mp4 (recorded 2026-12-27 on a local instance of the same app, with the live v2 contracts: live 402 with both options, live cross-chain payment in 33 s shown on screen, receipt, `/verify`, refund/multisig panel, Sourcify and 2-of-2 owner read; 85 s, silent captions). The earlier pre-v2 video `docs/demo.mp4` (2026-12-26, v1 contracts) is kept as history.
-- **Demo video direct file (if the form needs a direct file):** https://raw.githubusercontent.com/abrcrmb/passport402/main/docs/demo-v2.mp4
+- **Demo video (current, 60 s brag):** https://github.com/abrcrmb/passport402/blob/main/brag-output-2026-12-28-063832/brag.mp4 — a 60 s brag video (motion graphics) in the site's design theme. It shows the passport card and two-chain route, the four payment moves, the hosted dashboard, real hosted receipt and `/verify` captures from an earlier paid testnet invoice (`0xc61d03…e6c3e4`), the wider app (standard x402 `exact`, refunds and 2-of-2 multisig, `withPassport`, buyer limits and retry guard), and the testnet limits. The dashboard click on **Run a paid request** is **simulated** over a real hosted dashboard screenshot, not a live paid run. The recording made no new paid run.
+- **Demo video direct file (if the form needs a direct file):** https://raw.githubusercontent.com/abrcrmb/passport402/main/brag-output-2026-12-28-063832/brag.mp4
+- **Earlier live demo video (v2, 85 s, history):** https://github.com/abrcrmb/passport402/blob/main/docs/demo-v2.mp4 (recorded 2026-12-27 on a local instance of the same app, with the live v2 contracts: live 402 with both options, live cross-chain payment in 33 s shown on screen, receipt, `/verify`, refund/multisig panel, Sourcify and 2-of-2 owner read; 85 s, silent captions). The earlier pre-v2 video `docs/demo.mp4` (2026-12-26, v1 contracts) is kept as history.
 
 Optional:
 
@@ -36,6 +37,7 @@ Optional:
 - **README:** https://github.com/abrcrmb/passport402#readme
 - **Evidence:** https://github.com/abrcrmb/passport402/blob/main/docs/evidence.md
 - **Standard x402 live proof (challenge, PAYMENT-SIGNATURE header, PAYMENT-RESPONSE):** https://github.com/abrcrmb/passport402/blob/main/docs/x402-live-proof.json
+- **Demo video poster (60 s brag):** https://github.com/abrcrmb/passport402/blob/main/brag-output-2026-12-28-063832/brag.jpg
 - **Submission checklist:** https://github.com/abrcrmb/passport402/blob/main/docs/submission-checklist.md
 
 ## Current testnet state
@@ -47,3 +49,5 @@ Before v2, as of 2026-12-26 20:11 UTC: router float `0.34` ETH, deployer `0.0268
 ## Link checks
 
 Checked on 2026-12-27 16:30 UTC (and 15:35 UTC): repo, hosted home, `/dashboard`, `/verify`, `/api/health`, v2 demo video page and raw MP4 file, `docs/x402-live-proof.json`, evidence and checklist pages, Sourcify lookup/API for both v2 contracts, StellarExpert contract page/API, release page, GitHub Actions run `52125367411`, StellarExpert transaction page and the LayerZero Scan API all returned HTTP 200. `/operator` returned 401, as it should (it needs the operator password). The v2 demo video file is 1,134,198 bytes (85.24 s, sha256 `b94165ac…63b2`) and the raw URL returns `application/octet-stream`; the older pre-v2 `docs/demo.mp4` is 2,535,663 bytes and is kept as history. Arbiscan links returned 403 and the LayerZero Scan web transaction page returned 429 to scripted HTTP requests (bot blocks); both Arbitrum RPC and Horizon confirmed the v2 browser-run transactions, and the LayerZero Scan API returned `DELIVERED / SUCCEEDED`. All 49 unique relative links in `README.md` and `docs/*.md` exist (checked 2026-12-27 16:30 UTC). The hosted `402` challenge on `/api/premium/asset-report` lists `passport` (router `0x0fd2d7…`, settlement `CDKD4VA…`) and `exact` (`stellar:testnet`, seller `GD6VVZ…`, `areFeesSponsored: true`). The real browser flow on v2 was checked separately on 2026-12-27 15:30–15:32 UTC. The v2 video was recorded at 16:15–16:24 UTC from the local app with two more live cross-chain runs (final invoice `0x04e345f8…`, 33 s); the live host was auto-deployed from `main` commit `1387bb8` (Railway deployment `b0125b7b-f527-4b64-a0f9-5292fb14946c`, `SUCCESS`, created `2026-12-27T16:32:34Z`) and the hosted `/dashboard` shows the new proof panel (browser check 2026-12-28 06:06 UTC). All of this is recorded in `docs/evidence.md`.
+
+Video links updated 2026-12-28: the current 60 s brag MP4 [brag-output-2026-12-28-063832/brag.mp4](../brag-output-2026-12-28-063832/brag.mp4) is 5,019,530 bytes (60.00 s, sha256 `6529dc08…13e4`) and its poster [brag-output-2026-12-28-063832/brag.jpg](../brag-output-2026-12-28-063832/brag.jpg) is 141,707 bytes. The files are in the repo and the MP4 decode check passed; the GitHub page/raw URLs were not checked because this commit had not been pushed at check time. The v2 and pre-v2 video links above were checked on 2026-12-27. The 60 s brag video uses a simulated dashboard click over a hosted screenshot and made no new testnet payment.
