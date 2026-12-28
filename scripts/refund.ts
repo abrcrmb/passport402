@@ -221,6 +221,8 @@ async function main(): Promise<void> {
   }
 
   let refundTxHash: string;
+  let proposeTxHash: string | null = null;
+  let confirmTxHash: string | null = null;
   let executeTxHash: string | null = null;
   if (ownerIsMultisig) {
     if (!privateKey2) {
@@ -258,6 +260,7 @@ async function main(): Promise<void> {
       "--rpc-url",
       rpcUrl,
     ]);
+    proposeTxHash = propose.transactionHash;
     console.log(`    tx https://sepolia.arbiscan.io/tx/${propose.transactionHash}`);
 
     console.log("2/3 confirm refund on multisig (owner 2)...");
@@ -268,6 +271,7 @@ async function main(): Promise<void> {
       "--rpc-url",
       rpcUrl,
     ]);
+    confirmTxHash = confirm.transactionHash;
     console.log(`    tx https://sepolia.arbiscan.io/tx/${confirm.transactionHash}`);
 
     console.log("3/3 execute refund through multisig (owner 1)...");
@@ -308,7 +312,7 @@ async function main(): Promise<void> {
   if (!noRecord) {
     const date = new Date().toISOString().slice(0, 10);
     const txText = executeTxHash
-      ? `multisig refund: propose tx https://sepolia.arbiscan.io/tx/${refundTxHash} (proposal executed; execute tx https://sepolia.arbiscan.io/tx/${executeTxHash})`
+      ? `multisig refund: propose tx https://sepolia.arbiscan.io/tx/${proposeTxHash}, confirm tx https://sepolia.arbiscan.io/tx/${confirmTxHash}, execute tx https://sepolia.arbiscan.io/tx/${executeTxHash}`
       : `direct owner refund tx https://sepolia.arbiscan.io/tx/${refundTxHash}`;
     const sourceText = txHash
       ? ` Original payment tx https://sepolia.arbiscan.io/tx/${txHash}; LayerZero Scan showed the message not delivered.`
