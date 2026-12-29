@@ -1,6 +1,6 @@
 [workspace]
 resolver = "2"
-members = ["passport-settlement"]
+members = ["passport-settlement", "passport-timelock"]
 exclude = ["hello-spike", "dependencies"]
 
 [profile.release]

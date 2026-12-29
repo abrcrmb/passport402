@@ -15,6 +15,7 @@
   "scripts": {
     "build:evm": "cd contracts-evm && forge build",
     "build:stellar": "cd contracts-stellar && cargo build --target wasm32v1-none --release -p passport-settlement",
+    "build:stellar:timelock": "cd contracts-stellar && cargo build --target wasm32v1-none --release -p passport-timelock",
     "deploy:evm": "tsx scripts/deploy-evm.ts",
     "deploy:stellar": "tsx scripts/deploy-stellar.ts",
     "set-peers": "tsx scripts/set-peers.ts",
@@ -27,6 +28,9 @@
     "refund": "tsx scripts/refund.ts",
     "multisig:stellar": "tsx scripts/stellar-multisig.ts",
     "deploy-multisig": "tsx scripts/deploy-multisig.ts",
+    "deploy-safe": "tsx scripts/deploy-safe-2of3.ts",
+    "deploy-timelock": "tsx scripts/deploy-timelock.ts",
+    "safe-2of3-exec": "tsx scripts/safe-2of3-exec.ts",
     "x402-fetch": "tsx scripts/x402-client.ts",
     "x402-wrapped": "tsx scripts/x402-off-the-shelf.ts",
     "example-seller": "tsx scripts/example-seller.ts",
@@ -39,6 +43,7 @@
     "typecheck": "npm run typecheck -w @passport402/sdk && npm run typecheck -w web"
   },
   "devDependencies": {
+    "@safe-global/safe-smart-account": "^1.5.0",
     "@types/node": "^24.0.0",
     "@x402/core": "^2.35.0",
     "@x402/fetch": "^2.35.0",
