@@ -1,8 +1,6 @@
 # Passport 402 — Architecture
 
-**Status:** Draft v1.0 — December 21, 2026
-**Read first:** `ARCHITECTURE_ESSENTIALS.md` (short outline). This file has the full detail.
-**Related:** `PRD.md`, `project_structure.md`, `AGENTS.md`, `CLAUDE.md`.
+Technical design reference for the testnet MVP.
 
 ---
 
@@ -20,8 +18,8 @@ Passport 402 moves the payment step of one x402 API call from an EVM chain (Arbi
 - **The Stellar contract decides what is paid.** The seller never trusts a header, a screenshot or an operator signature. It reads `is_paid(invoiceId)` from chain.
 - **The message is built by the router, not by the agent.** The agent gives only `(invoiceId, stellarSeller, amount6)`. The router encodes the message. LayerZero peer checks block forged messages.
 - **Fail closed.** If a check fails, the transaction reverts. No partial transfer. A failed `lzReceive` leaves the message undelivered and retryable.
-- **Small MVP first.** One rail (LayerZero), one EVM chain (Arbitrum Sepolia), one settlement contract, one seller wrapper. Stretch comes after the gate and the MVP.
-- **Hosted demo first-class.** Judges click one button and see three explorers. The local demo is one command.
+- **Small MVP first.** One rail (LayerZero), one EVM chain (Arbitrum Sepolia), one settlement contract, one seller wrapper. Stretch comes after the MVP.
+- **Hosted demo first-class.** Visitors click one button and see three explorers. The local demo is one command.
 - **Honest trust model.** Operator funds the Stellar vault and the ETH float, and collects Arbitrum Sepolia USDC. This is written down in `docs/security.md` and the README.
 
 ---
@@ -56,7 +54,7 @@ Pinned versions are non-negotiable. Do not upgrade dependencies.
 ```
                                    +----------------------------------------------+
                                    |            Next.js app (one Node host)       |
-  Judge (browser, no wallet) ----->|  /dashboard      one-button demo             |
+  Visitor (browser, no wallet) --->|  /dashboard      one-button demo             |
                                    |  /receipt/[id]   status page                 |
                                    |  /api/premium/asset-report  (seller API)     |
   Agent / passport-fetch --------->|  withPassport(handler) -> 402 / 202 / 200    |
@@ -781,42 +779,15 @@ GitHub Actions: `forge fmt --check` + `forge test`; `cargo fmt -p passport-settl
 
 ---
 
-## 15. Cost and latency table (fill with measured values)
+## 15. Cost and latency
 
-| Run | Date | Arbitrum gas (ETH) | LZ fee (ETH) | Delivery (s) | Stellar fee (XLM) | End-to-end (s) | Notes |
-|---|---|---|---|---|---|---|---|
-| e2e-1 | | | | | | | |
-| ... | | | | | | | |
-
-- Measure with `e2e.ts` (record timestamps at: Arbitrum tx sent, Arbitrum tx confirmed, Stellar tx first seen, served).
-- Report units and sources in the README. Do not estimate as measured.
+See [docs/cost-latency.md](docs/cost-latency.md) for the measured fee and latency table and notes.
 
 ---
 
-## 16. Spikes and gates
+## 16. Spikes and open questions
 
-### 16.1 Spikes (do these first; record in `docs/spikes.md`)
-
-| # | Question | Spike | Timebox | Fallback |
-|---|---|---|---|---|
-| S1 | Can a Soroban contract using LayerZero Stellar crates be built (SDK pinned by crates), deployed on testnet, and receive a message? | Build a "hello" OApp; deploy; check `endpoint()` matches the registry endpoint. | 6 h (day 1 AM) | Axelar GMP check (max 4 h) or **stop and ask the human**. |
-| S2 | Can `PassportRouter` on Arbitrum Sepolia send a message with the right options and native fee? | Resolve registry; deploy a tiny sender; set Stellar peer; send "hello"; see it on LayerZero Scan and in the Stellar OApp. | 4 h | Same as S1. |
-| S3 | How do we get testnet USDC on Stellar and into the settlement vault? | Find a faucet or buy test USDC with test XLM (Aquarius/Soroswap); add a seller trustline; transfer from contract. | 2 h | Use the x402 default testnet USDC; document exact steps. |
-| S4 | x402 v2 headers and proof shape | Read the transport spec; implement encode/decode; self-test 402 → proof → 200 with mocks. | 2 h | Follow the spec's `PaymentRequired`/`PaymentPayload` shapes; record what we used. |
-| S5 | Arbitrum Sepolia keys and faucets | Circle faucet USDC + Arbitrum Sepolia ETH; approve + `pay` on a dummy contract. | 1 h | — |
-| S6 | Testnet delivery latency and failed-message retry | Measure 5 deliveries; force one failure (pause settlement); test the retry path. | 2 h (day 2) | Document the exact manual retry steps. |
-| S7 | Reset drill | Confirm `doctor` detects a stale deployment and scripts rebuild it. | 1 h (day 6) | — |
-
-**Hard gate (end of day 2):** a real payment flows from Arbitrum Sepolia to the seller's Stellar address with a LayerZero message, a settlement tx and a seller `200`. If not green, the human decides: continue with a smaller scope (risky) or stop. Do not continue silently.
-
-### 16.2 Open technical questions to resolve in spikes
-
-- Exact LayerZero Stellar crate versions, the `Address` parse call, and the test helpers available.
-- Exact `EndpointV2` struct fields (`MessagingParams`, `MessagingFee`, `MessagingReceipt`) on Arbitrum Sepolia.
-- Whether `send` needs `receiver` set to the Stellar peer or zero.
-- Exact options hex for a Stellar `lzReceive` with enough gas.
-- LayerZero Scan URL format for Arbitrum Sepolia → Stellar messages.
-- Whether a stuck message can be retried by anyone or only by the executor; exact call.
+Spike results, commands, versions and resolved technical questions are recorded in [docs/spikes.md](docs/spikes.md).
 
 ---
 
@@ -834,9 +805,6 @@ None of these are claimed in the README unless they pass testnet tests.
 
 ## 18. Document map
 
-- `PRD.md` — what, who, scope, requirements, score moves, timeline.
-- `ARCHITECTURE.md` — this file.
-- `ARCHITECTURE_ESSENTIALS.md` — the short, must-know outline.
-- `project_structure.md` — repo tree and file map.
-- `AGENTS.md` — working agreement for coding agents.
-- `CLAUDE.md` — same agreement for Claude Code (kept in sync).
+- [README.md](README.md) — overview, setup, demo, evidence and honest limits.
+- [ARCHITECTURE.md](ARCHITECTURE.md) — this file.
+- [docs/](docs/) — evidence, security, cost and latency, seller guide, testnet spikes and checklist.

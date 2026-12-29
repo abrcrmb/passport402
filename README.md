@@ -6,7 +6,7 @@
 
 **Hosted demo:** https://passport402.up.railway.app
 
-**Demo video (current, 87.3 s brag):** [brag-output-2026-12-28-063832/brag.mp4](brag-output-2026-12-28-063832/brag.mp4) · [poster](brag-output-2026-12-28-063832/brag.jpg) — an 87.3 s brag video in the site's design theme, with a spoken explainer and regular UI sound effects (no background music). Scene 4 is a **real-time screen capture of a fresh live testnet run** on the hosted dashboard: click **Run a paid request** at 2026-12-28 07:26:24.903 UTC; **Paid and served** at 07:26:53.911 UTC, **29.0 s** later (invoice `0x80f29e…7644`). The 29.0 s wait plays at normal speed with no cuts; no simulated click and no fake chips. The video also shows the passport card and two-chain route, the four payment moves, the matching receipt and `/verify` pages for the same invoice, the wider app (standard x402 `exact`, refunds and 2-of-2 multisig, seller middleware, buyer limits and retry guard), and the testnet limits. Run details: [docs/evidence.md](docs/evidence.md). Plan and composition: [brag-output-2026-12-28-063832/](brag-output-2026-12-28-063832/).
+**Demo video (current, 87.3 s brag):** [brag-output-2026-12-28-063832/brag.mp4](brag-output-2026-12-28-063832/brag.mp4) · [poster](brag-output-2026-12-28-063832/brag.jpg) — an 87.3 s brag video in the site's design theme, with a spoken explainer and regular UI sound effects (no background music). Scene 4 is a **real-time screen capture of a fresh live testnet run** on the hosted dashboard: click **Run a paid request** at 2026-12-28 07:26:24.903 UTC; **Paid and served** at 07:26:53.911 UTC, **29.0 s** later (invoice `0x80f29e…7644`). The 29.0 s wait plays at normal speed with no cuts; no simulated click and no fake chips. The video also shows the passport card and two-chain route, the four payment moves, the matching receipt and `/verify` pages for the same invoice, the wider app (standard x402 `exact`, refunds and 2-of-2 multisig, seller middleware, buyer limits and retry guard), and the testnet limits. Run details: [docs/evidence.md](docs/evidence.md). Video files: [brag-output-2026-12-28-063832/](brag-output-2026-12-28-063832/).
 
 **Demo video (v2, 85 s, history):** [docs/demo-v2.mp4](docs/demo-v2.mp4) (recorded 2026-12-27 on a local instance of the same app, with the live testnet contracts). Silent, with on-screen captions. It shows the live `402` with both payment options (`passport` and standard x402 `exact`), one live cross-chain payment (**33 s** from click to served, shown on screen), the receipt, `/verify` showing **Payment confirmed on Stellar**, the dashboard refund/multisig proof panel, and Sourcify `exact_match` plus the on-chain 2-of-2 owner read. The earlier pre-v2 video [docs/demo.mp4](docs/demo.mp4) (2026-12-26, v1 contracts, `passport` flow only) is kept as history.
 
@@ -317,7 +317,7 @@ Environment variables (names only; never commit values; copy `.env.example` to `
 - `RETRY_MAX_FEE_XLM` (per-retry fee cap, default `2`), `RETRY_RESERVE_XLM` (executor XLM reserve, default `5`), `RETRY_DAILY_SPEND_XLM` (daily XLM cap, default `5`), `RETRY_DAILY_ATTEMPTS` (daily sent-attempt cap, default `20`; reset at 00:00 UTC)
 - `OPERATOR_TOKEN` (server-only password for the protected `/operator` view; username `operator`. The view and its retry API return 503 when unset. Use a long random value.)
 
-`npm run doctor` thresholds (AGENTS.md fixed numbers): router float fails below 0.005 ETH and warns below 0.01 ETH; vault fails below 5 USDC and warns below 10 USDC. Local `doctor` needs `DEMO_AGENT_PRIVATE_KEY`; `doctor -- --remote <url>` needs no keys. `e2e` needs the seller to be healthy, `DEMO_AGENT_PRIVATE_KEY` and test funds.
+`npm run doctor` thresholds: router float fails below 0.005 ETH and warns below 0.01 ETH; vault fails below 5 USDC and warns below 10 USDC. Local `doctor` needs `DEMO_AGENT_PRIVATE_KEY`; `doctor -- --remote <url>` needs no keys. `e2e` needs the seller to be healthy, `DEMO_AGENT_PRIVATE_KEY` and test funds.
 
 ### Recover a stuck LayerZero message
 
@@ -410,4 +410,4 @@ The server retry module delivered a real stuck testnet message: the old S5 messa
 - [`docs/seller-guide.md`](docs/seller-guide.md) - how a seller adds a paid endpoint, uses the standard x402 Stellar option and tests it.
 - [`docs/submission-checklist.md`](docs/submission-checklist.md) - final rehearsal results and the manual submission step.
 - [`docs/spikes.md`](docs/spikes.md) - spike results, versions and the S5 fee-surge history.
-- [`ARCHITECTURE.md`](ARCHITECTURE.md), [`PRD.md`](PRD.md), [`AGENTS.md`](AGENTS.md) - design, requirements and working agreement.
+- [`ARCHITECTURE.md`](ARCHITECTURE.md) - technical design, data models, flows and limits.

@@ -146,9 +146,7 @@ USDC address source: Circle USDC contract addresses page
 (https://developers.circle.com/stablecoins/usdc-contract-addresses), checked
 Dec 21, 2026.
 
-Updated files: `ARCHITECTURE_ESSENTIALS.md`, `ARCHITECTURE.md`, `PRD.md`,
-`AGENTS.md`, `CLAUDE.md`, `project_structure.md`, `deployments/testnet.json`,
-`.env.example`.
+Updated files: `ARCHITECTURE.md`, `deployments/testnet.json`, `.env.example`.
 
 Base Sepolia remains blocked by LayerZero for Stellar EID `40600`; it is not the
 product EVM source chain.

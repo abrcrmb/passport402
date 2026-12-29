@@ -12,7 +12,7 @@
  * Remote mode: `npm run doctor -- --remote https://passport402.up.railway.app`
  *   - deployment fields, hosted /api/health and a live 402 challenge on the premium API
  *
- * Thresholds (AGENTS.md fixed numbers): router float fails below 0.005 ETH, warns below
+ * Thresholds: router float fails below 0.005 ETH, warns below
  * 0.01 ETH; vault fails below 5 USDC, warns below 10 USDC.
  *
  * Testnet only. Never prints a secret. Exits 1 when any check fails.

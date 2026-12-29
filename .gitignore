@@ -20,6 +20,10 @@ apps/web/next-env.d.ts
 # local tooling
 .DS_Store
 *.log
+.agents/
+.claude/
+skills-lock.json
+.hyperframes/
 
 # vendored LayerZero Stellar crates (run npx build-utils-rust resolve to fetch)
 contracts-stellar/dependencies/
