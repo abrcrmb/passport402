@@ -2,7 +2,7 @@
 
 export const links = {
   repo: "https://github.com/abrcrmb/passport402",
-  demoVideo: "https://github.com/abrcrmb/passport402/blob/main/docs/demo-v2.mp4",
+  demoVideo: "https://github.com/abrcrmb/passport402/blob/main/media/brag.mp4",
   securityNote: "https://github.com/abrcrmb/passport402/blob/main/docs/security.md",
   githubBlob: (path: string) => `https://github.com/abrcrmb/passport402/blob/main/${path}`,
   sourcify: (address: string) => `https://sourcify.dev/#/lookup/${address}`,
