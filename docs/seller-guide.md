@@ -110,13 +110,14 @@ npm run example-seller
 
 Accensa runs a public copy of the example seller, separate from the Passport 402 repo:
 
-- **Repo:** https://github.com/accensa/passport402-example-seller (commit `fee80e8`)
+- **Repo:** https://github.com/accensa/passport402-example-seller (main commit `12ae518`; seller code from `fee80e8`, follow-up adds the deploy workflow and README note)
 - **Endpoint:** https://seller-production-6b4305b9.up.railway.app/api/paid/fee-stats
 - **Health:** https://seller-production-6b4305b9.up.railway.app/api/health
 - **Receipt:** `https://seller-production-6b4305b9.up.railway.app/api/passport/receipt/<invoiceId>`
 - **Seller account:** `GA5XRIN2RVAV5HUEDJMKNES6JL2ZTESSY3DVYTFCKFTJPUROB4UESTRT` (Stellar testnet, USDC trustline tx `f2c6f0b15df7f07d67e7842a108c59da2a6368070bbd0a14b2698d843e72d178`). The server holds no key; the key is stored only as the encrypted Actions secret `ACCENSA_SELLER_STELLAR_SECRET` in the Accensa repo and is not in git or docs.
-- **Hosting:** Railway project `accensa-passport-example-seller`, service `seller`, current deployment `3ee9e80e…` (`SUCCESS`, created `2026-12-29T05:28:54Z`, redeployed from the clean `fee80e8` tree), persistent volume at `/data`, env `EXAMPLE_SELLER_HOST=0.0.0.0`, `PORT=3101`, `EXAMPLE_SELLER_PUBLIC_URL=https://seller-production-6b4305b9.up.railway.app`. Earlier deployment `cce4e214…` (2026-12-28) is now `REMOVED`.
-- **Restart proof (2026-12-29):** boot logs for `3ee9e80e…` show `Data: /data/passport.db`; receipt `0x35877324…` returned HTTP `200` before and after the redeploy with a byte-identical body (sha256 `5dec511b…`), so the SQLite row survived a real container restart on the `/data` volume.
+- **Hosting:** Railway project `accensa-passport-example-seller`, service `seller`, current deployment `cadedc69…` (`SUCCESS`, created `2026-12-29T05:43:25Z`, built from repo commit `12ae518`), source linked to `accensa/passport402-example-seller` branch `main`, persistent volume at `/data`, env `EXAMPLE_SELLER_HOST=0.0.0.0`, `PORT=3101`, `EXAMPLE_SELLER_PUBLIC_URL=https://seller-production-6b4305b9.up.railway.app`.
+- **Push deploy:** repo workflow `.github/workflows/deploy.yml` runs on each push to `main` and calls `railway redeploy --commit <sha>` with the encrypted repo secret `RAILWAY_TOKEN` (project-scoped Railway token). Native Railway push triggers are not enabled: Railway returned `No workspace member has their GitHub account connected with access to this repository` and `Cannot create deployment trigger ... because no one in the project has access to it`. The workflow run for commit `12ae518` (`52458615690`) finished `success`.
+- **Volume proof after link:** deployment `cadedc69…` mounted `/data`; receipt `0x35877324…` returned HTTP `200` with the same byte-identical body (sha256 `5dec511b…`) after the linked build (`2221179d…`), the CLI token test (`17ff36a6…`) and the follow-up push deploy. Boot logs for `3ee9e80e…` showed `Data: /data/passport.db`, and the SQLite row also survived the earlier restart.
 
 `GET /api/health` returned `200` with `ok: true`, the public endpoint and seller `GA5X…`. The free `GET /api/paid/fee-stats` returned `402` with `passport` (`eip155:421614`, `250000`, router `0x0fd2d7…`, `extra.stellarSeller` `GA5X…`, `stellarSettlement` `CDKD4VA…`) and `exact` (`stellar:testnet`, `2500000`, `payTo` `GA5X…`, `areFeesSponsored: true`). On 2026-12-28:
 
