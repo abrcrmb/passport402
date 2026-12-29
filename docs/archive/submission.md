@@ -2,6 +2,8 @@
 
 Status: comprehensive portal format, ready to paste (updated 2026-12-29 06:44 UTC; live host snapshot at 06:44 UTC). The actual portal submission is a manual step and is not done by the repo. Event: Stellar Hacks: Full Orbit. Deadline: 2026-12-29 20:00 UTC.
 
+Submission snapshot: commit `89f86055fcedc1c05ec66d144d71e3fbf4b740cb` (`89f8605`), git tag `submission-2026-12-29` (local tag). The tag points to the archived layout with `media/` and `docs/archive/`.
+
 ## Project name
 
 Passport 402 — pay for a Stellar API with one HTTP 402 (testnet).
