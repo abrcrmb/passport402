@@ -3,7 +3,7 @@ name: Build and Release Contract
 on:
   push:
     tags:
-      - "v*"
+      - "v*_contracts_stellar_passport-settlement*_cli*"
 
 permissions:
   id-token: write
@@ -11,10 +11,40 @@ permissions:
   attestations: write
 
 jobs:
+  prepare:
+    runs-on: ubuntu-latest
+    outputs:
+      run_release: ${{ steps.check.outputs.run_release }}
+      release_name: ${{ steps.check.outputs.release_name }}
+    steps:
+      - name: Check full contract release tag
+        id: check
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          tag="${GITHUB_REF_NAME}"
+          release_re='^(v[0-9]+\.[0-9]+\.[0-9]+)_contracts_stellar_passport-settlement(_pkg[0-9]+\.[0-9]+\.[0-9]+)?_cli[0-9]+\.[0-9]+\.[0-9]+$'
+          if [[ "$tag" =~ $release_re ]]; then
+            release_name="${BASH_REMATCH[1]}"
+          else
+            echo "Skipping: $tag is not a single full contract release tag"
+            echo "run_release=false" >> "$GITHUB_OUTPUT"
+            exit 0
+          fi
+          if gh release view "$tag" --repo "$GITHUB_REPOSITORY" >/dev/null 2>&1; then
+            echo "Skipping: release $tag already exists"
+            echo "run_release=false" >> "$GITHUB_OUTPUT"
+            exit 0
+          fi
+          echo "release_name=$release_name" >> "$GITHUB_OUTPUT"
+          echo "run_release=true" >> "$GITHUB_OUTPUT"
+
   release-passport-settlement:
+    needs: prepare
+    if: needs.prepare.outputs.run_release == 'true'
     uses: stellar-expert/soroban-build-workflow/.github/workflows/release.yml@main
     with:
-      release_name: ${{ github.ref_name }}
+      release_name: ${{ needs.prepare.outputs.release_name }}
       release_description: "PassportSettlement v0.2.0 (SEP-55 source_repo metadata, GitHub build attestation, StellarExpert registration)"
       relative_path: contracts-stellar
       package: passport-settlement
