@@ -399,7 +399,7 @@ The server retry module delivered a real stuck testnet message: the old S5 messa
 - `apps/web/` - dashboard, seller APIs (`asset-report`, `account-summary`, `latest-ledger`), receipt page/API, `/operator` view, demo agent, health route
 - `scripts/` - `deploy-evm`, `deploy-multisig`, `deploy-stellar`, `set-peers`, `fund`, `gate-pay`, `doctor`, `preflight`, `e2e`, `retry-lz`, `refund`, `stellar-multisig`, `x402-client`
 - `deployments/testnet.json` - public addresses, EIDs, options and demo amounts (no secrets)
-- `docs/` - `evidence.md` (all testnet proofs), `spikes.md` (day-1 spikes and S5 notes), `cost-latency.md` (measured fees and latency), `seller-guide.md` (add a paid endpoint), `submission-checklist.md` (judging rehearsal and manual submission)
+- `docs/` - `evidence.md` (all testnet proofs), `spikes.md` (day-1 spikes and S5 notes), `cost-latency.md` (measured fees and latency), `seller-guide.md` (add a paid endpoint), `archive/submission.md` and `archive/submission-checklist.md` (archived submission copy and judging rehearsal)
 - `Dockerfile`, `railway.json` - hosted demo deployment
 
 ## Docs
@@ -408,6 +408,6 @@ The server retry module delivered a real stuck testnet message: the old S5 messa
 - [`docs/security.md`](docs/security.md) - threat model, multisig governance, refunds, x402 facilitator trust and limits.
 - [`docs/cost-latency.md`](docs/cost-latency.md) - measured cost and latency table and notes.
 - [`docs/seller-guide.md`](docs/seller-guide.md) - how a seller adds a paid endpoint, uses the standard x402 Stellar option and tests it.
-- [`docs/submission-checklist.md`](docs/submission-checklist.md) - final rehearsal results and the manual submission step.
+- [`docs/archive/submission-checklist.md`](docs/archive/submission-checklist.md) - final rehearsal results and the manual submission step (archived).
 - [`docs/spikes.md`](docs/spikes.md) - spike results, versions and the S5 fee-surge history.
 - [`ARCHITECTURE.md`](ARCHITECTURE.md) - technical design, data models, flows and limits.
