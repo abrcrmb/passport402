@@ -42,6 +42,7 @@ function exactProofHeader(overrides: Record<string, unknown> = {}) {
 
 function setup(options: {
   facilitator?: "ok" | "verify-invalid" | "settle-fail" | "down";
+  fallbackUrl?: string;
   x402Stellar?: boolean;
   handler?: () => Promise<{ status?: number; body?: unknown }>;
 } = {}) {
@@ -55,6 +56,18 @@ function setup(options: {
     const url = typeof input === "string" ? input : input instanceof URL ? input.toString() : input.url;
     facilitatorCalls.push(url);
     if (options.facilitator === "down") throw new Error("network down");
+    if (url.endsWith("/supported")) {
+      return jsonResponse({
+        kinds: [
+          {
+            x402Version: 2,
+            scheme: "exact",
+            network: "stellar:testnet",
+            extra: { areFeesSponsored: true },
+          },
+        ],
+      });
+    }
     if (url.endsWith("/verify")) {
       if (options.facilitator === "verify-invalid") {
         return jsonResponse({ isValid: false, invalidReason: "invalid_exact_stellar_payload", invalidMessage: "bad signature" });
@@ -80,6 +93,7 @@ function setup(options: {
     now: () => 1_000_000,
     x402Stellar: options.x402Stellar,
     x402FacilitatorUrl: "https://facilitator.example",
+    x402FallbackFacilitatorUrl: options.fallbackUrl ?? "",
     fetchImpl: fetchImpl as unknown as typeof fetch,
   });
   return { middleware, handler, store, isPaid, facilitatorCalls, fetchImpl };
@@ -119,6 +133,7 @@ describe("standard x402 Stellar exact option", () => {
     expect(handler).toHaveBeenCalledTimes(1);
     expect(isPaid).not.toHaveBeenCalled();
     expect(facilitatorCalls).toEqual([
+      "https://facilitator.example/supported",
       "https://facilitator.example/verify",
       "https://facilitator.example/settle",
     ]);
@@ -133,7 +148,7 @@ describe("standard x402 Stellar exact option", () => {
       payer: PAYER,
     });
 
-    expect(store.countInvoicesSince?.(0)).toBe(1);
+    expect(await store.countInvoicesSince?.(0)).toBe(1);
   });
 
   it("serves through a Response returned by the handler and passes payer context", async () => {
@@ -154,6 +169,9 @@ describe("standard x402 Stellar exact option", () => {
         chain: { isPaid: async () => false, getPayment: async () => null },
         fetchImpl: (async (input: RequestInfo | URL) => {
           const url = String(input);
+          if (url.endsWith("/supported")) {
+            return jsonResponse({ kinds: [{ x402Version: 2, scheme: "exact", network: "stellar:testnet", extra: { areFeesSponsored: true } }] });
+          }
           if (url.endsWith("/verify")) return jsonResponse({ isValid: true, payer: PAYER });
           return jsonResponse({ success: true, transaction: STELLAR_TX, network: "stellar:testnet", payer: PAYER });
         }) as unknown as typeof fetch,
@@ -175,7 +193,7 @@ describe("standard x402 Stellar exact option", () => {
     expect(response.status).toBe(402);
     expect(handler).not.toHaveBeenCalled();
     expect(facilitatorCalls).toEqual([]);
-    expect(store.countInvoicesSince?.(0)).toBe(1);
+    expect(await store.countInvoicesSince?.(0)).toBe(1);
     const challenge = decodePaymentRequired(response.headers.get(PAYMENT_REQUIRED_HEADER) as string);
     expect(challenge.error).toMatch(/amount/i);
   });
@@ -200,7 +218,10 @@ describe("standard x402 Stellar exact option", () => {
     const response = await middleware(paidExactRequest());
     expect(response.status).toBe(402);
     expect(handler).not.toHaveBeenCalled();
-    expect(facilitatorCalls).toEqual(["https://facilitator.example/verify"]);
+    expect(facilitatorCalls).toEqual([
+      "https://facilitator.example/supported",
+      "https://facilitator.example/verify",
+    ]);
     const challenge = decodePaymentRequired(response.headers.get(PAYMENT_REQUIRED_HEADER) as string);
     expect(challenge.error).toBe("bad signature");
   });
@@ -211,6 +232,7 @@ describe("standard x402 Stellar exact option", () => {
     expect(response.status).toBe(402);
     expect(handler).not.toHaveBeenCalled();
     expect(facilitatorCalls).toEqual([
+      "https://facilitator.example/supported",
       "https://facilitator.example/verify",
       "https://facilitator.example/settle",
     ]);
@@ -238,14 +260,17 @@ describe("standard x402 Stellar exact option", () => {
         deployment: testDeployment,
         store: {
           ...base,
-          createInvoice: (invoice) => {
+          createInvoice: async (invoice) => {
             created.push(invoice.id);
-            base.createInvoice(invoice);
+            await base.createInvoice(invoice);
           },
         },
         chain: { isPaid: async () => false, getPayment: async () => null },
         fetchImpl: (async (input: RequestInfo | URL) => {
           const url = String(input);
+          if (url.endsWith("/supported")) {
+            return jsonResponse({ kinds: [{ x402Version: 2, scheme: "exact", network: "stellar:testnet", extra: { areFeesSponsored: true } }] });
+          }
           if (url.endsWith("/verify")) return jsonResponse({ isValid: true, payer: PAYER });
           return jsonResponse({ success: true, transaction: STELLAR_TX, network: "stellar:testnet", payer: PAYER });
         }) as unknown as typeof fetch,
@@ -255,7 +280,7 @@ describe("standard x402 Stellar exact option", () => {
     expect(response.status).toBe(500);
     expect(response.headers.get(PAYMENT_RESPONSE_HEADER)).toBeTruthy();
     expect(created).toHaveLength(1);
-    expect(base.getInvoice(created[0] as string)?.status).toBe("failed");
+    expect((await base.getInvoice(created[0] as string))?.status).toBe("failed");
   });
 
   it("can disable the exact option", async () => {

@@ -8,11 +8,11 @@
  * - daily sent-attempt cap (RETRY_DAILY_ATTEMPTS, default 20)
  *
  * The guard fails closed when the key is missing, invalid, or the Horizon
- * balance cannot be read. Daily state is kept in the SQLite kv table under
+ * balance cannot be read. Daily state is kept in the shared kv table under
  * `retry_budget` and resets at 00:00 UTC.
  */
-import { Keypair } from "@stellar/stellar-sdk";
 import { getInvoiceDb } from "./db";
+import { resolveRetryExecutorSigner } from "./retry-executor";
 import { formatUnits } from "./format";
 import { readXlmBalance, xlmToStroops } from "./stellar-balance";
 
@@ -96,14 +96,14 @@ function formatXlm(stroops: bigint): string {
   return formatUnits(stroops, 7, 3);
 }
 
-function readBudgetState(nowSeconds: number): RetryBudgetState {
+async function readBudgetState(nowSeconds: number): Promise<RetryBudgetState> {
   const day = utcDay(nowSeconds);
   const fresh: RetryBudgetState = { day, attempts: 0, spentStroops: 0n };
   const db = getInvoiceDb();
   if (typeof db.kvGet !== "function") return fresh;
   let raw: string | undefined;
   try {
-    raw = db.kvGet(RETRY_BUDGET_KEY);
+    raw = await db.kvGet(RETRY_BUDGET_KEY);
   } catch {
     return fresh;
   }
@@ -121,11 +121,11 @@ function readBudgetState(nowSeconds: number): RetryBudgetState {
   }
 }
 
-function writeBudgetState(state: RetryBudgetState): void {
+async function writeBudgetState(state: RetryBudgetState): Promise<void> {
   const db = getInvoiceDb();
   if (typeof db.kvSet !== "function") return;
   try {
-    db.kvSet(
+    await db.kvSet(
       RETRY_BUDGET_KEY,
       JSON.stringify({
         day: state.day,
@@ -145,23 +145,23 @@ export async function getRetryBudgetSnapshot(
   const now = options.now ?? Math.floor(Date.now() / 1000);
   const config = getRetryGuardConfig();
   const day = utcDay(now);
-  const state = readBudgetState(now);
+  const state = await readBudgetState(now);
   const remainingSpendStroops =
     state.spentStroops >= config.dailySpendStroops ? 0n : config.dailySpendStroops - state.spentStroops;
 
   let address = options.executorAddress ?? null;
   let configured = Boolean(address);
   let invalidKey = false;
+  let resolutionMessage: string | null = null;
   if (!address) {
-    const secret = process.env.STELLAR_RETRY_SECRET;
-    if (secret) {
-      try {
-        address = Keypair.fromSecret(secret).publicKey();
-        configured = true;
-      } catch {
-        configured = false;
-        invalidKey = true;
-      }
+    const resolved = await resolveRetryExecutorSigner();
+    if (resolved.ok) {
+      address = resolved.signer.publicKey;
+      configured = true;
+    } else {
+      configured = false;
+      invalidKey = resolved.reason === "invalid_key";
+      resolutionMessage = resolved.message;
     }
   }
 
@@ -182,9 +182,11 @@ export async function getRetryBudgetSnapshot(
   let message: string | null = null;
   if (!configured) {
     reason = invalidKey ? "invalid_key" : "not_configured";
-    message = invalidKey
-      ? "STELLAR_RETRY_SECRET is not a valid Stellar secret key."
-      : "Server retry is not configured. Set STELLAR_RETRY_SECRET.";
+    message =
+      resolutionMessage ??
+      (invalidKey
+        ? "STELLAR_RETRY_SECRET is not a valid Stellar secret key."
+        : "Server retry is not configured. Set STELLAR_RETRY_KMS_KEY_ID or STELLAR_RETRY_SECRET.");
   } else if (error || !balanceRead) {
     reason = "balance_unavailable";
     message = `Retry executor balance could not be read; not sending. ${error ?? ""}`.trim();
@@ -229,13 +231,13 @@ export async function getRetryBudgetSnapshot(
 }
 
 /** Reserve one retry attempt and its fee bid against today's budget. */
-export function reserveRetryBudget(input: {
+export async function reserveRetryBudget(input: {
   feeStroops: bigint;
   now?: number;
-}): { ok: true } | { ok: false; reason: RetryBudgetReason; message: string } {
+}): Promise<{ ok: true } | { ok: false; reason: RetryBudgetReason; message: string }> {
   const now = input.now ?? Math.floor(Date.now() / 1000);
   const config = getRetryGuardConfig();
-  const state = readBudgetState(now);
+  const state = await readBudgetState(now);
   if (state.attempts >= config.dailyMaxAttempts) {
     return {
       ok: false,
@@ -250,7 +252,7 @@ export function reserveRetryBudget(input: {
       message: `Daily retry spend limit (${formatXlm(config.dailySpendStroops)} XLM) would be exceeded. Try again after 00:00 UTC.`,
     };
   }
-  writeBudgetState({
+  await writeBudgetState({
     day: utcDay(now),
     attempts: state.attempts + 1,
     spentStroops: state.spentStroops + input.feeStroops,

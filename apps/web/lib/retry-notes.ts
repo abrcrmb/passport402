@@ -1,5 +1,5 @@
 /**
- * Server-only: last retry note for an invoice, stored in the SQLite kv table.
+ * Server-only: last retry note for an invoice, stored in the shared kv table.
  * Best effort: a note must never break a retry.
  */
 import { getInvoiceDb } from "./db";
@@ -23,7 +23,7 @@ export function retryNoteKey(invoiceId: string): string {
   return `${RETRY_NOTE_PREFIX}${invoiceId.toLowerCase()}`;
 }
 
-export function recordRetryNote(invoiceId: string, note: RetryNote): void {
+export async function recordRetryNote(invoiceId: string, note: RetryNote): Promise<void> {
   const db = getInvoiceDb();
   if (typeof db.kvSet !== "function") return;
   const safe: RetryNote = {
@@ -35,18 +35,18 @@ export function recordRetryNote(invoiceId: string, note: RetryNote): void {
     served: note.served === true,
   };
   try {
-    db.kvSet(retryNoteKey(invoiceId), JSON.stringify(safe));
+    await db.kvSet(retryNoteKey(invoiceId), JSON.stringify(safe));
   } catch {
     // Retry notes are diagnostic only.
   }
 }
 
-export function readRetryNote(invoiceId: string): RetryNote | null {
+export async function readRetryNote(invoiceId: string): Promise<RetryNote | null> {
   const db = getInvoiceDb();
   if (typeof db.kvGet !== "function") return null;
   let raw: string | undefined;
   try {
-    raw = db.kvGet(retryNoteKey(invoiceId));
+    raw = await db.kvGet(retryNoteKey(invoiceId));
   } catch {
     return null;
   }

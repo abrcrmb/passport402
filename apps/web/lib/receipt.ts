@@ -52,7 +52,7 @@ export async function backfillStellarTx(invoice: Invoice): Promise<Invoice> {
     const reader = createStellarReaderFromDeployment(deployment, deployment.stellar.seller);
     const tx = await reader.settlementTx(invoice.id);
     if (!tx) return invoice;
-    getInvoiceDb().updateInvoice(invoice.id, { stellarTx: tx });
+    await getInvoiceDb().updateInvoice(invoice.id, { stellarTx: tx });
     return { ...invoice, stellarTx: tx };
   } catch {
     return invoice;
@@ -91,7 +91,7 @@ export async function backfillLzGuid(invoice: Invoice): Promise<Invoice> {
     const payload = (await response.json()) as LzScanResponse;
     const guid = pickLzGuid(payload, invoice.baseTx);
     if (!guid) return invoice;
-    getInvoiceDb().updateInvoice(invoice.id, { lzGuid: guid });
+    await getInvoiceDb().updateInvoice(invoice.id, { lzGuid: guid });
     return { ...invoice, lzGuid: guid };
   } catch {
     return invoice;

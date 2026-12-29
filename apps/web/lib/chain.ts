@@ -1,8 +1,7 @@
 /** Server-side health reads for the dashboard, health route and demo pre-checks. */
-import { Keypair } from "@stellar/stellar-sdk";
 import { createPublicClient, http } from "viem";
 import { arbitrumSepolia } from "viem/chains";
-import { privateKeyToAccount } from "viem/accounts";
+import { privateKeyToAccount, type Account } from "viem/accounts";
 import { readEthFloat, readStellarPeer, readUsdcBalance, readUsdcCollected } from "@passport402/sdk/evm";
 import { createStellarReaderFromDeployment } from "@passport402/sdk/stellar";
 import type { Deployment, Hex, Invoice } from "@passport402/sdk";
@@ -13,11 +12,14 @@ import {
   dayStartUtc,
   evaluateDemoGate,
   DEMO_DAILY_RUNS_DEFAULT,
+  DEMO_RUN_LOCK_NAME,
 } from "./demo-controls";
 import { formatUnits, isoTime, unixNow } from "./format";
 import { links } from "./links";
 import { readBackgroundRetryStatus } from "./background-retry";
 import { getRetryBudgetSnapshot, getRetryGuardConfig } from "./retry-guard";
+import { createKmsEvmAccount } from "@passport402/sdk/kms";
+import { resolveRetryExecutorSigner } from "./retry-executor";
 import { readXlmBalance } from "./stellar-balance";
 
 export interface Health {
@@ -106,22 +108,32 @@ function arbRpcUrl(deployment: Deployment): string {
   return process.env.ARBITRUM_RPC_URL || "https://sepolia-rollup.arbitrum.io/rpc";
 }
 
-export function getDemoAgent(): { address: Hex; privateKey: Hex } | null {
+export interface DemoAgent {
+  address: Hex;
+  mode: "kms" | "private-key";
+  account?: Account;
+  privateKey?: Hex;
+}
+
+/** Resolve the demo agent signer. KMS takes precedence over the local key. */
+export async function getDemoAgent(): Promise<DemoAgent | null> {
+  const kmsKeyId = process.env.DEMO_AGENT_KMS_KEY_ID?.trim();
+  if (kmsKeyId) {
+    const account = await createKmsEvmAccount({ keyId: kmsKeyId });
+    return { address: account.address, mode: "kms", account };
+  }
   const key = process.env.DEMO_AGENT_PRIVATE_KEY;
   if (!key || !/^0x[0-9a-fA-F]{64}$/.test(key)) return null;
   const account = privateKeyToAccount(key as Hex);
-  return { address: account.address, privateKey: key as Hex };
+  return { address: account.address, mode: "private-key", privateKey: key as Hex };
 }
 
-/** Dedicated retry executor public key from STELLAR_RETRY_SECRET. Never returns the secret. */
-function readRetryExecutorKey(): { address: string | null; error: string | null } {
-  const secret = process.env.STELLAR_RETRY_SECRET;
-  if (!secret) return { address: null, error: null };
-  try {
-    return { address: Keypair.fromSecret(secret).publicKey(), error: null };
-  } catch {
-    return { address: null, error: "STELLAR_RETRY_SECRET is not a valid Stellar secret key." };
-  }
+/** Dedicated retry executor public key. Never returns the secret. */
+async function readRetryExecutorKey(): Promise<{ address: string | null; error: string | null }> {
+  const resolved = await resolveRetryExecutorSigner();
+  if (resolved.ok) return { address: resolved.signer.publicKey, error: null };
+  if (resolved.reason === "not_configured") return { address: null, error: null };
+  return { address: null, error: resolved.message };
 }
 
 export async function getHealth(): Promise<Health> {
@@ -129,8 +141,11 @@ export async function getHealth(): Promise<Health> {
   const router = deployment.arbitrumSepolia.router;
   const errors: string[] = [];
   const rpcUrl = arbRpcUrl(deployment);
-  const agent = getDemoAgent();
-  const retryKey = readRetryExecutorKey();
+  const agent = await getDemoAgent().catch((error: unknown) => {
+    errors.push(`agent: ${error instanceof Error ? error.message : String(error)}`);
+    return null;
+  });
+  const retryKey = await readRetryExecutorKey();
   const publicClient = createPublicClient({ chain: arbitrumSepolia, transport: http(rpcUrl) });
   const reader = createStellarReaderFromDeployment(deployment, deployment.stellar.seller);
 
@@ -202,7 +217,7 @@ export async function getHealth(): Promise<Health> {
     dailyMaxAttempts: retryGuardSnapshot?.dailyMaxAttempts ?? guardConfig.dailyMaxAttempts,
     day: retryGuardSnapshot?.day ?? new Date().toISOString().slice(0, 10),
   };
-  const bgStatus = readBackgroundRetryStatus();
+  const bgStatus = await readBackgroundRetryStatus();
   const backgroundRetry = {
     enabled: bgStatus.enabled,
     configured: bgStatus.configured,
@@ -284,16 +299,6 @@ export interface DashboardState {
   invoices: InvoiceSummary[];
 }
 
-export function getDemoProcessState(): { running: boolean } {
-  const state = globalThis as typeof globalThis & { __passportDemoRunning?: boolean };
-  return { running: state.__passportDemoRunning === true };
-}
-
-export function setDemoRunning(running: boolean): void {
-  const state = globalThis as typeof globalThis & { __passportDemoRunning?: boolean };
-  state.__passportDemoRunning = running;
-}
-
 export interface DashboardStateOptions {
   hostname?: string;
   hostedDemo?: boolean;
@@ -304,10 +309,10 @@ export async function getDashboardState(options: DashboardStateOptions = {}): Pr
   const health = await getHealth();
   const dailyCap = Number(process.env.DEMO_DAILY_RUNS || DEMO_DAILY_RUNS_DEFAULT);
   const db = getInvoiceDb();
-  const lastRunAt = Number(db.kvGet("demo_last_run_at") ?? 0);
+  const lastRunAt = Number((await db.kvGet("demo_last_run_at")) ?? 0);
   const cooldownSeconds = cooldownRemaining(now, lastRunAt);
-  const dailyRuns = db.countDemoRunsSince(dayStartUtc(now));
-  const invoices = db.listInvoices(10).map((invoice) => ({
+  const dailyRuns = await db.countDemoRunsSince(dayStartUtc(now));
+  const invoices = (await db.listInvoices(10)).map((invoice) => ({
     invoiceId: invoice.id,
     status: invoice.status,
     amount6: invoice.price6,
@@ -322,7 +327,7 @@ export async function getDashboardState(options: DashboardStateOptions = {}): Pr
       stellar: invoice.stellarTx ? links.stellarTx(invoice.stellarTx) : null,
     },
   }));
-  const running = getDemoProcessState().running;
+  const running = await db.isLockHeld(DEMO_RUN_LOCK_NAME, now);
   const gate = evaluateDemoGate({
     hostname: options.hostname ?? "localhost",
     hostedDemo: options.hostedDemo ?? process.env.HOSTED_DEMO === "1",

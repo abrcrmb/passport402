@@ -57,15 +57,15 @@ export interface Invoice {
 
 export type InvoicePatch = Partial<Omit<Invoice, "id">>;
 
-/** Invoice book used by the seller middleware. `db.ts` is the SQLite version. */
+/** Async invoice book used by the seller middleware. SQLite and Postgres both implement it. */
 export interface InvoiceStore {
-  createInvoice(invoice: Invoice): void;
-  getInvoice(id: string): Invoice | undefined;
-  updateInvoice(id: string, patch: InvoicePatch): void;
+  createInvoice(invoice: Invoice): Promise<void>;
+  getInvoice(id: string): Promise<Invoice | undefined>;
+  updateInvoice(id: string, patch: InvoicePatch): Promise<void>;
   /** Optional: delete unpaid invoices created before `before` (unix seconds). Returns the row count removed. */
-  pruneUnpaidInvoices?(before: number): number;
+  pruneUnpaidInvoices?(before: number): Promise<number>;
   /** Optional: count invoices created at or after `since` (unix seconds). */
-  countInvoicesSince?(since: number): number;
+  countInvoicesSince?(since: number): Promise<number>;
 }
 
 export interface Payment {

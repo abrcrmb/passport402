@@ -30,6 +30,7 @@ const state = vi.hoisted(() => ({
   calls: [] as RetryCall[],
   impl: null as ((input: RetryCall) => Promise<unknown>) | null,
   guard: { ok: true, reason: null as string | null, message: null as string | null },
+  locks: new Map<string, { token: string; expiresAt: number }>(),
 }));
 
 const retryMock = vi.hoisted(() =>
@@ -50,15 +51,36 @@ vi.mock("../lib/retry-guard", () => ({
 
 vi.mock("../lib/db", () => ({
   getInvoiceDb: () => ({
-    listInvoices: (limit = 20) => state.invoices.slice(0, limit),
-    kvGet: (key: string) => state.kv.get(key),
-    kvSet: (key: string, value: string) => {
+    listInvoices: async (limit = 20) => state.invoices.slice(0, limit),
+    kvGet: async (key: string) => state.kv.get(key),
+    kvSet: async (key: string, value: string) => {
       state.kv.set(key, value);
+    },
+    acquireLock: async (name: string, options: { ttlSeconds?: number; now?: number } = {}) => {
+      const now = options.now ?? Math.floor(Date.now() / 1000);
+      const existing = state.locks.get(name);
+      if (existing && existing.expiresAt > now) return null;
+      const token = `token-${state.locks.size}-${now}`;
+      const expiresAt = now + (options.ttlSeconds ?? 300);
+      state.locks.set(name, { token, expiresAt });
+      return {
+        name,
+        token,
+        expiresAt,
+        release: async () => {
+          if (state.locks.get(name)?.token === token) state.locks.delete(name);
+        },
+      };
+    },
+    isLockHeld: async (name: string, now = Math.floor(Date.now() / 1000)) => {
+      const lock = state.locks.get(name);
+      return Boolean(lock && lock.expiresAt > now);
     },
   }),
 }));
 
 import {
+  BACKGROUND_RETRY_LOCK_NAME,
   BACKGROUND_RETRY_STATUS_KEY,
   readBackgroundRetryStatus,
   runBackgroundRetrySweep,
@@ -121,9 +143,11 @@ describe("background retry sweep", () => {
     state.calls.length = 0;
     state.impl = null;
     state.guard = { ok: true, reason: null, message: null };
+    state.locks.clear();
     retryMock.mockClear();
     vi.stubEnv("PUBLIC_URL", BASE_URL);
     vi.stubEnv("STELLAR_RETRY_SECRET", "SVALID");
+    vi.stubEnv("STELLAR_RETRY_KMS_KEY_ID", "");
     vi.stubEnv("BACKGROUND_RETRY", "1");
     stopBackgroundRetry();
   });
@@ -273,6 +297,25 @@ describe("background retry sweep", () => {
     const done = await first;
     expect(done).toMatchObject({ ran: true, attempted: 1, served: 1 });
     expect(state.calls).toHaveLength(1);
+    expect(state.locks.has(BACKGROUND_RETRY_LOCK_NAME)).toBe(false);
+  });
+
+  it("records a running skip shape without touching invoices when the lease is held", async () => {
+    state.locks.set(BACKGROUND_RETRY_LOCK_NAME, { token: "other-instance", expiresAt: NOW + 60 });
+    state.invoices = [makeInvoice(1)];
+
+    const summary = await runBackgroundRetrySweep({ now: NOW });
+    expect(summary).toEqual({
+      ran: false,
+      skipped: "running",
+      scanned: 0,
+      candidates: 0,
+      attempted: 0,
+      served: 0,
+      items: [],
+    });
+    expect(state.calls).toHaveLength(0);
+    expect(state.locks.get(BACKGROUND_RETRY_LOCK_NAME)?.token).toBe("other-instance");
   });
 
   it("continues to the next invoice when one retry throws", async () => {
@@ -304,7 +347,7 @@ describe("background retry sweep", () => {
     const summary = await runBackgroundRetrySweep({ now: NOW });
     expect(summary).toMatchObject({ ran: false, skipped: "not_configured", attempted: 0 });
     expect(state.calls).toHaveLength(0);
-    const lastSweep = readBackgroundRetryStatus().lastSweep;
+    const lastSweep = (await readBackgroundRetryStatus()).lastSweep;
     expect(lastSweep).toMatchObject({ ran: false, skipped: "not_configured", attempted: 0 });
     expect(lastSweep?.message).toContain("STELLAR_RETRY_SECRET");
   });
@@ -320,7 +363,7 @@ describe("background retry sweep", () => {
     const summary = await runBackgroundRetrySweep({ now: NOW });
     expect(summary).toMatchObject({ ran: false, skipped: "budget", attempted: 0 });
     expect(state.calls).toHaveLength(0);
-    const lastSweep = readBackgroundRetryStatus().lastSweep;
+    const lastSweep = (await readBackgroundRetryStatus()).lastSweep;
     expect(lastSweep).toMatchObject({
       ran: false,
       skipped: "budget",
@@ -335,7 +378,7 @@ describe("background retry sweep", () => {
 
     await runBackgroundRetrySweep({ now: NOW });
 
-    const status = readBackgroundRetryStatus();
+    const status = await readBackgroundRetryStatus();
     expect(status).toMatchObject({
       enabled: true,
       configured: true,

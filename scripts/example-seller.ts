@@ -192,7 +192,7 @@ export function createExampleSeller(options: ExampleSellerOptions = {}) {
       }
       const receiptMatch = /^\/api\/passport\/receipt\/(0x[0-9a-fA-F]{64})$/.exec(url.pathname);
       if (receiptMatch) {
-        const invoice = store.getInvoice(receiptMatch[1]!.toLowerCase());
+        const invoice = await store.getInvoice(receiptMatch[1]!.toLowerCase());
         if (!invoice) {
           sendJson(res, 404, { error: "Invoice not found" });
           return;

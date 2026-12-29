@@ -5,8 +5,8 @@ const state = vi.hoisted(() => ({ kv: new Map<string, string>() }));
 
 vi.mock("../lib/db", () => ({
   getInvoiceDb: () => ({
-    kvGet: (key: string) => state.kv.get(key),
-    kvSet: (key: string, value: string) => {
+    kvGet: async (key: string) => state.kv.get(key),
+    kvSet: async (key: string, value: string) => {
       state.kv.set(key, value);
     },
   }),
@@ -39,6 +39,7 @@ describe("retry spend guard", () => {
     fetchMock.mockClear();
     vi.stubGlobal("fetch", fetchMock);
     vi.stubEnv("STELLAR_RETRY_SECRET", "");
+    vi.stubEnv("STELLAR_RETRY_KMS_KEY_ID", "");
     vi.stubEnv("RETRY_MAX_FEE_XLM", "");
     vi.stubEnv("RETRY_RESERVE_XLM", "");
     vi.stubEnv("RETRY_DAILY_SPEND_XLM", "");
@@ -191,34 +192,34 @@ describe("retry spend guard", () => {
     expect(snapshot.maxNextFeeStroops).toBe(1n * XLM);
   });
 
-  it("reserves an attempt and its fee against the daily budget", () => {
-    expect(reserveRetryBudget({ feeStroops: 200_000n, now: DAY })).toEqual({ ok: true });
+  it("reserves an attempt and its fee against the daily budget", async () => {
+    expect(await reserveRetryBudget({ feeStroops: 200_000n, now: DAY })).toEqual({ ok: true });
     const after = JSON.parse(state.kv.get(RETRY_BUDGET_KEY) as string) as Record<string, unknown>;
     expect(after).toEqual({ day: DAY_ISO, attempts: 1, spentStroops: "200000" });
 
-    const second = reserveRetryBudget({ feeStroops: 200_000n, now: DAY });
+    const second = await reserveRetryBudget({ feeStroops: 200_000n, now: DAY });
     expect(second).toEqual({ ok: true });
     const stored = JSON.parse(state.kv.get(RETRY_BUDGET_KEY) as string) as Record<string, unknown>;
     expect(stored).toEqual({ day: DAY_ISO, attempts: 2, spentStroops: "400000" });
   });
 
-  it("refuses to reserve when the fee would exceed the daily spend cap", () => {
+  it("refuses to reserve when the fee would exceed the daily spend cap", async () => {
     seedBudget(1, 4n * XLM);
-    const result = reserveRetryBudget({ feeStroops: 2n * XLM, now: DAY });
+    const result = await reserveRetryBudget({ feeStroops: 2n * XLM, now: DAY });
     expect(result).toMatchObject({ ok: false, reason: "daily_spend" });
     const stored = JSON.parse(state.kv.get(RETRY_BUDGET_KEY) as string) as Record<string, unknown>;
     expect(stored).toMatchObject({ attempts: 1, spentStroops: String(4n * XLM) });
   });
 
-  it("refuses to reserve after the daily attempt cap", () => {
+  it("refuses to reserve after the daily attempt cap", async () => {
     seedBudget(20, 0n);
-    const result = reserveRetryBudget({ feeStroops: 100n, now: DAY });
+    const result = await reserveRetryBudget({ feeStroops: 100n, now: DAY });
     expect(result).toMatchObject({ ok: false, reason: "daily_attempts" });
   });
 
-  it("resets the stored budget on a new UTC day", () => {
+  it("resets the stored budget on a new UTC day", async () => {
     seedBudget(5, 1n * XLM);
-    const result = reserveRetryBudget({ feeStroops: 200_000n, now: DAY + 24 * 60 * 60 });
+    const result = await reserveRetryBudget({ feeStroops: 200_000n, now: DAY + 24 * 60 * 60 });
     expect(result).toEqual({ ok: true });
     const stored = JSON.parse(state.kv.get(RETRY_BUDGET_KEY) as string) as Record<string, unknown>;
     expect(stored).toMatchObject({ attempts: 1, spentStroops: "200000" });
@@ -226,7 +227,7 @@ describe("retry spend guard", () => {
   });
 
   it("reports the spend used after a reservation", async () => {
-    reserveRetryBudget({ feeStroops: 2n * XLM, now: DAY });
+    await reserveRetryBudget({ feeStroops: 2n * XLM, now: DAY });
     const snapshot = await getRetryBudgetSnapshot({
       executorAddress: EXECUTOR,
       balanceStroops: 25n * XLM,

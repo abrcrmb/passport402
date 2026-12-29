@@ -32,6 +32,13 @@ const state = vi.hoisted(() => ({
   scanMessages: [] as unknown[],
 }));
 
+const kmsCreateSigner = vi.hoisted(() => vi.fn());
+const kmsSignTransaction = vi.hoisted(() => vi.fn(async (_tx: unknown) => {}));
+
+vi.mock("@passport402/sdk/kms", () => ({
+  createKmsStellarSigner: kmsCreateSigner,
+}));
+
 vi.mock("@stellar/stellar-sdk", () => {
   class Contract {
     constructor(public readonly id: string) {}
@@ -132,13 +139,13 @@ vi.mock("@passport402/sdk/stellar", () => ({
 
 vi.mock("../lib/db", () => ({
   getInvoiceDb: () => ({
-    getInvoice: (id: string) => state.invoices.get(id),
-    updateInvoice: (id: string, patch: Partial<FakeInvoiceRow>) => {
+    getInvoice: async (id: string) => state.invoices.get(id),
+    updateInvoice: async (id: string, patch: Partial<FakeInvoiceRow>) => {
       const current = state.invoices.get(id);
       if (current) state.invoices.set(id, { ...current, ...patch, id });
     },
-    kvGet: (key: string) => state.kv.get(key),
-    kvSet: (key: string, value: string) => {
+    kvGet: async (key: string) => state.kv.get(key),
+    kvSet: async (key: string, value: string) => {
       state.kv.set(key, value);
     },
   }),
@@ -240,8 +247,16 @@ describe("server retry during a fee surge", () => {
     state.sentLzReceive = false;
     state.scanMessages = [scanMessage()];
     fetchMock.mockClear();
+    kmsCreateSigner.mockReset();
+    kmsSignTransaction.mockReset();
+    kmsCreateSigner.mockImplementation(async () => ({
+      publicKey: SELLER,
+      source: "aws-kms",
+      signTransaction: kmsSignTransaction,
+    }));
     vi.stubGlobal("fetch", fetchMock);
     vi.stubEnv("STELLAR_RETRY_SECRET", "SVALID");
+    vi.stubEnv("STELLAR_RETRY_KMS_KEY_ID", "");
     vi.stubEnv("STELLAR_DEPLOY_SECRET", "SOWNER");
   });
 
@@ -382,12 +397,63 @@ describe("server retry during a fee surge", () => {
   it("does not use the settlement owner key when the retry executor key is missing", async () => {
     seedProofReceivedInvoice();
     vi.stubEnv("STELLAR_RETRY_SECRET", "");
+    vi.stubEnv("STELLAR_RETRY_KMS_KEY_ID", "");
 
     const result = await retryInvoiceDelivery({ invoiceId: INVOICE_ID, baseUrl: BASE_URL });
 
     expect(result).toMatchObject({ ok: false, delivered: false, reason: "not_configured" });
     expect(result.message).toContain("STELLAR_RETRY_SECRET");
     expect(state.builtTxs).toHaveLength(0);
+    expect(state.sentTxs).toHaveLength(0);
+  });
+
+  it("prefers STELLAR_RETRY_KMS_KEY_ID and signs lz_receive with the KMS signer", async () => {
+    seedProofReceivedInvoice();
+    const keyId = "arn:aws:kms:us-east-1:111122223333:key/retry-test";
+    vi.stubEnv("STELLAR_RETRY_KMS_KEY_ID", keyId);
+
+    const result = await retryInvoiceDelivery({ invoiceId: INVOICE_ID, baseUrl: BASE_URL });
+
+    expect(result).toMatchObject({ ok: true, delivered: true, served: true, reason: "delivered" });
+    expect(kmsCreateSigner).toHaveBeenCalledWith({ keyId });
+    expect(kmsSignTransaction).toHaveBeenCalledTimes(1);
+    expect(kmsSignTransaction.mock.calls[0]?.[0]).toBe(state.sentTxs[0]);
+  });
+
+  it("does not fall back to STELLAR_RETRY_SECRET when KMS signer setup fails", async () => {
+    seedProofReceivedInvoice();
+    vi.stubEnv("STELLAR_RETRY_KMS_KEY_ID", "arn:aws:kms:us-east-1:111122223333:key/retry-test");
+    kmsCreateSigner.mockRejectedValueOnce(new Error("KMS AccessDenied"));
+
+    const result = await retryDeliveryByTx({
+      baseTx: BASE_TX,
+      expectedInvoiceId: INVOICE_ID,
+      expectedSeller: SELLER,
+      expectedPrice6: 250_000n,
+    });
+
+    expect(result).toMatchObject({ ok: false, delivered: false, reason: "not_configured" });
+    expect(result.message).toContain("STELLAR_RETRY_KMS_KEY_ID");
+    expect(result.message).toContain("KMS AccessDenied");
+    expect(state.builtTxs).toHaveLength(0);
+    expect(kmsSignTransaction).not.toHaveBeenCalled();
+  });
+
+  it("returns a signing failure without sending when the KMS signer throws", async () => {
+    seedProofReceivedInvoice();
+    vi.stubEnv("STELLAR_RETRY_KMS_KEY_ID", "arn:aws:kms:us-east-1:111122223333:key/retry-test");
+    kmsSignTransaction.mockRejectedValueOnce(new Error("KMS denied signing"));
+
+    const result = await retryDeliveryByTx({
+      baseTx: BASE_TX,
+      expectedInvoiceId: INVOICE_ID,
+      expectedSeller: SELLER,
+      expectedPrice6: 250_000n,
+    });
+
+    expect(result).toMatchObject({ ok: false, delivered: false, reason: "delivery_failed" });
+    expect(result.message).toContain("lz_receive signing failed");
+    expect(result.message).toContain("KMS denied signing");
     expect(state.sentTxs).toHaveLength(0);
   });
 

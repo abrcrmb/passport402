@@ -19,14 +19,15 @@ export interface OperatorPendingInvoice {
 }
 
 /** List proof_received invoices, oldest first, with the last retry note. */
-export function listProofReceivedInvoices(limit = 100): OperatorPendingInvoice[] {
+export async function listProofReceivedInvoices(limit = 100): Promise<OperatorPendingInvoice[]> {
   const db = getInvoiceDb();
-  const rows = typeof db.listInvoices === "function" ? db.listInvoices(Math.max(limit, 500)) : [];
-  return rows
+  const rows = typeof db.listInvoices === "function" ? await db.listInvoices(Math.max(limit, 500)) : [];
+  const pending = rows
     .filter((invoice) => invoice.status === "proof_received")
     .sort((a, b) => (a.proofAt ?? a.createdAt) - (b.proofAt ?? b.createdAt))
-    .slice(0, limit)
-    .map((invoice) => {
+    .slice(0, limit);
+  return Promise.all(
+    pending.map(async (invoice) => {
       const lzHash = invoice.baseTx ?? invoice.lzGuid;
       return {
         invoiceId: invoice.id,
@@ -43,7 +44,8 @@ export function listProofReceivedInvoices(limit = 100): OperatorPendingInvoice[]
           lzScan: lzHash ? links.lzScan(lzHash) : null,
           receiptPage: links.receiptPage(invoice.id),
         },
-        lastRetry: readRetryNote(invoice.id),
+        lastRetry: await readRetryNote(invoice.id),
       };
-    });
+    }),
+  );
 }

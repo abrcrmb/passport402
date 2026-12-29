@@ -565,8 +565,8 @@ async function localDoctor(): Promise<void> {
     try {
       const key = "doctor_selftest";
       const value = new Date().toISOString();
-      db.kvSet(key, value);
-      const got = db.kvGet(key);
+      await db.kvSet(key, value);
+      const got = await db.kvGet(key);
       if (got !== value) throw new Error(`read back ${String(got)}, expected ${value}`);
     } finally {
       db.close();

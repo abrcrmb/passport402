@@ -1,11 +1,29 @@
 /**
- * SQLite invoice book for the seller and scripts. Server only.
+ * SQLite invoice book for local tests and local runs. Server only.
  * Uses the built-in `node:sqlite` module (Node 22.12+), so there is no native build.
+ * The Postgres store in `postgres.ts` implements the same async interface.
  */
+import { randomBytes } from "node:crypto";
 import { mkdirSync } from "node:fs";
 import { dirname } from "node:path";
 import { DatabaseSync, type SQLInputValue } from "node:sqlite";
 import type { Invoice, InvoicePatch, InvoiceStatus, InvoiceStore } from "./types.ts";
+
+export const DEFAULT_LOCK_TTL_SECONDS = 300;
+
+export interface LockOptions {
+  /** Lease length in seconds. Default: 300. */
+  ttlSeconds?: number;
+  /** Unix seconds for tests. Default: current time. */
+  now?: number;
+}
+
+export interface DatabaseLock {
+  readonly name: string;
+  readonly token: string;
+  readonly expiresAt: number;
+  release(): Promise<void>;
+}
 
 const SCHEMA = `
 CREATE TABLE IF NOT EXISTS invoices (
@@ -44,6 +62,12 @@ CREATE TABLE IF NOT EXISTS demo_ip_runs (
   at INTEGER NOT NULL
 );
 CREATE INDEX IF NOT EXISTS idx_demo_ip_runs ON demo_ip_runs(ip_hash, at);
+
+CREATE TABLE IF NOT EXISTS db_locks (
+  name TEXT PRIMARY KEY,
+  token TEXT NOT NULL,
+  expires_at INTEGER NOT NULL
+);
 `;
 
 interface InvoiceRow {
@@ -107,16 +131,38 @@ function rowToInvoice(row: InvoiceRow): Invoice {
 }
 
 export interface InvoiceDatabase extends InvoiceStore {
-  pruneUnpaidInvoices(before: number): number;
-  countInvoicesSince(since: number): number;
-  listInvoices(limit?: number): Invoice[];
-  insertDemoRun(run: { at: number; invoiceId?: string | null; status: string; error?: string | null }): void;
-  countDemoRunsSince(since: number): number;
-  insertDemoIpRun(ipHash: string, at: number): void;
-  countDemoIpRunsSince(ipHash: string, since: number): number;
-  kvGet(key: string): string | undefined;
-  kvSet(key: string, value: string): void;
-  close(): void;
+  createInvoice(invoice: Invoice): Promise<void>;
+  getInvoice(id: string): Promise<Invoice | undefined>;
+  updateInvoice(id: string, patch: InvoicePatch): Promise<void>;
+  pruneUnpaidInvoices(before: number): Promise<number>;
+  countInvoicesSince(since: number): Promise<number>;
+  listInvoices(limit?: number): Promise<Invoice[]>;
+  insertDemoRun(run: { at: number; invoiceId?: string | null; status: string; error?: string | null }): Promise<void>;
+  countDemoRunsSince(since: number): Promise<number>;
+  insertDemoIpRun(ipHash: string, at: number): Promise<void>;
+  countDemoIpRunsSince(ipHash: string, since: number): Promise<number>;
+  kvGet(key: string): Promise<string | undefined>;
+  kvSet(key: string, value: string): Promise<void>;
+  /** Try to take one named lease. Returns null when another holder has a live lease. */
+  acquireLock(name: string, options?: LockOptions): Promise<DatabaseLock | null>;
+  /** True while a live lease exists for this name. */
+  isLockHeld(name: string, now?: number): Promise<boolean>;
+  close(): void | Promise<void>;
+}
+
+function lockValues(name: string, options: LockOptions = {}): { name: string; token: string; now: number; expiresAt: number } {
+  if (!name.trim()) throw new Error("Lock name must not be empty.");
+  const now = options.now ?? Math.floor(Date.now() / 1000);
+  const ttlSeconds = options.ttlSeconds ?? DEFAULT_LOCK_TTL_SECONDS;
+  if (!Number.isFinite(now) || !Number.isFinite(ttlSeconds) || ttlSeconds <= 0) {
+    throw new Error("Lock ttlSeconds must be a positive number.");
+  }
+  return {
+    name,
+    token: randomBytes(16).toString("hex"),
+    now: Math.floor(now),
+    expiresAt: Math.floor(now) + Math.floor(ttlSeconds),
+  };
 }
 
 export function openInvoiceDb(path: string = ":memory:"): InvoiceDatabase {
@@ -137,7 +183,7 @@ export function openInvoiceDb(path: string = ":memory:"): InvoiceDatabase {
     ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
   );
   const getStmt = db.prepare("SELECT * FROM invoices WHERE id = ?");
-  const listStmt = db.prepare("SELECT * FROM invoices ORDER BY created_at DESC, rowid DESC LIMIT ?");
+  const listStmt = db.prepare("SELECT * FROM invoices ORDER BY created_at DESC, id DESC LIMIT ?");
   const pruneStmt = db.prepare(
     "DELETE FROM invoices WHERE status IN ('challenged','proof_received') AND created_at < ?",
   );
@@ -152,9 +198,16 @@ export function openInvoiceDb(path: string = ":memory:"): InvoiceDatabase {
   const kvSetStmt = db.prepare(
     "INSERT INTO kv (key, value) VALUES (?, ?) ON CONFLICT(key) DO UPDATE SET value = excluded.value",
   );
+  const acquireLockStmt = db.prepare(
+    `INSERT INTO db_locks (name, token, expires_at) VALUES (?, ?, ?)
+     ON CONFLICT(name) DO UPDATE SET token = excluded.token, expires_at = excluded.expires_at
+     WHERE db_locks.expires_at <= ?`,
+  );
+  const releaseLockStmt = db.prepare("DELETE FROM db_locks WHERE name = ? AND token = ?");
+  const lockHeldStmt = db.prepare("SELECT 1 AS held FROM db_locks WHERE name = ? AND expires_at > ? LIMIT 1");
 
   return {
-    createInvoice(invoice: Invoice): void {
+    async createInvoice(invoice: Invoice): Promise<void> {
       if (!INVOICE_STATUSES.includes(invoice.status)) {
         throw new Error(`Invalid invoice status: ${invoice.status}`);
       }
@@ -176,22 +229,22 @@ export function openInvoiceDb(path: string = ":memory:"): InvoiceDatabase {
       );
     },
 
-    getInvoice(id: string): Invoice | undefined {
+    async getInvoice(id: string): Promise<Invoice | undefined> {
       const row = getStmt.get(id) as InvoiceRow | undefined;
       return row ? rowToInvoice(row) : undefined;
     },
 
-    pruneUnpaidInvoices(before: number): number {
+    async pruneUnpaidInvoices(before: number): Promise<number> {
       const result = pruneStmt.run(before);
       return Number(result.changes);
     },
 
-    countInvoicesSince(since: number): number {
+    async countInvoicesSince(since: number): Promise<number> {
       const row = countSinceStmt.get(since) as { n: number } | undefined;
       return Number(row?.n ?? 0);
     },
 
-    updateInvoice(id: string, patch: InvoicePatch): void {
+    async updateInvoice(id: string, patch: InvoicePatch): Promise<void> {
       const sets: string[] = [];
       const values: SQLInputValue[] = [];
       for (const key of Object.keys(PATCH_COLUMNS) as (keyof InvoicePatch)[]) {
@@ -209,36 +262,55 @@ export function openInvoiceDb(path: string = ":memory:"): InvoiceDatabase {
       db.prepare(`UPDATE invoices SET ${sets.join(", ")} WHERE id = ?`).run(...values);
     },
 
-    listInvoices(limit = 20): Invoice[] {
-      const rows = listStmt.all(limit) as unknown as InvoiceRow[];
+    async listInvoices(limit = 20): Promise<Invoice[]> {
+      const rows = listStmt.all(Math.max(0, Math.floor(limit))) as unknown as InvoiceRow[];
       return rows.map(rowToInvoice);
     },
 
-    insertDemoRun(run): void {
+    async insertDemoRun(run): Promise<void> {
       insertRunStmt.run(run.at, run.invoiceId ?? null, run.status, run.error ?? null);
     },
 
-    countDemoRunsSince(since: number): number {
+    async countDemoRunsSince(since: number): Promise<number> {
       const row = countRunsStmt.get(since) as { n: number } | undefined;
       return Number(row?.n ?? 0);
     },
 
-    insertDemoIpRun(ipHash: string, at: number): void {
+    async insertDemoIpRun(ipHash: string, at: number): Promise<void> {
       insertIpRunStmt.run(ipHash, at);
     },
 
-    countDemoIpRunsSince(ipHash: string, since: number): number {
+    async countDemoIpRunsSince(ipHash: string, since: number): Promise<number> {
       const row = countIpRunsStmt.get(ipHash, since) as { n: number } | undefined;
       return Number(row?.n ?? 0);
     },
 
-    kvGet(key: string): string | undefined {
+    async kvGet(key: string): Promise<string | undefined> {
       const row = kvGetStmt.get(key) as { value: string } | undefined;
       return row?.value;
     },
 
-    kvSet(key: string, value: string): void {
+    async kvSet(key: string, value: string): Promise<void> {
       kvSetStmt.run(key, value);
+    },
+
+    async acquireLock(name: string, options: LockOptions = {}): Promise<DatabaseLock | null> {
+      const lock = lockValues(name, options);
+      const result = acquireLockStmt.run(lock.name, lock.token, lock.expiresAt, lock.now);
+      if (Number(result.changes) === 0) return null;
+      return {
+        name: lock.name,
+        token: lock.token,
+        expiresAt: lock.expiresAt,
+        async release(): Promise<void> {
+          releaseLockStmt.run(lock.name, lock.token);
+        },
+      };
+    },
+
+    async isLockHeld(name: string, now: number = Math.floor(Date.now() / 1000)): Promise<boolean> {
+      const row = lockHeldStmt.get(name, Math.floor(now)) as { held: number } | undefined;
+      return Boolean(row);
     },
 
     close(): void {
@@ -247,23 +319,23 @@ export function openInvoiceDb(path: string = ":memory:"): InvoiceDatabase {
   };
 }
 
-/** In-memory store for tests. Same contract as the SQLite store. */
+/** In-memory store for tests. Same async contract as the SQLite store. */
 export function createMemoryInvoiceStore(): InvoiceStore {
   const invoices = new Map<string, Invoice>();
   return {
-    createInvoice(invoice: Invoice): void {
+    async createInvoice(invoice: Invoice): Promise<void> {
       invoices.set(invoice.id, { ...invoice });
     },
-    getInvoice(id: string): Invoice | undefined {
+    async getInvoice(id: string): Promise<Invoice | undefined> {
       const invoice = invoices.get(id);
       return invoice ? { ...invoice } : undefined;
     },
-    updateInvoice(id: string, patch: InvoicePatch): void {
+    async updateInvoice(id: string, patch: InvoicePatch): Promise<void> {
       const current = invoices.get(id);
       if (!current) return;
       invoices.set(id, { ...current, ...patch, id });
     },
-    pruneUnpaidInvoices(before: number): number {
+    async pruneUnpaidInvoices(before: number): Promise<number> {
       let removed = 0;
       for (const [id, invoice] of invoices) {
         if ((invoice.status === "challenged" || invoice.status === "proof_received") && invoice.createdAt < before) {
@@ -273,7 +345,7 @@ export function createMemoryInvoiceStore(): InvoiceStore {
       }
       return removed;
     },
-    countInvoicesSince(since: number): number {
+    async countInvoicesSince(since: number): Promise<number> {
       let count = 0;
       for (const invoice of invoices.values()) {
         if (invoice.createdAt >= since) count += 1;

@@ -7,7 +7,7 @@ import {
   type PublicClient,
   type WalletClient,
 } from "viem";
-import { privateKeyToAccount } from "viem/accounts";
+import { privateKeyToAccount, type Account } from "viem/accounts";
 import { arbitrumSepolia } from "viem/chains";
 import type { Hex } from "./types.ts";
 
@@ -231,7 +231,9 @@ export async function quotePay(
 }
 
 export interface PayForInvoiceOptions {
-  privateKey: Hex;
+  /** Testnet EVM account. Use privateKey for a local key or account for a KMS-backed account. */
+  account?: Account;
+  privateKey?: Hex;
   router: string;
   usdc: string;
   invoiceId: string;
@@ -251,7 +253,10 @@ export interface PayForInvoiceResult {
 }
 
 export async function payForInvoice(options: PayForInvoiceOptions): Promise<PayForInvoiceResult> {
-  if (!/^0x[0-9a-fA-F]{64}$/.test(options.privateKey)) {
+  if (options.account && options.privateKey) {
+    throw new Error("Pass either account or privateKey, not both.");
+  }
+  if (!options.account && (!options.privateKey || !/^0x[0-9a-fA-F]{64}$/.test(options.privateKey))) {
     throw new Error("privateKey must be a 0x-prefixed 32-byte key.");
   }
   const invoiceId = asBytes32(options.invoiceId);
@@ -261,7 +266,7 @@ export async function payForInvoice(options: PayForInvoiceOptions): Promise<PayF
   if (options.amount6 > (1n << 64n) - 1n) throw new Error("amount6 must fit in uint64.");
 
   const rpcUrl = options.rpcUrl ?? DEFAULT_ARBITRUM_RPC_URL;
-  const account = privateKeyToAccount(options.privateKey);
+  const account = options.account ?? privateKeyToAccount(options.privateKey as Hex);
   const publicClient = createPublicClient({ chain: arbitrumSepolia, transport: http(rpcUrl) });
   const walletClient: WalletClient = createWalletClient({
     account,

@@ -13,3 +13,4 @@ export * from "./seller.ts";
 export * from "./client.ts";
 export * from "./exact-client.ts";
 export { openInvoiceDb, createMemoryInvoiceStore, type InvoiceDatabase } from "./db.ts";
+export { openPostgresInvoiceDb, createPostgresInvoiceDatabase, POSTGRES_SCHEMA, type PostgresInvoiceDatabase } from "./postgres.ts";

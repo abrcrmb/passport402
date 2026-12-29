@@ -16,6 +16,9 @@ export const DEMO_COOLDOWN_SECONDS = 20;
 export const DEMO_PRICE6 = 250_000n;
 export const DEMO_DAILY_RUNS_DEFAULT = 100;
 export const DEMO_IP_DAILY_RUNS_DEFAULT = 3;
+export const DEMO_RUN_LOCK_NAME = "demo_run";
+/** Long enough to cover maxDuration (180 s) plus margin. */
+export const DEMO_RUN_LOCK_TTL_SECONDS = 240;
 
 export type DemoBlockReason =
   | "hosted_off"

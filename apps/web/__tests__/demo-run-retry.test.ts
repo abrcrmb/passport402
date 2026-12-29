@@ -16,7 +16,9 @@ const demoState = vi.hoisted(() => {
     PassportTimeoutError,
     runs: [] as { at: number; invoiceId?: string | null; status: string; error?: string | null }[],
     kv: new Map<string, string>(),
-    runningCalls: [] as boolean[],
+    locks: new Map<string, { token: string; expiresAt: number }>(),
+    lockAcquires: 0,
+    lockReleases: 0,
   };
 });
 
@@ -45,10 +47,6 @@ vi.mock("../lib/retry-delivery", () => ({
 vi.mock("../lib/chain", () => ({
   getDeployment: () => ({ demo: { price7: "2500000" } }),
   getDemoAgent: () => ({ address: `0x${"aa".repeat(20)}`, privateKey: `0x${"bb".repeat(32)}` }),
-  getDemoProcessState: () => ({ running: false }),
-  setDemoRunning: (value: boolean) => {
-    demoState.runningCalls.push(value);
-  },
   getHealth: async () => ({
     checks: { agentFundsOk: true, ethFloatOk: true },
     vault7: "100000000",
@@ -57,16 +55,40 @@ vi.mock("../lib/chain", () => ({
 
 vi.mock("../lib/db", () => ({
   getInvoiceDb: () => ({
-    kvGet: (key: string) => demoState.kv.get(key),
-    kvSet: (key: string, value: string) => {
+    kvGet: async (key: string) => demoState.kv.get(key),
+    kvSet: async (key: string, value: string) => {
       demoState.kv.set(key, value);
     },
-    countDemoRunsSince: () => 0,
-    countDemoIpRunsSince: () => 0,
-    insertDemoRun: (run: { at: number; invoiceId?: string | null; status: string; error?: string | null }) => {
+    countDemoRunsSince: async () => 0,
+    countDemoIpRunsSince: async () => 0,
+    insertDemoRun: async (run: { at: number; invoiceId?: string | null; status: string; error?: string | null }) => {
       demoState.runs.push(run);
     },
-    insertDemoIpRun: () => {},
+    insertDemoIpRun: async () => {},
+    acquireLock: async (name: string, options: { ttlSeconds?: number; now?: number } = {}) => {
+      const now = options.now ?? Math.floor(Date.now() / 1000);
+      const existing = demoState.locks.get(name);
+      if (existing && existing.expiresAt > now) return null;
+      demoState.lockAcquires += 1;
+      const token = `lock-${demoState.lockAcquires}`;
+      const expiresAt = now + (options.ttlSeconds ?? 300);
+      demoState.locks.set(name, { token, expiresAt });
+      return {
+        name,
+        token,
+        expiresAt,
+        release: async () => {
+          if (demoState.locks.get(name)?.token === token) {
+            demoState.locks.delete(name);
+            demoState.lockReleases += 1;
+          }
+        },
+      };
+    },
+    isLockHeld: async (name: string, now = Math.floor(Date.now() / 1000)) => {
+      const lock = demoState.locks.get(name);
+      return Boolean(lock && lock.expiresAt > now);
+    },
   }),
 }));
 
@@ -121,7 +143,9 @@ describe("POST /api/demo/run timeout auto-retry", () => {
   beforeEach(() => {
     demoState.runs.length = 0;
     demoState.kv.clear();
-    demoState.runningCalls.length = 0;
+    demoState.locks.clear();
+    demoState.lockAcquires = 0;
+    demoState.lockReleases = 0;
     runDemoCall.mockReset();
     retryMock.mockReset();
     vi.stubEnv("HOSTED_DEMO", "0");
@@ -181,7 +205,9 @@ describe("POST /api/demo/run timeout auto-retry", () => {
     });
     expect(demoState.runs.map((run) => run.status)).toEqual(["running", "ok"]);
     expect(demoState.runs[1]).toMatchObject({ invoiceId: INVOICE_ID, status: "ok" });
-    expect(demoState.runningCalls).toEqual([true, false]);
+    expect(demoState.lockAcquires).toBe(1);
+    expect(demoState.lockReleases).toBe(1);
+    expect(demoState.locks.size).toBe(0);
   });
 
   it("returns a pending state with the retry message and links when delivery is still delayed", async () => {
@@ -212,13 +238,14 @@ describe("POST /api/demo/run timeout auto-retry", () => {
     });
     expect(json.error).toContain("Do not pay again");
     expect((json.links as Record<string, unknown>).stellar).toBeUndefined();
+    expect(demoState.lockReleases).toBe(1);
     expect(demoState.runs.map((run) => run.status)).toEqual(["running", "pending"]);
     expect(demoState.runs[1]).toMatchObject({
       invoiceId: INVOICE_ID,
       status: "pending",
       error: "LayerZero Scan has no payment message for this transaction yet.",
     });
-    expect(demoState.runningCalls).toEqual([true, false]);
+    expect(demoState.lockReleases).toBe(1);
   });
 
   it("reports delivered-but-not-served with the Stellar link so the user can retry serving", async () => {
@@ -266,7 +293,42 @@ describe("POST /api/demo/run timeout auto-retry", () => {
     expect(json).toMatchObject({ ok: false, error: "Arbitrum RPC is unavailable." });
     expect(json.pending).toBeUndefined();
     expect(demoState.runs.at(-1)).toMatchObject({ status: "failed" });
-    expect(demoState.runningCalls).toEqual([true, false]);
+    expect(demoState.lockReleases).toBe(1);
+    expect(demoState.locks.size).toBe(0);
+  });
+
+  it("rejects a second run while the first holds the database lock", async () => {
+    const gate: { finish: (() => void) | null } = { finish: null };
+    runDemoCall.mockImplementation(
+      () =>
+        new Promise((resolve) => {
+          gate.finish = () =>
+            resolve({
+              status: 200,
+              ok: true,
+              body: { report: "live" },
+              text: "",
+              invoiceId: INVOICE_ID,
+              baseTx: BASE_TX,
+              stellarTx: STELLAR_TX,
+              lzGuid: GUID,
+              links: {},
+            });
+        }),
+    );
+
+    const first = POST(demoRequest());
+    await vi.waitFor(() => expect(gate.finish).not.toBeNull());
+    const second = await POST(demoRequest());
+    expect(second.status).toBe(409);
+    expect(await second.json()).toMatchObject({ ok: false, reason: "running" });
+    expect(runDemoCall).toHaveBeenCalledTimes(1);
+
+    gate.finish?.();
+    expect((await first).status).toBe(200);
+    expect(demoState.lockAcquires).toBe(1);
+    expect(demoState.lockReleases).toBe(1);
+    expect(demoState.locks.size).toBe(0);
   });
 
   it("keeps a normal paid run unchanged", async () => {
@@ -324,7 +386,8 @@ describe("POST /api/demo/run timeout auto-retry", () => {
     const response = await POST(demoRequest({ resource: "other" }));
     expect(response.status).toBe(400);
     expect(runDemoCall).not.toHaveBeenCalled();
-    expect(demoState.runningCalls).toEqual([]);
+    expect(demoState.lockAcquires).toBe(0);
+    expect(demoState.lockReleases).toBe(0);
     expect(demoState.runs).toEqual([]);
     expect(await response.json()).toMatchObject({
       ok: false,

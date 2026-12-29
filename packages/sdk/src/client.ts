@@ -18,6 +18,7 @@ import { loadDeployment } from "./deployment.ts";
 import { payExactStellar, type ExactStellarPayFn } from "./exact-client.ts";
 import { payForInvoice } from "./evm.ts";
 import { authorizeSpend, type PassportSpendLimits } from "./spend-limits.ts";
+import type { Account } from "viem/accounts";
 import type { Deployment, Hex } from "./types.ts";
 
 export {
@@ -63,8 +64,10 @@ export interface PassportFetchOptions {
   method?: string;
   headers?: Record<string, string>;
   body?: BodyInit | null;
-  /** Testnet agent private key used to pay USDC on Arbitrum. Not needed when `pay` is injected. */
+  /** Testnet agent private key used to pay USDC on Arbitrum. Not needed when `pay` or `account` is set. */
   privateKey?: Hex;
+  /** Testnet EVM account, such as an AWS KMS-backed account. Not needed when `pay` is injected. */
+  account?: Account;
   /**
    * Stellar testnet buyer secret. When set, the client pays the standard x402
    * `exact` option on Stellar by default (no Arbitrum tx, no LayerZero wait).
@@ -266,15 +269,19 @@ export async function passportFetch<T = unknown>(
 
     let payFn = options.pay;
     if (!payFn) {
-      if (!options.privateKey) {
+      if (!options.privateKey && !options.account) {
         throw new Error(
-          "A testnet agent private key is required to pay. Pass --key, set AGENT_PRIVATE_KEY, or pass privateKey to passportFetch.",
+          "A testnet agent private key or account is required to pay. Pass --key, set AGENT_PRIVATE_KEY, or pass privateKey or account to passportFetch.",
         );
       }
+      if (options.privateKey && options.account) {
+        throw new Error("Pass either privateKey or account, not both.");
+      }
       const privateKey = options.privateKey;
+      const account = options.account;
       payFn = async (input) => {
         const result = await payForInvoice({
-          privateKey,
+          ...(account ? { account } : { privateKey }),
           router: input.router,
           usdc: input.usdc,
           invoiceId: input.invoiceId,

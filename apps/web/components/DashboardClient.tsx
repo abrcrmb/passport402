@@ -498,7 +498,7 @@ export default function DashboardClient() {
                 {health
                   ? health.retryExecutor.configured
                     ? `${short(health.retryExecutor.address)} pays lz_receive retries. Warn below 5 XLM.`
-                    : (health.retryExecutor.error ?? "STELLAR_RETRY_SECRET is not set. Server retry is off.")
+                    : (health.retryExecutor.error ?? "STELLAR_RETRY_SECRET and STELLAR_RETRY_KMS_KEY_ID are not set. Server retry is off.")
                   : "—"}
               </span>
             </article>
@@ -572,7 +572,7 @@ export default function DashboardClient() {
                   ? !health.backgroundRetry.enabled
                     ? "BACKGROUND_RETRY=0."
                     : !health.backgroundRetry.configured
-                      ? "STELLAR_RETRY_SECRET is not set. Background retry is off."
+                      ? "STELLAR_RETRY_SECRET and STELLAR_RETRY_KMS_KEY_ID are not set. Background retry is off."
                       : health.backgroundRetry.lastSweep
                         ? `Last sweep ${health.backgroundRetry.lastSweep.atIso}: ${
                             health.backgroundRetry.lastSweep.ran

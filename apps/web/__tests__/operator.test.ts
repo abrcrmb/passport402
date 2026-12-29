@@ -47,9 +47,9 @@ vi.mock("../lib/retry-delivery", () => ({
 
 vi.mock("../lib/db", () => ({
   getInvoiceDb: () => ({
-    listInvoices: (limit = 20) => state.invoices.slice(0, limit),
-    kvGet: (key: string) => state.kv.get(key),
-    kvSet: (key: string, value: string) => {
+    listInvoices: async (limit = 20) => state.invoices.slice(0, limit),
+    kvGet: async (key: string) => state.kv.get(key),
+    kvSet: async (key: string, value: string) => {
       state.kv.set(key, value);
     },
   }),
@@ -149,9 +149,9 @@ describe("retry notes", () => {
     state.kv.clear();
   });
 
-  it("stores and reads the last retry note, bounded in size", () => {
+  it("stores and reads the last retry note, bounded in size", async () => {
     const id = invoiceId(1).toUpperCase().replace("0X", "0x");
-    recordRetryNote(id, {
+    await recordRetryNote(id, {
       at: NOW,
       source: "operator",
       reason: "not_verified",
@@ -162,7 +162,7 @@ describe("retry notes", () => {
 
     const raw = state.kv.get(retryNoteKey(invoiceId(1)));
     expect(raw).toBeTruthy();
-    const note = readRetryNote(invoiceId(1));
+    const note = await readRetryNote(invoiceId(1));
     expect(note).toMatchObject({
       at: NOW,
       source: "operator",
@@ -173,12 +173,12 @@ describe("retry notes", () => {
     expect(note?.message).toHaveLength(300);
   });
 
-  it("returns null for missing or invalid notes", () => {
-    expect(readRetryNote(invoiceId(2))).toBeNull();
+  it("returns null for missing or invalid notes", async () => {
+    expect(await readRetryNote(invoiceId(2))).toBeNull();
     state.kv.set(retryNoteKey(invoiceId(2)), "{bad json");
-    expect(readRetryNote(invoiceId(2))).toBeNull();
+    expect(await readRetryNote(invoiceId(2))).toBeNull();
     state.kv.set(retryNoteKey(invoiceId(2)), JSON.stringify({ at: "soon", reason: "x", message: "y" }));
-    expect(readRetryNote(invoiceId(2))).toBeNull();
+    expect(await readRetryNote(invoiceId(2))).toBeNull();
   });
 });
 
@@ -188,14 +188,14 @@ describe("operator pending list", () => {
     state.kv.clear();
   });
 
-  it("lists only proof_received invoices, oldest first, with the last retry note", () => {
+  it("lists only proof_received invoices, oldest first, with the last retry note", async () => {
     state.invoices = [
       makeInvoice(1, { id: "0xserved", status: "served" }),
       makeInvoice(2, { id: "0xchallenged", status: "challenged" }),
       makeInvoice(3, { proofAt: NOW - 10 }),
       makeInvoice(4, { proofAt: NOW - 60 }),
     ];
-    recordRetryNote(invoiceId(4), {
+    await recordRetryNote(invoiceId(4), {
       at: NOW - 5,
       source: "background",
       reason: "not_verified",
@@ -204,7 +204,7 @@ describe("operator pending list", () => {
       served: false,
     });
 
-    const rows = listProofReceivedInvoices();
+    const rows = await listProofReceivedInvoices();
     expect(rows.map((row) => row.invoiceId)).toEqual([invoiceId(4), invoiceId(3)]);
     expect(rows[0]?.lastRetry).toMatchObject({
       source: "background",

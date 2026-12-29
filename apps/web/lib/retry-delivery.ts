@@ -4,14 +4,14 @@
  *
  * This mirrors scripts/retry-lz.ts: read LayerZero Scan, check the origin and
  * the EndpointV2 inbound_payload_hash, call lz_receive from the dedicated retry
- * executor (STELLAR_RETRY_SECRET), wait for is_paid, then call the seller API
- * with the same payment proof. The key is a server secret and is never logged.
- * The executor needs only XLM for the fee; it has no settlement owner powers.
+ * executor (STELLAR_RETRY_KMS_KEY_ID, or STELLAR_RETRY_SECRET as local fallback),
+ * wait for is_paid, then call the seller API with the same payment proof. The
+ * key is server-side and is never logged. The executor needs only XLM for the
+ * fee; it has no settlement owner powers.
  */
 import {
   BASE_FEE,
   Contract,
-  Keypair,
   TransactionBuilder,
   nativeToScVal,
   rpc,
@@ -23,6 +23,7 @@ import { createStellarReaderFromDeployment, type StellarReader } from "@passport
 import { deployment } from "./deployment";
 import { getInvoiceDb } from "./db";
 import { links } from "./links";
+import { resolveRetryExecutorSigner, type RetryExecutorSigner } from "./retry-executor";
 import { getRetryBudgetSnapshot, reserveRetryBudget } from "./retry-guard";
 import { recordRetryNote, type RetrySource } from "./retry-notes";
 
@@ -248,7 +249,7 @@ async function inclusionFeeBid(server: rpc.Server): Promise<string> {
 
 async function sendLzReceive(p: {
   server: rpc.Server;
-  signer: Keypair;
+  signer: RetryExecutorSigner;
   senderHex: string;
   nonce: number;
   guidHex: string;
@@ -256,7 +257,7 @@ async function sendLzReceive(p: {
   maxFeeStroops: bigint;
 }): Promise<{ ok: true; txHash: string } | { ok: false; error: string; budgetLimited?: boolean }> {
   const stellar = deployment.stellar;
-  const account = await p.server.getAccount(p.signer.publicKey());
+  const account = await p.server.getAccount(p.signer.publicKey);
   const minFee = BigInt(BASE_FEE);
   const cap = p.maxFeeStroops > minFee ? p.maxFeeStroops : minFee;
   const rawBid = BigInt(await inclusionFeeBid(p.server));
@@ -271,7 +272,7 @@ async function sendLzReceive(p: {
   );
   const call = new Contract(stellar.settlement).call(
     "lz_receive",
-    nativeToScVal(p.signer.publicKey(), { type: "address" }),
+    nativeToScVal(p.signer.publicKey, { type: "address" }),
     origin,
     nativeToScVal(Buffer.from(p.guidHex, "hex"), { type: "bytes" }),
     nativeToScVal(Buffer.from(p.payloadHex, "hex"), { type: "bytes" }),
@@ -289,9 +290,13 @@ async function sendLzReceive(p: {
   } catch (error) {
     return { ok: false, error: `lz_receive simulation failed: ${shortError(error)}` };
   }
-  prepared.sign(p.signer);
+  try {
+    await p.signer.signTransaction(prepared);
+  } catch (error) {
+    return { ok: false, error: `lz_receive signing failed: ${shortError(error)}` };
+  }
 
-  const reserved = reserveRetryBudget({ feeStroops: BigInt(fee) });
+  const reserved = await reserveRetryBudget({ feeStroops: BigInt(fee) });
   if (!reserved.ok) {
     return { ok: false, error: reserved.message, budgetLimited: true };
   }
@@ -334,19 +339,15 @@ export async function retryDeliveryByTx(input: RetryDeliveryByTxInput): Promise<
   const stellar = deployment.stellar;
   const baseTx = input.baseTx.toLowerCase();
   const secret = process.env.STELLAR_RETRY_SECRET;
-  if (!secret) {
-    return failure(
-      "not_configured",
-      "Server retry is not configured. Set STELLAR_RETRY_SECRET or use npm run retry-lz -- --invoice <invoiceId> with the owner key.",
-      { baseTx },
-    );
+  const resolved = await resolveRetryExecutorSigner();
+  if (!resolved.ok) {
+    const message =
+      resolved.reason === "not_configured"
+        ? `${resolved.message} Or use npm run retry-lz -- --invoice <invoiceId> with the owner key.`
+        : resolved.message;
+    return failure("not_configured", message, { baseTx });
   }
-  let signer: Keypair;
-  try {
-    signer = Keypair.fromSecret(secret);
-  } catch {
-    return failure("not_configured", "STELLAR_RETRY_SECRET is not a valid Stellar secret key.", { baseTx });
-  }
+  const signer = resolved.signer;
 
   const server = rpcServer();
   const reader = createStellarReaderFromDeployment(deployment, stellar.seller);
@@ -383,8 +384,8 @@ export async function retryDeliveryByTx(input: RetryDeliveryByTxInput): Promise<
     if (guidHex !== lastSeenGuid) {
       lastSeenGuid = guidHex;
       const db = getInvoiceDb();
-      const row = input.expectedInvoiceId ? db.getInvoice(input.expectedInvoiceId.toLowerCase()) : undefined;
-      if (row && !row.lzGuid) db.updateInvoice(row.id, { lzGuid: `0x${guidHex}` });
+      const row = input.expectedInvoiceId ? await db.getInvoice(input.expectedInvoiceId.toLowerCase()) : undefined;
+      if (row && !row.lzGuid) await db.updateInvoice(row.id, { lzGuid: `0x${guidHex}` });
     }
     if (typeof payload !== "string" || !/^0x[0-9a-fA-F]+$/.test(payload)) {
       return failure("invalid", "LayerZero Scan message has no payload hex.", { baseTx, lzGuid: `0x${guidHex}` });
@@ -490,7 +491,7 @@ export async function retryDeliveryByTx(input: RetryDeliveryByTxInput): Promise<
       continue;
     }
 
-    const budget = await getRetryBudgetSnapshot({ executorAddress: signer.publicKey() });
+    const budget = await getRetryBudgetSnapshot({ executorAddress: signer.publicKey });
     if (!budget.ok) {
       return failure("budget_limited", budget.message ?? "Retry guard blocked this send.", {
         invoiceId,
@@ -586,7 +587,7 @@ export interface RetryInvoiceInput {
 export async function retryInvoiceDelivery(input: RetryInvoiceInput): Promise<RetryDeliveryResult> {
   const result = await retryInvoiceDeliveryCore(input);
   if (result.reason !== "not_found") {
-    recordRetryNote(result.invoiceId ?? input.invoiceId, {
+    await recordRetryNote(result.invoiceId ?? input.invoiceId, {
       at: Math.floor(Date.now() / 1000),
       source: input.source ?? "server",
       reason: result.reason,
@@ -601,7 +602,7 @@ export async function retryInvoiceDelivery(input: RetryInvoiceInput): Promise<Re
 async function retryInvoiceDeliveryCore(input: RetryInvoiceInput): Promise<RetryDeliveryResult> {
   const db = getInvoiceDb();
   const invoiceId = input.invoiceId.toLowerCase();
-  const invoice = db.getInvoice(invoiceId);
+  const invoice = await db.getInvoice(invoiceId);
   if (!invoice) return failure("not_found", "Invoice not found.");
   const baseTx = invoice.baseTx?.toLowerCase() ?? null;
   const base = {
@@ -648,7 +649,7 @@ async function retryInvoiceDeliveryCore(input: RetryInvoiceInput): Promise<Retry
     waitForVerificationMs: input.waitForVerificationMs ?? 8_000,
   });
   const lzGuid = core.lzGuid ?? invoice.lzGuid;
-  if (core.lzGuid && !invoice.lzGuid) db.updateInvoice(invoice.id, { lzGuid: core.lzGuid });
+  if (core.lzGuid && !invoice.lzGuid) await db.updateInvoice(invoice.id, { lzGuid: core.lzGuid });
   if (!core.ok) {
     return {
       ...core,
@@ -673,7 +674,7 @@ async function retryInvoiceDeliveryCore(input: RetryInvoiceInput): Promise<Retry
     };
   }
 
-  const updated = db.getInvoice(invoice.id);
+  const updated = await db.getInvoice(invoice.id);
   const stellarTx = updated?.stellarTx ?? core.stellarTx ?? null;
   return {
     ok: true,

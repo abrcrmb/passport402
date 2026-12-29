@@ -83,7 +83,7 @@ describe("withPassport", () => {
     expect(body.invoiceId).toBe(accept?.extra.invoiceId);
     expect(body.payWith).toBe("passport-fetch");
     expect(body.receipt).toBe(`/api/passport/receipt/${body.invoiceId}`);
-    const invoice = store.getInvoice(body.invoiceId);
+    const invoice = await store.getInvoice(body.invoiceId);
     expect(invoice?.status).toBe("challenged");
     expect(invoice?.price6).toBe("250000");
     expect(invoice?.price7).toBe("2500000");
@@ -115,7 +115,7 @@ describe("withPassport", () => {
     expect(pending.headers.get("Location")).toBe(`/api/passport/receipt/${invoiceId}`);
     expect(pending.headers.get("Retry-After")).toBe("2");
     expect(handler).not.toHaveBeenCalled();
-    const afterProof = store.getInvoice(invoiceId);
+    const afterProof = await store.getInvoice(invoiceId);
     expect(afterProof?.status).toBe("proof_received");
     expect(afterProof?.baseTx).toBe("0x" + "11".repeat(32));
 
@@ -131,7 +131,7 @@ describe("withPassport", () => {
     expect(await served.json()).toEqual({ ok: true });
     expect(handler).toHaveBeenCalledTimes(1);
     expect(getPayment).toHaveBeenCalledWith(invoiceId);
-    const invoice = store.getInvoice(invoiceId);
+    const invoice = await store.getInvoice(invoiceId);
     expect(invoice?.status).toBe("served");
     expect(invoice?.paidAt).toBe(clock);
     expect(invoice?.servedPayload).toBe(JSON.stringify({ ok: true }));
@@ -154,7 +154,7 @@ describe("withPassport", () => {
     const again = await middleware(proofRequest(invoiceId));
     expect(again.status).toBe(200);
     expect(handler).toHaveBeenCalledTimes(2);
-    expect(store.getInvoice(invoiceId)?.status).toBe("served");
+    expect((await store.getInvoice(invoiceId))?.status).toBe("served");
   });
 
   it("stores the Stellar settlement tx on the served invoice", async () => {
@@ -169,7 +169,7 @@ describe("withPassport", () => {
     const response = await middleware(proofRequest(invoiceId));
     expect(response.status).toBe(200);
     expect(settlementTx).toHaveBeenCalledWith(invoiceId);
-    expect(store.getInvoice(invoiceId)?.stellarTx).toBe(txHash);
+    expect((await store.getInvoice(invoiceId))?.stellarTx).toBe(txHash);
   });
 
   it("serves when the settlement tx lookup fails", async () => {
@@ -184,7 +184,7 @@ describe("withPassport", () => {
     const { invoiceId } = (await challenge.json()) as { invoiceId: string };
     const response = await middleware(proofRequest(invoiceId));
     expect(response.status).toBe(200);
-    expect(store.getInvoice(invoiceId)?.stellarTx).toBeNull();
+    expect((await store.getInvoice(invoiceId))?.stellarTx).toBeNull();
   });
 
   it("returns 403 for a resource mismatch", async () => {
@@ -245,8 +245,8 @@ describe("withPassport", () => {
     const body = (await response.json()) as { error: string; invoiceId: string };
     expect(body.error).toContain("Payment does not match this invoice");
     expect(body.invoiceId).not.toBe(invoiceId);
-    expect(store.getInvoice(invoiceId)?.status).toBe("failed");
-    expect(store.getInvoice(body.invoiceId)?.status).toBe("challenged");
+    expect((await store.getInvoice(invoiceId))?.status).toBe("failed");
+    expect((await store.getInvoice(body.invoiceId))?.status).toBe("challenged");
   });
 
   it("returns a new 402 for an unknown or invalid proof", async () => {
@@ -255,7 +255,7 @@ describe("withPassport", () => {
     expect(unknown.status).toBe(402);
     const unknownBody = (await unknown.json()) as { invoiceId: string };
     expect(unknownBody.invoiceId).not.toBe(INVOICE_ID);
-    expect(store.getInvoice(unknownBody.invoiceId)?.status).toBe("challenged");
+    expect((await store.getInvoice(unknownBody.invoiceId))?.status).toBe("challenged");
 
     const invalid = new Request("http://localhost/api/premium/asset-report", {
       headers: { [PAYMENT_SIGNATURE_HEADER]: "not-valid" },
@@ -277,7 +277,7 @@ describe("withPassport", () => {
     const { invoiceId } = (await challenge.json()) as { invoiceId: string };
     const response = await middleware(proofRequest(invoiceId));
     expect(response.status).toBe(500);
-    expect(store.getInvoice(invoiceId)?.status).toBe("failed");
+    expect((await store.getInvoice(invoiceId))?.status).toBe("failed");
   });
 
   it("works with the SQLite invoice store", async () => {
@@ -295,10 +295,10 @@ describe("withPassport", () => {
     const { invoiceId } = (await challenge.json()) as { invoiceId: string };
     const response = await middleware(proofRequest(invoiceId));
     expect(response.status).toBe(200);
-    const invoice = db.getInvoice(invoiceId);
+    const invoice = await db.getInvoice(invoiceId);
     expect(invoice?.status).toBe("served");
     expect(invoice?.price7).toBe("2500000");
-    db.close();
+    await db.close();
     clock += 1;
   });
 
@@ -312,8 +312,8 @@ describe("withPassport", () => {
     advance(15 * 60 + 1);
     const third = await middleware(challengeRequest());
     expect(third.status).toBe(402);
-    expect(store.getInvoice(oldUnpaid)).toBeUndefined();
-    expect(store.getInvoice(oldPaid)?.status).toBe("served");
+    expect(await store.getInvoice(oldUnpaid)).toBeUndefined();
+    expect((await store.getInvoice(oldPaid))?.status).toBe("served");
   });
 
   it("returns 429 when too many new invoices are created in the window", async () => {
@@ -340,7 +340,7 @@ describe("withPassport", () => {
     expect((await middleware(challengeRequest())).status).toBe(402);
   });
 
-  it("prunes stale unpaid rows and counts recent invoices in SQLite", () => {
+  it("prunes stale unpaid rows and counts recent invoices in SQLite", async () => {
     const db = openInvoiceDb(":memory:");
     const base = {
       resource: "/api/premium/asset-report",
@@ -355,17 +355,17 @@ describe("withPassport", () => {
       stellarTx: null,
       servedPayload: null,
     };
-    db.createInvoice({ ...base, id: "0x" + "aa".repeat(32), status: "challenged", createdAt: 100 });
-    db.createInvoice({ ...base, id: "0x" + "bb".repeat(32), status: "proof_received", createdAt: 100 });
-    db.createInvoice({ ...base, id: "0x" + "cc".repeat(32), status: "served", createdAt: 100 });
-    db.createInvoice({ ...base, id: "0x" + "dd".repeat(32), status: "challenged", createdAt: 500 });
-    expect(db.countInvoicesSince(400)).toBe(1);
-    expect(db.pruneUnpaidInvoices(400)).toBe(2);
-    expect(db.getInvoice("0x" + "aa".repeat(32))).toBeUndefined();
-    expect(db.getInvoice("0x" + "bb".repeat(32))).toBeUndefined();
-    expect(db.getInvoice("0x" + "cc".repeat(32))?.status).toBe("served");
-    expect(db.getInvoice("0x" + "dd".repeat(32))?.status).toBe("challenged");
-    expect(db.countInvoicesSince(0)).toBe(2);
-    db.close();
+    await db.createInvoice({ ...base, id: "0x" + "aa".repeat(32), status: "challenged", createdAt: 100 });
+    await db.createInvoice({ ...base, id: "0x" + "bb".repeat(32), status: "proof_received", createdAt: 100 });
+    await db.createInvoice({ ...base, id: "0x" + "cc".repeat(32), status: "served", createdAt: 100 });
+    await db.createInvoice({ ...base, id: "0x" + "dd".repeat(32), status: "challenged", createdAt: 500 });
+    expect(await db.countInvoicesSince(400)).toBe(1);
+    expect(await db.pruneUnpaidInvoices(400)).toBe(2);
+    expect(await db.getInvoice("0x" + "aa".repeat(32))).toBeUndefined();
+    expect(await db.getInvoice("0x" + "bb".repeat(32))).toBeUndefined();
+    expect((await db.getInvoice("0x" + "cc".repeat(32)))?.status).toBe("served");
+    expect((await db.getInvoice("0x" + "dd".repeat(32)))?.status).toBe("challenged");
+    expect(await db.countInvoicesSince(0)).toBe(2);
+    await db.close();
   });
 });

@@ -27,7 +27,7 @@ function statusNote(status: string): string {
 
 export default async function ReceiptPage({ params }: { params: Promise<{ invoiceId: string }> }) {
   const { invoiceId } = await params;
-  const invoice = getInvoiceDb().getInvoice(invoiceId.toLowerCase());
+  const invoice = await getInvoiceDb().getInvoice(invoiceId.toLowerCase());
 
   if (!invoice) notFound();
 

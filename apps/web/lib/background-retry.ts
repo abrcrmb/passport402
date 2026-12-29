@@ -2,16 +2,18 @@
  * Server-only: bounded background retry for recent proof_received invoices.
  *
  * A delayed LayerZero payment should still settle and serve the report when
- * nobody is on the page. One sweep at a time, at most 2 invoices per sweep,
- * at most 5 attempts per invoice, at least 45 s between attempts, and only
- * invoices proven in the last 15 minutes. It uses the same server retry as
- * the demo timeout path (STELLAR_RETRY_SECRET, no owner key), never pays again
- * on Arbitrum, and stops on served, invalid, unpaid or missing config.
+ * nobody is on the page. One sweep at a time across app instances (database
+ * lease), at most 2 invoices per sweep, at most 5 attempts per invoice, at
+ * least 45 s between attempts, and only invoices proven in the last 15
+ * minutes. It uses the same server retry as the demo timeout path
+ * (STELLAR_RETRY_KMS_KEY_ID or STELLAR_RETRY_SECRET, no owner key), never pays
+ * again on Arbitrum, and stops on served, invalid, unpaid or missing config.
  */
 import type { Invoice } from "@passport402/sdk";
 import { getInvoiceDb } from "./db";
 import { backgroundRetryEnabled, publicUrl } from "./env";
 import { retryInvoiceDelivery, type RetryDeliveryResult } from "./retry-delivery";
+import { retryExecutorConfigured } from "./retry-executor";
 import { getRetryBudgetSnapshot } from "./retry-guard";
 
 export const BACKGROUND_RETRY_INTERVAL_MS = 60_000;
@@ -19,6 +21,8 @@ export const BACKGROUND_RETRY_WINDOW_SECONDS = 15 * 60;
 export const BACKGROUND_RETRY_MAX_ATTEMPTS = 5;
 export const BACKGROUND_RETRY_MAX_PER_SWEEP = 2;
 export const BACKGROUND_RETRY_MIN_SPACING_SECONDS = 45;
+export const BACKGROUND_RETRY_LOCK_NAME = "background_retry";
+export const BACKGROUND_RETRY_LOCK_TTL_SECONDS = 120;
 const BACKGROUND_RETRY_INITIAL_DELAY_MS = 15_000;
 const STATE_KEY_PREFIX = "bg_retry:";
 export const BACKGROUND_RETRY_STATUS_KEY = "bg_retry_status";
@@ -101,7 +105,6 @@ interface BackgroundRetryTimers {
 }
 
 type BackgroundRetryGlobals = typeof globalThis & {
-  __passportBackgroundRetryRunning?: boolean;
   __passportBackgroundRetryTimers?: BackgroundRetryTimers;
 };
 
@@ -116,9 +119,9 @@ function shortText(error: unknown): string {
   return text.replace(/\s+/g, " ").trim().slice(0, 240);
 }
 
-function readRetryState(invoiceId: string): RetryState | null {
+async function readRetryState(invoiceId: string): Promise<RetryState | null> {
   const db = getInvoiceDb();
-  const raw = db.kvGet(`${STATE_KEY_PREFIX}${invoiceId}`);
+  const raw = await db.kvGet(`${STATE_KEY_PREFIX}${invoiceId}`);
   if (!raw) return null;
   try {
     const value = JSON.parse(raw) as Partial<RetryState>;
@@ -135,11 +138,15 @@ function readRetryState(invoiceId: string): RetryState | null {
   }
 }
 
-function writeRetryState(invoiceId: string, state: RetryState): void {
-  getInvoiceDb().kvSet(`${STATE_KEY_PREFIX}${invoiceId}`, JSON.stringify(state));
+async function writeRetryState(invoiceId: string, state: RetryState): Promise<void> {
+  await getInvoiceDb().kvSet(`${STATE_KEY_PREFIX}${invoiceId}`, JSON.stringify(state));
 }
 
-function writeSweepStatus(summary: BackgroundRetrySummary, at: number, message: string | null): void {
+async function writeSweepStatus(
+  summary: BackgroundRetrySummary,
+  at: number,
+  message: string | null,
+): Promise<void> {
   try {
     const db = getInvoiceDb();
     if (typeof db.kvSet !== "function") return;
@@ -161,18 +168,18 @@ function writeSweepStatus(summary: BackgroundRetrySummary, at: number, message: 
         served: item.served,
       })),
     };
-    db.kvSet(BACKGROUND_RETRY_STATUS_KEY, JSON.stringify(lastSweep));
+    await db.kvSet(BACKGROUND_RETRY_STATUS_KEY, JSON.stringify(lastSweep));
   } catch {
     // Status is diagnostic only; never break a sweep.
   }
 }
 
 /** Read the last sweep status and the active sweep limits. */
-export function readBackgroundRetryStatus(): BackgroundRetryStatus {
+export async function readBackgroundRetryStatus(): Promise<BackgroundRetryStatus> {
   let lastSweep: BackgroundRetrySweepStatus | null = null;
   try {
     const db = getInvoiceDb();
-    const raw = typeof db.kvGet === "function" ? db.kvGet(BACKGROUND_RETRY_STATUS_KEY) : undefined;
+    const raw = typeof db.kvGet === "function" ? await db.kvGet(BACKGROUND_RETRY_STATUS_KEY) : undefined;
     if (raw) {
       const value = JSON.parse(raw) as Partial<BackgroundRetrySweepStatus>;
       if (typeof value.at === "number" && Number.isFinite(value.at)) {
@@ -206,7 +213,7 @@ export function readBackgroundRetryStatus(): BackgroundRetryStatus {
   }
   return {
     enabled: backgroundRetryEnabled(),
-    configured: Boolean(process.env.STELLAR_RETRY_SECRET),
+    configured: retryExecutorConfigured(),
     intervalMs: backgroundRetryIntervalMs(),
     windowSeconds: BACKGROUND_RETRY_WINDOW_SECONDS,
     maxAttempts: BACKGROUND_RETRY_MAX_ATTEMPTS,
@@ -224,15 +231,15 @@ function isRecentProofReceived(invoice: Invoice, now: number, windowSeconds: num
   return Number.isFinite(provenAt) && provenAt >= now - windowSeconds;
 }
 
-function isEligible(
+async function isEligible(
   invoice: Invoice,
   now: number,
   windowSeconds: number,
   maxAttempts: number,
   minSpacingSeconds: number,
-): boolean {
+): Promise<boolean> {
   if (!isRecentProofReceived(invoice, now, windowSeconds)) return false;
-  const state = readRetryState(invoice.id);
+  const state = await readRetryState(invoice.id);
   if (!state) return true;
   if (state.stoppedReason) return false;
   if (state.attempts >= maxAttempts) return false;
@@ -248,23 +255,31 @@ function baseUrlFor(options: BackgroundRetryOptions): string {
 }
 
 /**
- * Run one bounded retry sweep. Safe to call on a timer: overlapping calls are
- * skipped, and each invoice is limited by attempts, spacing and the time window.
+ * Run one bounded retry sweep. Safe to call on a timer: overlapping calls and
+ * sweeps on other app instances are skipped by a database lease, and each
+ * invoice is limited by attempts, spacing and the time window.
  */
 export async function runBackgroundRetrySweep(
   options: BackgroundRetryOptions = {},
 ): Promise<BackgroundRetrySummary> {
   const now = options.now ?? Math.floor(Date.now() / 1000);
   if (!backgroundRetryEnabled()) return skippedSummary("disabled");
-  if (!process.env.STELLAR_RETRY_SECRET) {
+  if (!retryExecutorConfigured()) {
     const summary = skippedSummary("not_configured");
-    writeSweepStatus(summary, now, "STELLAR_RETRY_SECRET is not set; background retry is off.");
+    await writeSweepStatus(
+      summary,
+      now,
+      "STELLAR_RETRY_SECRET or STELLAR_RETRY_KMS_KEY_ID is not set; background retry is off.",
+    );
     return summary;
   }
 
-  const globals = globalThis as BackgroundRetryGlobals;
-  if (globals.__passportBackgroundRetryRunning) return skippedSummary("running");
-  globals.__passportBackgroundRetryRunning = true;
+  const db = getInvoiceDb();
+  const lock = await db.acquireLock(BACKGROUND_RETRY_LOCK_NAME, {
+    ttlSeconds: BACKGROUND_RETRY_LOCK_TTL_SECONDS,
+    now,
+  });
+  if (!lock) return skippedSummary("running");
   try {
     // Spend guard first: skip the whole sweep when the executor is low or the cap is reached.
     let budgetOk = false;
@@ -278,7 +293,7 @@ export async function runBackgroundRetrySweep(
     }
     if (!budgetOk) {
       const summary = skippedSummary("budget");
-      writeSweepStatus(summary, now, budgetMessage);
+      await writeSweepStatus(summary, now, budgetMessage);
       return summary;
     }
 
@@ -288,10 +303,14 @@ export async function runBackgroundRetrySweep(
     const minSpacingSeconds = Math.max(0, options.minSpacingSeconds ?? BACKGROUND_RETRY_MIN_SPACING_SECONDS);
     const baseUrl = baseUrlFor(options);
 
-    const db = getInvoiceDb();
-    const invoices = db.listInvoices(INVOICE_SCAN_LIMIT);
+    const invoices = await db.listInvoices(INVOICE_SCAN_LIMIT);
+    const eligibleFlags = await Promise.all(
+      invoices.map((invoice) =>
+        isEligible(invoice, now, windowSeconds, maxAttempts, minSpacingSeconds),
+      ),
+    );
     const eligible = invoices
-      .filter((invoice) => isEligible(invoice, now, windowSeconds, maxAttempts, minSpacingSeconds))
+      .filter((_, index) => eligibleFlags[index])
       .sort((a, b) => (a.proofAt ?? a.createdAt) - (b.proofAt ?? b.createdAt));
     const candidates = eligible.slice(0, maxPerSweep);
 
@@ -299,7 +318,7 @@ export async function runBackgroundRetrySweep(
     let servedCount = 0;
 
     for (const invoice of candidates) {
-      const state = readRetryState(invoice.id) ?? { attempts: 0, lastAttemptAt: 0 };
+      const state = (await readRetryState(invoice.id)) ?? { attempts: 0, lastAttemptAt: 0 };
       const attempts = state.attempts + 1;
       let result: RetryDeliveryResult | null = null;
       let failureText = "";
@@ -324,7 +343,7 @@ export async function runBackgroundRetrySweep(
           : attempts >= maxAttempts
             ? `max_attempts:${reason}`
             : null;
-      writeRetryState(invoice.id, {
+      await writeRetryState(invoice.id, {
         attempts,
         lastAttemptAt: now,
         ...(terminalReason ? { stoppedReason: terminalReason } : {}),
@@ -354,14 +373,14 @@ export async function runBackgroundRetrySweep(
       served: servedCount,
       items,
     };
-    writeSweepStatus(
+    await writeSweepStatus(
       summary,
       now,
       items.length > 0 ? `${items.length} attempted, ${servedCount} served.` : null,
     );
     return summary;
   } finally {
-    globals.__passportBackgroundRetryRunning = false;
+    await lock.release().catch(() => {});
   }
 }
 

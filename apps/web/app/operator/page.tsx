@@ -20,9 +20,9 @@ export default async function OperatorPage() {
   // The proxy already returns 401; this is a second gate if the page is reached directly.
   if (!isOperatorAuthorized(requestHeaders)) notFound();
 
-  const invoices = listProofReceivedInvoices();
+  const invoices = await listProofReceivedInvoices();
   const guard = await getRetryBudgetSnapshot();
-  const sweep = readBackgroundRetryStatus();
+  const sweep = await readBackgroundRetryStatus();
   const lastSweep = sweep.lastSweep;
 
   return (
@@ -71,7 +71,7 @@ export default async function OperatorPage() {
                 {!sweep.enabled
                   ? "Off: BACKGROUND_RETRY=0."
                   : !sweep.configured
-                    ? "Off: STELLAR_RETRY_SECRET is not set."
+                    ? "Off: STELLAR_RETRY_KMS_KEY_ID and STELLAR_RETRY_SECRET are not set."
                     : `On, every ${Math.round(sweep.intervalMs / 1000)} s. Up to ${sweep.maxPerSweep} invoices per sweep, ${sweep.maxAttempts} attempts per invoice, ${Math.round(sweep.windowSeconds / 60)} min window, ${sweep.minSpacingSeconds} s between attempts.`}
               </span>
               <span>Last sweep</span>

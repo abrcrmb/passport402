@@ -24,9 +24,9 @@ import { loadDeployment } from "./deployment.ts";
 import { createStellarReaderFromDeployment } from "./stellar.ts";
 import {
   createExactStellarRequirement,
+  createX402FacilitatorPool,
   exactStellarAcceptMismatch,
-  settleExactStellarPayment,
-  verifyExactStellarPayment,
+  X402FacilitatorError,
 } from "./x402.ts";
 import type {
   Deployment,
@@ -69,6 +69,8 @@ export interface WithPassportOptions {
   x402Stellar?: boolean;
   /** x402 facilitator base URL. Default: X402_FACILITATOR_URL or https://x402.org/facilitator. */
   x402FacilitatorUrl?: string;
+  /** Secondary x402 facilitator base URL for failover. Default: X402_FACILITATOR_FALLBACK_URL, or disabled when unset. */
+  x402FallbackFacilitatorUrl?: string;
   /** Injected fetch for x402 facilitator calls (tests). Default: globalThis.fetch. */
   fetchImpl?: typeof fetch;
 }
@@ -132,6 +134,13 @@ export function withPassport(handler: PassportHandler, options: WithPassportOpti
   const invoiceWindowSeconds = options.invoiceWindowSeconds ?? INVOICE_WINDOW_SECONDS;
 
   const seller = options.stellarAddress;
+  const x402Facilitator = createX402FacilitatorPool({
+    ...(options.x402FacilitatorUrl ? { url: options.x402FacilitatorUrl } : {}),
+    ...(options.x402FallbackFacilitatorUrl !== undefined
+      ? { fallbackUrl: options.x402FallbackFacilitatorUrl }
+      : {}),
+    ...(options.fetchImpl ? { fetchImpl: options.fetchImpl } : {}),
+  });
 
   function makeChallenge(
     request: Request,
@@ -173,11 +182,11 @@ export function withPassport(handler: PassportHandler, options: WithPassportOpti
     );
   }
 
-  function createChallengeInvoice(request: Request, resource: string, error?: string): Response {
+  async function createChallengeInvoice(request: Request, resource: string, error?: string): Promise<Response> {
     // Unpaid rows expire after the proof retry window (15 min). Paid rows stay.
-    store.pruneUnpaidInvoices?.(now() - unpaidTtlSeconds);
+    await store.pruneUnpaidInvoices?.(now() - unpaidTtlSeconds);
     if (store.countInvoicesSince && maxNewInvoices > 0 && invoiceWindowSeconds > 0) {
-      const recent = store.countInvoicesSince(now() - invoiceWindowSeconds);
+      const recent = await store.countInvoicesSince(now() - invoiceWindowSeconds);
       if (recent >= maxNewInvoices) {
         return jsonResponse(
           { error: "Too many new invoices; try again shortly", payWith: "passport-fetch" },
@@ -189,8 +198,8 @@ export function withPassport(handler: PassportHandler, options: WithPassportOpti
     let invoiceId: Hex;
     do {
       invoiceId = `0x${randomBytes(32).toString("hex")}` as Hex;
-    } while (store.getInvoice(invoiceId));
-    store.createInvoice({
+    } while (await store.getInvoice(invoiceId));
+    await store.createInvoice({
       id: invoiceId,
       resource,
       seller,
@@ -229,23 +238,23 @@ export function withPassport(handler: PassportHandler, options: WithPassportOpti
       return createChallengeInvoice(request, resource, `${mismatch} Pay this new invoice`);
     }
 
-    const facilitator = {
-      ...(options.x402FacilitatorUrl ? { url: options.x402FacilitatorUrl } : {}),
-      ...(options.fetchImpl ? { fetchImpl: options.fetchImpl } : {}),
-    };
-    let verified;
+    let flow;
     try {
-      verified = await verifyExactStellarPayment({ proof, requirement, facilitator });
+      flow = await x402Facilitator.verifyAndSettle({ proof, requirement });
     } catch (error) {
+      const settlementUnavailable = error instanceof X402FacilitatorError && error.stage === "settle";
       return jsonResponse(
         {
-          error: "x402 facilitator unavailable; payment was not accepted",
+          error: settlementUnavailable
+            ? "x402 settlement unavailable; payment was not accepted"
+            : "x402 facilitator unavailable; payment was not accepted",
           detail: error instanceof Error ? error.message : String(error),
         },
         503,
         { "Retry-After": String(RETRY_AFTER_SECONDS) },
       );
     }
+    const verified = flow.verified;
     if (!verified.isValid) {
       return createChallengeInvoice(
         request,
@@ -253,18 +262,13 @@ export function withPassport(handler: PassportHandler, options: WithPassportOpti
         verified.invalidMessage ?? verified.invalidReason ?? "x402 payment verification failed; pay this new invoice",
       );
     }
-
-    let settled;
-    try {
-      settled = await settleExactStellarPayment({ proof, requirement, facilitator });
-    } catch (error) {
+    const settled = flow.settled;
+    if (!settled) {
       return jsonResponse(
         {
-          error: "x402 settlement unavailable; payment was not accepted",
-          detail: error instanceof Error ? error.message : String(error),
+          error: "x402 settlement response was missing; check the Stellar transaction before paying again",
         },
-        503,
-        { "Retry-After": String(RETRY_AFTER_SECONDS) },
+        502,
       );
     }
     if (!settled.success) {
@@ -287,9 +291,9 @@ export function withPassport(handler: PassportHandler, options: WithPassportOpti
     let invoiceId: Hex;
     do {
       invoiceId = `0x${randomBytes(32).toString("hex")}` as Hex;
-    } while (store.getInvoice(invoiceId));
+    } while (await store.getInvoice(invoiceId));
     const payer = settled.payer ?? verified.payer ?? "";
-    store.createInvoice({
+    await store.createInvoice({
       id: invoiceId,
       resource,
       seller,
@@ -325,7 +329,7 @@ export function withPassport(handler: PassportHandler, options: WithPassportOpti
     try {
       result = await handler(request, { invoiceId, payment });
     } catch {
-      store.updateInvoice(invoiceId, { status: "failed" });
+      await store.updateInvoice(invoiceId, { status: "failed" });
       return jsonResponse({ error: "Handler failed after payment", invoiceId }, 500, paymentHeaders);
     }
 
@@ -337,11 +341,11 @@ export function withPassport(handler: PassportHandler, options: WithPassportOpti
         headers[key] = value;
       });
       if (status >= 400) {
-        store.updateInvoice(invoiceId, { status: "failed" });
+        await store.updateInvoice(invoiceId, { status: "failed" });
         return new Response(bodyText, { status, headers: { ...headers, ...paymentHeaders } });
       }
       if (!headers["content-type"]) headers["content-type"] = "application/json; charset=utf-8";
-      store.updateInvoice(invoiceId, { status: "served", servedAt: now(), servedPayload: bodyText });
+      await store.updateInvoice(invoiceId, { status: "served", servedAt: now(), servedPayload: bodyText });
       return new Response(bodyText, { status, headers: { ...headers, ...paymentHeaders } });
     }
 
@@ -352,10 +356,10 @@ export function withPassport(handler: PassportHandler, options: WithPassportOpti
     };
     const bodyText = result.body === undefined ? "" : JSON.stringify(result.body);
     if (status >= 400) {
-      store.updateInvoice(invoiceId, { status: "failed" });
+      await store.updateInvoice(invoiceId, { status: "failed" });
       return new Response(bodyText, { status, headers: { ...headers, ...paymentHeaders } });
     }
-    store.updateInvoice(invoiceId, { status: "served", servedAt: now(), servedPayload: bodyText });
+    await store.updateInvoice(invoiceId, { status: "served", servedAt: now(), servedPayload: bodyText });
     return new Response(bodyText, { status, headers: { ...headers, ...paymentHeaders } });
   }
 
@@ -375,7 +379,7 @@ export function withPassport(handler: PassportHandler, options: WithPassportOpti
     headers: Record<string, string>,
     extraPatch: InvoicePatch = {},
   ): Promise<Response> {
-    store.updateInvoice(invoiceId, {
+    await store.updateInvoice(invoiceId, {
       status: "served",
       servedAt: now(),
       servedPayload: bodyText,
@@ -385,7 +389,7 @@ export function withPassport(handler: PassportHandler, options: WithPassportOpti
   }
 
   async function markFailed(invoiceId: string): Promise<void> {
-    store.updateInvoice(invoiceId, { status: "failed" });
+    await store.updateInvoice(invoiceId, { status: "failed" });
   }
 
   return async function passportMiddleware(request: Request): Promise<Response> {
@@ -410,7 +414,7 @@ export function withPassport(handler: PassportHandler, options: WithPassportOpti
     }
 
     const invoiceId = proof.payload.invoiceId.toLowerCase();
-    const invoice = store.getInvoice(invoiceId);
+    const invoice = await store.getInvoice(invoiceId);
     if (!invoice) {
       return createChallengeInvoice(request, resource, "Unknown payment proof; pay this new invoice");
     }
@@ -471,7 +475,7 @@ export function withPassport(handler: PassportHandler, options: WithPassportOpti
     if (!paid) {
       const patch: InvoicePatch = { status: "proof_received", proofAt: now() };
       if (proof.payload.txHash) patch.baseTx = proof.payload.txHash;
-      store.updateInvoice(invoice.id, patch);
+      await store.updateInvoice(invoice.id, patch);
       return jsonResponse(
         { status: "pending", invoiceId: invoice.id, receipt },
         202,
@@ -488,7 +492,7 @@ export function withPassport(handler: PassportHandler, options: WithPassportOpti
       // This invoice was paid with the wrong seller or amount (for example a
       // griefer used it first). Mark it failed and offer a fresh invoice, so
       // the client can pay again instead of getting 403 forever.
-      store.updateInvoice(invoice.id, { status: "failed" });
+      await store.updateInvoice(invoice.id, { status: "failed" });
       return createChallengeInvoice(
         request,
         resource,
@@ -514,7 +518,7 @@ export function withPassport(handler: PassportHandler, options: WithPassportOpti
         settlementTx = null;
       }
     }
-    store.updateInvoice(invoice.id, {
+    await store.updateInvoice(invoice.id, {
       status: "paid",
       paidAt: now(),
       ...(settlementTx ? { stellarTx: settlementTx } : {}),

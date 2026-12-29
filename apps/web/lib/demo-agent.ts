@@ -19,11 +19,11 @@ export async function runDemoCall(
   requestOrigin: string,
   resource: DemoResource = "asset-report",
 ): Promise<PassportFetchResult> {
-  const agent = getDemoAgent();
-  if (!agent) throw new Error("DEMO_AGENT_PRIVATE_KEY is not set.");
+  const agent = await getDemoAgent();
+  if (!agent) throw new Error("Demo agent signer is not set. Set DEMO_AGENT_KMS_KEY_ID or DEMO_AGENT_PRIVATE_KEY.");
   const base = publicUrl() || requestOrigin;
   return passportFetch(`${base}${DEMO_RESOURCES[resource]}`, {
-    privateKey: agent.privateKey,
+    ...(agent.account ? { account: agent.account } : { privateKey: agent.privateKey }),
     timeoutSeconds: 120,
     rpcUrl: process.env.ARBITRUM_RPC_URL,
   });

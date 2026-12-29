@@ -1,10 +1,4 @@
-import {
-  getDeployment,
-  getDemoAgent,
-  getDemoProcessState,
-  setDemoRunning,
-  getHealth,
-} from "@/lib/chain";
+import { getDeployment, getDemoAgent, getHealth } from "@/lib/chain";
 import {
   DEMO_RESOURCES,
   isDemoResource,
@@ -17,6 +11,8 @@ import { getInvoiceDb } from "@/lib/db";
 import {
   clientIpOf,
   dayStartUtc,
+  DEMO_RUN_LOCK_NAME,
+  DEMO_RUN_LOCK_TTL_SECONDS,
   evaluateDemoGate,
   ipHashOf,
   isAllowedOrigin,
@@ -87,21 +83,26 @@ export async function POST(request: Request): Promise<Response> {
   const db = getInvoiceDb();
   const now = unixNow();
   const dayStart = dayStartUtc(now);
-  const lastRunAt = Number(db.kvGet("demo_last_run_at") ?? 0);
+  const lastRunAt = Number((await db.kvGet("demo_last_run_at")) ?? 0);
   const dailyCap = demoDailyRuns();
-  const runsToday = db.countDemoRunsSince(dayStart);
-  const agent = getDemoAgent();
+  const runsToday = await db.countDemoRunsSince(dayStart);
+  let agent: Awaited<ReturnType<typeof getDemoAgent>> = null;
+  try {
+    agent = await getDemoAgent();
+  } catch {
+    agent = null;
+  }
   // Per-client cap: one address cannot spend the whole daily budget. Only a
   // hash of the address is stored.
   const ipHash = ipHashOf(clientIpOf(headers) || "unknown", configuredPublicUrl || "passport402-demo");
   const ipDailyCap = demoIpDailyRuns();
-  const ipRunsToday = db.countDemoIpRunsSince(ipHash, dayStart);
+  const ipRunsToday = await db.countDemoIpRunsSince(ipHash, dayStart);
 
   // Cheap checks first: host, origin, lock, cooldown, caps, key. No RPC calls yet.
   const cheap = evaluateDemoGate({
     hostname,
     hostedDemo,
-    running: getDemoProcessState().running,
+    running: await db.isLockHeld(DEMO_RUN_LOCK_NAME, now),
     now,
     lastRunAt,
     runsToday,
@@ -116,7 +117,19 @@ export async function POST(request: Request): Promise<Response> {
   });
   if (!cheap.ok) return blocked(cheap);
 
-  setDemoRunning(true);
+  const lock = await db.acquireLock(DEMO_RUN_LOCK_NAME, {
+    ttlSeconds: DEMO_RUN_LOCK_TTL_SECONDS,
+    now,
+  });
+  if (!lock) {
+    return blocked({
+      ok: false,
+      status: 409,
+      reason: "running",
+      error: "A demo run is already in progress.",
+    });
+  }
+
   try {
     let health;
     try {
@@ -131,15 +144,18 @@ export async function POST(request: Request): Promise<Response> {
       );
     }
 
+    // Re-check under the lock: another instance may have started between the
+    // cheap read and lock acquisition.
+    const freshNow = unixNow();
     const gate = evaluateDemoGate({
       hostname,
       hostedDemo,
       running: false,
-      now,
-      lastRunAt,
-      runsToday,
+      now: freshNow,
+      lastRunAt: Number((await db.kvGet("demo_last_run_at")) ?? 0),
+      runsToday: await db.countDemoRunsSince(dayStartUtc(freshNow)),
       dailyCap,
-      ipRunsToday,
+      ipRunsToday: await db.countDemoIpRunsSince(ipHash, dayStartUtc(freshNow)),
       ipDailyCap,
       agentConfigured: agent !== null,
       agentFundsOk: health.checks.agentFundsOk,
@@ -149,16 +165,16 @@ export async function POST(request: Request): Promise<Response> {
     });
     if (!gate.ok) return blocked(gate);
 
-    db.kvSet("demo_last_run_at", String(now));
-    db.insertDemoRun({ at: now, status: "running" });
-    db.insertDemoIpRun(ipHash, now);
+    await db.kvSet("demo_last_run_at", String(freshNow));
+    await db.insertDemoRun({ at: freshNow, status: "running" });
+    await db.insertDemoIpRun(ipHash, freshNow);
 
     try {
       const result = await runDemoCall(publicUrl() || requestOrigin, resource);
       const finishedAt = unixNow();
-      db.kvSet("demo_last_run_at", String(finishedAt));
+      await db.kvSet("demo_last_run_at", String(finishedAt));
       if (result.status === 200) {
-        db.insertDemoRun({ at: finishedAt, invoiceId: result.invoiceId ?? null, status: "ok" });
+        await db.insertDemoRun({ at: finishedAt, invoiceId: result.invoiceId ?? null, status: "ok" });
         return Response.json({
           ok: true,
           status: result.status,
@@ -171,7 +187,7 @@ export async function POST(request: Request): Promise<Response> {
           body: result.body,
         });
       }
-      db.insertDemoRun({
+      await db.insertDemoRun({
         at: finishedAt,
         invoiceId: result.invoiceId ?? null,
         status: "failed",
@@ -208,8 +224,8 @@ export async function POST(request: Request): Promise<Response> {
         });
         if (retry.served) {
           const doneAt = unixNow();
-          db.kvSet("demo_last_run_at", String(doneAt));
-          db.insertDemoRun({ at: doneAt, invoiceId, status: "ok" });
+          await db.kvSet("demo_last_run_at", String(doneAt));
+          await db.insertDemoRun({ at: doneAt, invoiceId, status: "ok" });
           return Response.json({
             ok: true,
             recovered: true,
@@ -226,10 +242,10 @@ export async function POST(request: Request): Promise<Response> {
       }
 
       const finishedAt = unixNow();
-      db.kvSet("demo_last_run_at", String(finishedAt));
+      await db.kvSet("demo_last_run_at", String(finishedAt));
       const pending = timedOut && Boolean(invoiceId);
       const recordError = (retry?.message ?? message).slice(0, 300);
-      db.insertDemoRun({
+      await db.insertDemoRun({
         at: finishedAt,
         invoiceId,
         status: pending ? "pending" : "failed",
@@ -275,6 +291,6 @@ export async function POST(request: Request): Promise<Response> {
       );
     }
   } finally {
-    setDemoRunning(false);
+    await lock.release().catch(() => {});
   }
 }

@@ -9,7 +9,7 @@ export async function GET(
   { params }: { params: Promise<{ invoiceId: string }> },
 ): Promise<Response> {
   const { invoiceId } = await params;
-  const invoice = getInvoiceDb().getInvoice(invoiceId.toLowerCase());
+  const invoice = await getInvoiceDb().getInvoice(invoiceId.toLowerCase());
   if (!invoice) {
     return Response.json({ error: "Receipt not found." }, { status: 404 });
   }

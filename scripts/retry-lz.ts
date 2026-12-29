@@ -158,15 +158,17 @@ function localDbPath(): string {
 }
 
 /** Look up a local seller DB invoice (lzGuid or baseTx). Returns null when the DB or row is missing. */
-function findLocalInvoice(invoiceId: string): { lzGuid: string | null; baseTx: string | null } | null {
+async function findLocalInvoice(
+  invoiceId: string,
+): Promise<{ lzGuid: string | null; baseTx: string | null } | null> {
   const dbPath = localDbPath();
   if (!existsSync(dbPath)) return null;
   const db = openInvoiceDb(dbPath);
   try {
-    const invoice = db.getInvoice(invoiceId) ?? db.getInvoice(invoiceId.toLowerCase());
+    const invoice = (await db.getInvoice(invoiceId)) ?? (await db.getInvoice(invoiceId.toLowerCase()));
     return invoice ? { lzGuid: invoice.lzGuid, baseTx: invoice.baseTx } : null;
   } finally {
-    db.close();
+    await db.close();
   }
 }
 
@@ -542,7 +544,7 @@ async function main(): Promise<void> {
     targetLabel = `Arb tx ${txHash}`;
   } else {
     const invoiceId = normalizeInvoiceId(invoiceArg as string);
-    const row = findLocalInvoice(invoiceId);
+    const row = await findLocalInvoice(invoiceId);
     if (!row) {
       throw new Error(
         `Invoice ${invoiceId} is not in the local seller DB (${localDbPath()}). Pass --tx <arbitrumTxHash> instead, or run with DATA_DIR pointing at that seller DB.`,
