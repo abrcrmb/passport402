@@ -123,7 +123,7 @@ Accensa runs a public copy of the example seller, separate from the Passport 402
 
 - `passport` payment at 09:43:37–09:44:09 UTC (shared demo agent): HTTP `200`, invoice `0x35877324…`, Arb tx `0x30d61e4d…`, LayerZero GUID `0xa0c10b52…` (`DELIVERED / SUCCEEDED`), Stellar tx `87e3fb0c…`, 29 s from invoice creation to served.
 - `exact` payment at 09:44:21–09:44:27 UTC (buyer `GAIES…`): HTTP `200`, Stellar tx `5020ae84…`, 6 s, no Arbitrum tx.
-- Accensa seller USDC `0 -> 0.50`.
+- Accensa seller USDC `0 -> 0.50` after the first two calls; a second `exact` payment at 10:17:01 UTC (Stellar tx `f1ee0eba…`, ledger `6485872`, 0.25 USDC) took it to `0.75`.
 
 Limits: the repo and seller key are separate from this project, and the org admin (`wagmiiii`) gave permission to set it up. It runs in a separate Railway project in the same Railway workspace as the demo, and the payers were project-controlled accounts (shared demo agent and owner-2 buyer), not an unrelated third-party customer. Treat it as an external-org seller example, not a fully independent merchant or an unrelated user.
 
