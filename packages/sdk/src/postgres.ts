@@ -5,7 +5,9 @@
  */
 import { Pool, type QueryResultRow } from "pg";
 import {
-  DEFAULT_LOCK_TTL_SECONDS,
+  INVOICE_STATUSES,
+  PATCH_COLUMNS,
+  lockValues,
   type DatabaseLock,
   type InvoiceDatabase,
   type LockOptions,
@@ -74,30 +76,6 @@ interface InvoiceRow {
   served_payload: string | null;
 }
 
-const PATCH_COLUMNS: Record<keyof InvoicePatch, string> = {
-  resource: "resource",
-  seller: "seller",
-  price6: "price6",
-  price7: "price7",
-  status: "status",
-  createdAt: "created_at",
-  proofAt: "proof_at",
-  paidAt: "paid_at",
-  servedAt: "served_at",
-  baseTx: "base_tx",
-  lzGuid: "lz_guid",
-  stellarTx: "stellar_tx",
-  servedPayload: "served_payload",
-};
-
-const INVOICE_STATUSES: readonly InvoiceStatus[] = [
-  "challenged",
-  "proof_received",
-  "paid",
-  "served",
-  "failed",
-];
-
 function numberOrNull(value: string | number | null): number | null {
   return value === null ? null : Number(value);
 }
@@ -119,27 +97,6 @@ function rowToInvoice(row: InvoiceRow): Invoice {
     stellarTx: row.stellar_tx,
     servedPayload: row.served_payload,
   };
-}
-
-function lockValues(name: string, options: LockOptions = {}): { name: string; token: string; now: number; expiresAt: number } {
-  if (!name.trim()) throw new Error("Lock name must not be empty.");
-  const now = options.now ?? Math.floor(Date.now() / 1000);
-  const ttlSeconds = options.ttlSeconds ?? DEFAULT_LOCK_TTL_SECONDS;
-  if (!Number.isFinite(now) || !Number.isFinite(ttlSeconds) || ttlSeconds <= 0) {
-    throw new Error("Lock ttlSeconds must be a positive number.");
-  }
-  return {
-    name,
-    token: randomToken(),
-    now: Math.floor(now),
-    expiresAt: Math.floor(now) + Math.floor(ttlSeconds),
-  };
-}
-
-function randomToken(): string {
-  const bytes = new Uint8Array(16);
-  globalThis.crypto.getRandomValues(bytes);
-  return Array.from(bytes, (byte) => byte.toString(16).padStart(2, "0")).join("");
 }
 
 export class PostgresInvoiceDatabase implements InvoiceDatabase {

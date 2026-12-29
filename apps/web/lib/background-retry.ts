@@ -22,7 +22,8 @@ export const BACKGROUND_RETRY_MAX_ATTEMPTS = 5;
 export const BACKGROUND_RETRY_MAX_PER_SWEEP = 2;
 export const BACKGROUND_RETRY_MIN_SPACING_SECONDS = 45;
 export const BACKGROUND_RETRY_LOCK_NAME = "background_retry";
-export const BACKGROUND_RETRY_LOCK_TTL_SECONDS = 120;
+/** Covers two worst-case invoice retries (verification, send, paid wait, serve) plus the guard. */
+export const BACKGROUND_RETRY_LOCK_TTL_SECONDS = 300;
 const BACKGROUND_RETRY_INITIAL_DELAY_MS = 15_000;
 const STATE_KEY_PREFIX = "bg_retry:";
 export const BACKGROUND_RETRY_STATUS_KEY = "bg_retry_status";

@@ -268,6 +268,24 @@ describe("Postgres invoice store", () => {
     expect(await db.isLockHeld("demo_run", 1_065)).toBe(false);
     await expect(db.acquireLock("", { now: 1_065 })).rejects.toThrow(/empty/i);
     await expect(db.acquireLock("x", { now: 1_065, ttlSeconds: -1 })).rejects.toThrow(/positive/i);
+    await expect(db.acquireLock("x", { now: 1_065, ttlSeconds: Number.NaN })).rejects.toThrow(/positive/i);
+    await expect(db.acquireLock("x", { now: Number.NaN, ttlSeconds: 10 })).rejects.toThrow(/finite/i);
+    await db.close();
+  });
+
+  it("rounds a positive fractional TTL up to one second", async () => {
+    const { db } = setup();
+    const lock = await db.acquireLock("fractional", { now: 2_000, ttlSeconds: 0.25 });
+    expect(lock?.expiresAt).toBe(2_001);
+    expect(await db.isLockHeld("fractional", 2_000)).toBe(true);
+    expect(await db.acquireLock("fractional", { now: 2_000, ttlSeconds: 10 })).toBeNull();
+    expect(await db.isLockHeld("fractional", 2_001)).toBe(false);
+    const next = await db.acquireLock("fractional", { now: 2_001, ttlSeconds: 10 });
+    expect(next).not.toBeNull();
+    await lock?.release();
+    expect(await db.isLockHeld("fractional", 2_001)).toBe(true);
+    await next?.release();
+    expect(await db.isLockHeld("fractional", 2_001)).toBe(false);
     await db.close();
   });
 

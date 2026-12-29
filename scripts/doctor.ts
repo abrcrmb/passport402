@@ -569,7 +569,7 @@ async function localDoctor(): Promise<void> {
       const got = await db.kvGet(key);
       if (got !== value) throw new Error(`read back ${String(got)}, expected ${value}`);
     } finally {
-      db.close();
+      await db.close();
     }
     record("OK", "SQLite", `write/read ok at ${dbPath}`);
   } catch (error) {

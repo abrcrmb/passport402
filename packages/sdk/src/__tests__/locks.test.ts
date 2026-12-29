@@ -51,6 +51,24 @@ describe("SQLite database locks", () => {
     expect(await db.isLockHeld("other", 3_000)).toBe(false);
     await expect(db.acquireLock("", { now: 3_000 })).rejects.toThrow(/empty/i);
     await expect(db.acquireLock("x", { now: 3_000, ttlSeconds: 0 })).rejects.toThrow(/positive/i);
+    await expect(db.acquireLock("x", { now: 3_000, ttlSeconds: Number.NaN })).rejects.toThrow(/positive/i);
+    await expect(db.acquireLock("x", { now: Number.NaN, ttlSeconds: 10 })).rejects.toThrow(/finite/i);
+    await db.close();
+  });
+
+  it("rounds a positive fractional TTL up to one second", async () => {
+    const db = openInvoiceDb(":memory:");
+    const lock = await db.acquireLock("fractional", { now: 4_000, ttlSeconds: 0.25 });
+    expect(lock?.expiresAt).toBe(4_001);
+    expect(await db.isLockHeld("fractional", 4_000)).toBe(true);
+    expect(await db.acquireLock("fractional", { now: 4_000, ttlSeconds: 10 })).toBeNull();
+    expect(await db.isLockHeld("fractional", 4_001)).toBe(false);
+    const next = await db.acquireLock("fractional", { now: 4_001, ttlSeconds: 10 });
+    expect(next).not.toBeNull();
+    await lock?.release();
+    expect(await db.isLockHeld("fractional", 4_001)).toBe(true);
+    await next?.release();
+    expect(await db.isLockHeld("fractional", 4_001)).toBe(false);
     await db.close();
   });
 });

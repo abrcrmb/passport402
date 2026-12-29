@@ -333,6 +333,7 @@ describe("background retry sweep", () => {
       reason: "error",
       message: "RPC is down",
     });
+    expect(state.locks.has(BACKGROUND_RETRY_LOCK_NAME)).toBe(false);
     expect(summary.items[1]).toMatchObject({
       invoiceId: invoiceId(2),
       outcome: "served",

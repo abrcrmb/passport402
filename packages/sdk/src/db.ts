@@ -87,7 +87,8 @@ interface InvoiceRow {
   served_payload: string | null;
 }
 
-const PATCH_COLUMNS: Record<keyof InvoicePatch, string> = {
+/** Column names shared by the SQLite and Postgres invoice stores. */
+export const PATCH_COLUMNS: Record<keyof InvoicePatch, string> = {
   resource: "resource",
   seller: "seller",
   price6: "price6",
@@ -103,7 +104,7 @@ const PATCH_COLUMNS: Record<keyof InvoicePatch, string> = {
   servedPayload: "served_payload",
 };
 
-const INVOICE_STATUSES: readonly InvoiceStatus[] = [
+export const INVOICE_STATUSES: readonly InvoiceStatus[] = [
   "challenged",
   "proof_received",
   "paid",
@@ -150,18 +151,26 @@ export interface InvoiceDatabase extends InvoiceStore {
   close(): void | Promise<void>;
 }
 
-function lockValues(name: string, options: LockOptions = {}): { name: string; token: string; now: number; expiresAt: number } {
+/** Build one lease record. Shared by SQLite and Postgres so expiry rules match. */
+export function lockValues(
+  name: string,
+  options: LockOptions = {},
+): { name: string; token: string; now: number; expiresAt: number } {
   if (!name.trim()) throw new Error("Lock name must not be empty.");
   const now = options.now ?? Math.floor(Date.now() / 1000);
   const ttlSeconds = options.ttlSeconds ?? DEFAULT_LOCK_TTL_SECONDS;
-  if (!Number.isFinite(now) || !Number.isFinite(ttlSeconds) || ttlSeconds <= 0) {
+  if (!Number.isFinite(now)) throw new Error("Lock now must be a finite number of seconds.");
+  if (!Number.isFinite(ttlSeconds) || ttlSeconds <= 0) {
     throw new Error("Lock ttlSeconds must be a positive number.");
   }
+  // A positive sub-second TTL must still last at least one second; flooring it
+  // would create a lease that is already expired when acquireLock returns.
+  const ttl = Math.max(1, Math.ceil(ttlSeconds));
   return {
     name,
     token: randomBytes(16).toString("hex"),
     now: Math.floor(now),
-    expiresAt: Math.floor(now) + Math.floor(ttlSeconds),
+    expiresAt: Math.floor(now) + ttl,
   };
 }
 
