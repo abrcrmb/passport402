@@ -72,6 +72,7 @@ contract PassportRouterTest is Test {
         assertEq(recordedPayer, agent);
         assertEq(recordedAmount, AMOUNT6);
         assertFalse(recordedRefunded);
+        assertEq(router.paidAt(INV1), block.timestamp);
         assertEq(usdc.balanceOf(agent), AGENT_BALANCE - AMOUNT6);
         assertEq(usdc.balanceOf(address(router)), AMOUNT6);
         assertEq(router.usdcCollected(), AMOUNT6);
@@ -395,6 +396,8 @@ contract PassportRouterTest is Test {
         vm.prank(agent);
         router.pay(INV1, SELLER, AMOUNT6);
         assertEq(router.usdcCollected(), AMOUNT6);
+        uint64 availableAt = uint64(block.timestamp) + router.REFUND_DELAY();
+        vm.warp(availableAt);
 
         vm.expectEmit(true, true, false, true, address(router));
         emit PassportRouter.InvoiceRefunded(INV1, agent, AMOUNT6);
@@ -410,6 +413,24 @@ contract PassportRouterTest is Test {
 
         vm.expectRevert(PassportRouter.NoPayment.selector);
         router.refund(INV2);
+    }
+
+    function test_refundRevertsBeforeDelay() public {
+        vm.prank(agent);
+        router.pay(INV1, SELLER, AMOUNT6);
+        uint64 availableAt = uint64(block.timestamp) + router.REFUND_DELAY();
+
+        vm.expectRevert(abi.encodeWithSelector(PassportRouter.RefundTooEarly.selector, availableAt));
+        router.refund(INV1);
+        assertEq(router.usdcCollected(), AMOUNT6);
+
+        vm.warp(availableAt - 1);
+        vm.expectRevert(abi.encodeWithSelector(PassportRouter.RefundTooEarly.selector, availableAt));
+        router.refund(INV1);
+
+        vm.warp(availableAt);
+        router.refund(INV1);
+        assertEq(usdc.balanceOf(agent), AGENT_BALANCE);
     }
 
     function test_refundNonOwnerReverts() public {

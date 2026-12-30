@@ -17,6 +17,9 @@ contract PassportRouter is ReentrancyGuard {
     uint8 public constant USDC_DECIMALS = 6;
     uint256 public constant MAX_SELLER_LEN = 64;
     uint8 public constant MESSAGE_VERSION = 1;
+    /// @notice Minimum wait after `pay` before the owner can refund. This gives
+    /// a late LayerZero settlement time to arrive before a refund races it.
+    uint64 public constant REFUND_DELAY = 1 days;
 
     /// @notice One payment record per invoice. Used by `refund` to return an
     /// undelivered payment to the exact payer and amount that paid it.
@@ -34,6 +37,8 @@ contract PassportRouter is ReentrancyGuard {
     bytes public options;
     mapping(bytes32 => bool) public used;
     mapping(bytes32 => PaymentRecord) public payments;
+    /// @notice Pay time for each invoice, used by the refund timeout rule.
+    mapping(bytes32 => uint64) public paidAt;
     bool public paused;
 
     event InvoicePaid(
@@ -64,6 +69,7 @@ contract PassportRouter is ReentrancyGuard {
     error ZeroAddress();
     error NoPayment();
     error AlreadyRefunded();
+    error RefundTooEarly(uint64 availableAt);
 
     modifier onlyOwner() {
         if (msg.sender != owner) revert NotOwner();
@@ -115,6 +121,7 @@ contract PassportRouter is ReentrancyGuard {
 
         used[invoiceId] = true;
         payments[invoiceId] = PaymentRecord({payer: msg.sender, amount6: amount6, refunded: false});
+        paidAt[invoiceId] = uint64(block.timestamp);
 
         IERC20(usdc).safeTransferFrom(msg.sender, address(this), uint256(amount6));
 
@@ -155,14 +162,18 @@ contract PassportRouter is ReentrancyGuard {
 
     /// @notice Return one undelivered payment to the payer that made it.
     /// Owner only (the owner is the 2-of-2 PassportOwnerMultisig in the live
-    /// deployment). The operator must check Stellar `is_paid(invoiceId)` is
-    /// false and the LayerZero message cannot settle before calling this.
+    /// deployment). A refund is allowed only after REFUND_DELAY has passed
+    /// since `pay`, so a late LayerZero settlement can arrive first. The
+    /// operator must still check Stellar `is_paid(invoiceId)` is false and the
+    /// LayerZero message cannot settle before calling this.
     /// The payer and amount come from the on-chain payment record, so a refund
     /// can never be redirected to another address or exceed what was paid.
     function refund(bytes32 invoiceId) external onlyOwner nonReentrant {
         PaymentRecord memory record = payments[invoiceId];
         if (record.payer == address(0)) revert NoPayment();
         if (record.refunded) revert AlreadyRefunded();
+        uint64 availableAt = paidAt[invoiceId] + REFUND_DELAY;
+        if (block.timestamp < availableAt) revert RefundTooEarly(availableAt);
 
         payments[invoiceId].refunded = true;
         IERC20(usdc).safeTransfer(record.payer, uint256(record.amount6));
