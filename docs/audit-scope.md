@@ -4,7 +4,7 @@ Status: prepared for an independent security review. No external audit has been 
 
 This document defines what to audit, where the code is, which test commands to run and what the current limits are. It covers the EVM router, the EVM multisig, the Soroban settlement and timelock, and the seller code (SDK, web seller routes and helpers).
 
-Audit target: repository `https://github.com/abrcrmb/passport402`, branch `main`. Pin the review to the exact commit recorded in the engagement (`git rev-parse HEAD`) after the source-only changes below are committed. The source-only items must be in that pinned commit for this scope to apply.
+Audit target: repository `https://github.com/abrcrmb/passport402`, branch `main`, commit `23d31c897e8b8612d5b65967769cbe125924cdbf` (2026-12-30). This commit includes the source-only changes listed below. Record any later diff you want reviewed.
 
 Testnet only. This code is not ready for mainnet and holds no real funds.
 
