@@ -61,6 +61,18 @@ interface Health {
     dailyMaxAttempts: number;
     day: string;
   };
+  x402Facilitator: {
+    endpoints: {
+      url: string;
+      role: "primary" | "fallback";
+      circuit: "closed" | "open" | "half_open";
+      healthy: boolean | null;
+      consecutiveFailures: number;
+      lastCheckedAtMs: number | null;
+      openUntilMs: number | null;
+      lastError: string | null;
+    }[];
+  };
   backgroundRetry: {
     enabled: boolean;
     configured: boolean;
@@ -230,6 +242,24 @@ export default function DashboardClient() {
   }
 
   const health = state?.health;
+  const x402Endpoints = health?.x402Facilitator?.endpoints ?? [];
+  const x402CircuitOpen = x402Endpoints.some((endpoint) => endpoint.circuit === "open");
+  const x402Unhealthy = x402Endpoints.some((endpoint) => endpoint.healthy === false);
+  const x402AllHealthy =
+    x402Endpoints.length > 0 &&
+    x402Endpoints.every((endpoint) => endpoint.healthy === true && endpoint.circuit === "closed");
+  const x402Summary = x402Endpoints
+    .map(
+      (endpoint) =>
+        `${endpoint.role} ${endpoint.circuit}${
+          endpoint.healthy === true
+            ? ", healthy"
+            : endpoint.healthy === false
+              ? `, ${endpoint.consecutiveFailures} failure${endpoint.consecutiveFailures === 1 ? "" : "s"}`
+              : ", unchecked"
+        }`,
+    )
+    .join(" · ");
   const demo = state?.demo;
   const busy = running || Boolean(demo?.running);
   const cooldown = busy ? 0 : Math.max(localCooldown, demo?.cooldownSeconds ?? 0);
@@ -534,6 +564,44 @@ export default function DashboardClient() {
                 {health
                   ? health.retryGuard.message ??
                     `Max fee ${health.retryGuard.maxFeeXlm} XLM per retry, reserve ${health.retryGuard.reserveXlm} XLM, daily cap ${health.retryGuard.dailySpendXlm} XLM. ${health.retryGuard.attempts} of ${health.retryGuard.dailyMaxAttempts} attempts used (${health.retryGuard.day} UTC).`
+                  : "—"}
+              </span>
+            </article>
+            <article className="health-card">
+              <span className="k">
+                x402 facilitators
+                <span
+                  className={`status-tag ${
+                    health
+                      ? x402CircuitOpen || x402Unhealthy
+                        ? "bad"
+                        : x402AllHealthy
+                          ? "ok"
+                          : ""
+                      : ""
+                  }`}
+                >
+                  {health
+                    ? x402CircuitOpen
+                      ? "Open"
+                      : x402Unhealthy
+                        ? "Check"
+                        : x402AllHealthy
+                          ? "OK"
+                          : "Idle"
+                    : "…"}
+                </span>
+              </span>
+              <span className="v">
+                {health
+                  ? x402Endpoints.length === 1
+                    ? "1 provider"
+                    : `${x402Endpoints.length} providers`
+                  : "—"}
+              </span>
+              <span className="sub">
+                {health
+                  ? x402Summary || "No facilitator configured."
                   : "—"}
               </span>
             </article>

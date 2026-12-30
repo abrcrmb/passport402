@@ -21,6 +21,7 @@ import { getRetryBudgetSnapshot, getRetryGuardConfig } from "./retry-guard";
 import { createKmsEvmAccount } from "@passport402/sdk/kms";
 import { resolveRetryExecutorSigner } from "./retry-executor";
 import { readXlmBalance } from "./stellar-balance";
+import { readX402FacilitatorHealth, type X402FacilitatorHealthState } from "./x402";
 
 export interface Health {
   ok: boolean;
@@ -63,6 +64,7 @@ export interface Health {
     dailyMaxAttempts: number;
     day: string;
   };
+  x402Facilitator: X402FacilitatorHealthState;
   backgroundRetry: {
     enabled: boolean;
     configured: boolean;
@@ -217,6 +219,12 @@ export async function getHealth(): Promise<Health> {
     dailyMaxAttempts: retryGuardSnapshot?.dailyMaxAttempts ?? guardConfig.dailyMaxAttempts,
     day: retryGuardSnapshot?.day ?? new Date().toISOString().slice(0, 10),
   };
+  let x402Facilitator: X402FacilitatorHealthState = { endpoints: [] };
+  try {
+    x402Facilitator = readX402FacilitatorHealth();
+  } catch (error) {
+    errors.push(`x402Facilitator: ${error instanceof Error ? error.message : String(error)}`);
+  }
   const bgStatus = await readBackgroundRetryStatus();
   const backgroundRetry = {
     enabled: bgStatus.enabled,
@@ -267,6 +275,7 @@ export async function getHealth(): Promise<Health> {
       error: retryError,
     },
     retryGuard,
+    x402Facilitator,
     backgroundRetry,
     checks: { ethFloatOk, vaultOk, peersOk, agentFundsOk },
     errors,

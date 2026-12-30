@@ -4,6 +4,7 @@ import { getInvoiceDb } from "@/lib/db";
 import { getDeployment } from "@/lib/chain";
 import { getLatestLedger } from "@/lib/horizon";
 import { publicUrl } from "@/lib/env";
+import { getX402FacilitatorPool } from "@/lib/x402";
 
 export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
@@ -25,6 +26,7 @@ const handler = withPassport(
     store: getInvoiceDb(),
     chain,
     publicUrl: publicUrl() || undefined,
+    x402FacilitatorPool: getX402FacilitatorPool(),
   },
 );
 
