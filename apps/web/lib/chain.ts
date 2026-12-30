@@ -17,6 +17,7 @@ import {
 import { formatUnits, isoTime, unixNow } from "./format";
 import { links } from "./links";
 import { readBackgroundRetryStatus } from "./background-retry";
+import { readMissedFillStatus, type MissedFillStatus } from "./missed-fill-monitor";
 import { getRetryBudgetSnapshot, getRetryGuardConfig } from "./retry-guard";
 import { createKmsEvmAccount } from "@passport402/sdk/kms";
 import { resolveRetryExecutorSigner } from "./retry-executor";
@@ -65,6 +66,7 @@ export interface Health {
     day: string;
   };
   x402Facilitator: X402FacilitatorHealthState;
+  missedFillMonitor: MissedFillStatus;
   backgroundRetry: {
     enabled: boolean;
     configured: boolean;
@@ -225,6 +227,7 @@ export async function getHealth(): Promise<Health> {
   } catch (error) {
     errors.push(`x402Facilitator: ${error instanceof Error ? error.message : String(error)}`);
   }
+  const missedFillMonitor = await readMissedFillStatus();
   const bgStatus = await readBackgroundRetryStatus();
   const backgroundRetry = {
     enabled: bgStatus.enabled,
@@ -276,6 +279,7 @@ export async function getHealth(): Promise<Health> {
     },
     retryGuard,
     x402Facilitator,
+    missedFillMonitor,
     backgroundRetry,
     checks: { ethFloatOk, vaultOk, peersOk, agentFundsOk },
     errors,
