@@ -10,7 +10,7 @@ import {ILayerZeroEndpointV2} from "./interfaces/ILayerZeroEndpointV2.sol";
 /// @notice Payment desk on Arbitrum Sepolia for Passport 402.
 /// It pulls the agent's USDC, marks the invoice used, and sends one LayerZero
 /// message to the Stellar settlement contract. The LayerZero fee comes from
-/// the router's ETH float.
+/// `msg.value` when the caller sends ETH, otherwise from the router's ETH float.
 contract PassportRouter is ReentrancyGuard {
     using SafeERC20 for IERC20;
 
@@ -70,6 +70,8 @@ contract PassportRouter is ReentrancyGuard {
     error NoPayment();
     error AlreadyRefunded();
     error RefundTooEarly(uint64 availableAt);
+    error InsufficientLayerZeroFee(uint256 provided, uint256 required);
+    error ZeroFee();
 
     modifier onlyOwner() {
         if (msg.sender != owner) revert NotOwner();
@@ -104,9 +106,11 @@ contract PassportRouter is ReentrancyGuard {
         emit GasFunded(msg.sender, msg.value);
     }
 
-    /// @notice Pay one invoice. The agent passes only the invoice, the Stellar
-    /// seller (StrKey string) and the USDC amount in 6 decimals.
-    function pay(bytes32 invoiceId, string calldata stellarSeller, uint64 amount6) external nonReentrant {
+    /// @notice Pay one invoice. The agent passes the invoice, the Stellar
+    /// seller (StrKey string) and the USDC amount in 6 decimals. Send the
+    /// LayerZero fee in `msg.value` to pay it from the caller; send zero to use
+    /// the router ETH float. Excess ETH is refunded to the caller.
+    function pay(bytes32 invoiceId, string calldata stellarSeller, uint64 amount6) external payable nonReentrant {
         if (paused) revert Paused();
         if (invoiceId == bytes32(0)) revert ZeroInvoice();
         if (used[invoiceId]) revert InvoiceUsed();
@@ -131,7 +135,19 @@ contract PassportRouter is ReentrancyGuard {
         });
 
         ILayerZeroEndpointV2.MessagingFee memory fee = ILayerZeroEndpointV2(endpoint).quote(p, address(this));
-        if (address(this).balance < fee.nativeFee) revert LowGasFloat();
+        if (fee.nativeFee == 0) revert ZeroFee();
+        if (msg.value > 0) {
+            // Caller-funded path: any ETH sent must cover the full quoted fee.
+            if (msg.value < fee.nativeFee) revert InsufficientLayerZeroFee(msg.value, fee.nativeFee);
+            uint256 excess = msg.value - fee.nativeFee;
+            if (excess > 0) {
+                (bool refunded,) = payable(msg.sender).call{value: excess}("");
+                if (!refunded) revert TransferFailed();
+            }
+        } else {
+            // Float-funded path: only used when the caller sends no ETH.
+            if (address(this).balance < fee.nativeFee) revert LowGasFloat();
+        }
 
         ILayerZeroEndpointV2.MessagingReceipt memory receipt =
             ILayerZeroEndpointV2(endpoint).send{value: fee.nativeFee}(p, payable(address(this)));

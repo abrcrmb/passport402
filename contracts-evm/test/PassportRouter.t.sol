@@ -274,6 +274,97 @@ contract PassportRouterTest is Test {
         assertEq(router.ethFloat(), routerBefore - FEE + refund);
     }
 
+    function test_pay_buyerPaysFeeAndExcessIsRefunded() public {
+        vm.deal(agent, 0.01 ether);
+        uint256 floatBefore = router.ethFloat();
+        uint256 agentBefore = agent.balance;
+
+        vm.prank(agent);
+        router.pay{value: FEE + 12_345}(INV1, SELLER, AMOUNT6);
+
+        assertEq(router.ethFloat(), floatBefore);
+        assertEq(agent.balance, agentBefore - FEE);
+        assertEq(endpoint.lastValue(), FEE);
+        assertEq(endpoint.sendCount(), 1);
+        assertEq(router.usdcCollected(), AMOUNT6);
+        assertTrue(router.used(INV1));
+    }
+
+    function test_pay_buyerCanPayFeeWhenFloatIsEmpty() public {
+        PassportRouter poor =
+            new PassportRouter(address(this), address(endpoint), address(usdc), STELLAR_EID, STELLAR_PEER, OPTIONS);
+        vm.deal(agent, 0.01 ether);
+        vm.prank(agent);
+        usdc.approve(address(poor), type(uint256).max);
+
+        vm.prank(agent);
+        poor.pay{value: FEE}(INV1, SELLER, AMOUNT6);
+
+        assertEq(poor.ethFloat(), 0);
+        assertEq(poor.usdcCollected(), AMOUNT6);
+        assertTrue(poor.used(INV1));
+        assertEq(endpoint.sendCount(), 1);
+    }
+
+    function test_pay_buyerFeeRefundWithEndpointRefund() public {
+        uint256 endpointRefund = FEE / 2;
+        endpoint.setRefundAmount(endpointRefund);
+        vm.deal(agent, 0.01 ether);
+        uint256 floatBefore = router.ethFloat();
+        uint256 agentBefore = agent.balance;
+
+        vm.prank(agent);
+        router.pay{value: FEE + 777}(INV1, SELLER, AMOUNT6);
+
+        // Buyer gets the excess back now; the endpoint refund goes to the router.
+        assertEq(agent.balance, agentBefore - FEE);
+        assertEq(router.ethFloat(), floatBefore + endpointRefund);
+        assertEq(endpoint.lastValue(), FEE);
+        assertTrue(router.used(INV1));
+    }
+
+    function test_pay_revertsWhenFeeValueIsTooLow() public {
+        vm.deal(agent, 0.01 ether);
+
+        vm.expectRevert(abi.encodeWithSelector(PassportRouter.InsufficientLayerZeroFee.selector, FEE - 1, FEE));
+        vm.prank(agent);
+        router.pay{value: FEE - 1}(INV1, SELLER, AMOUNT6);
+
+        assertFalse(router.used(INV1));
+        assertEq(usdc.balanceOf(agent), AGENT_BALANCE);
+        assertEq(endpoint.sendCount(), 0);
+    }
+
+    function test_pay_oneWeiDoesNotSkipFloatCheck() public {
+        vm.deal(agent, 1);
+        uint256 floatBefore = router.ethFloat();
+
+        vm.expectRevert(abi.encodeWithSelector(PassportRouter.InsufficientLayerZeroFee.selector, 1, FEE));
+        vm.prank(agent);
+        router.pay{value: 1}(INV1, SELLER, AMOUNT6);
+
+        assertFalse(router.used(INV1));
+        assertEq(router.ethFloat(), floatBefore);
+        assertEq(endpoint.sendCount(), 0);
+    }
+
+    function test_pay_rejectsZeroQuotedFee() public {
+        endpoint.setNativeFee(0);
+        vm.deal(agent, 1);
+
+        vm.expectRevert(PassportRouter.ZeroFee.selector);
+        vm.prank(agent);
+        router.pay(INV1, SELLER, AMOUNT6);
+
+        vm.expectRevert(PassportRouter.ZeroFee.selector);
+        vm.prank(agent);
+        router.pay{value: 1}(INV1, SELLER, AMOUNT6);
+
+        assertFalse(router.used(INV1));
+        assertEq(endpoint.sendCount(), 0);
+        assertEq(usdc.balanceOf(agent), AGENT_BALANCE);
+    }
+
     // 6. quotePay returns the endpoint fee.
     function test_quotePay_matchesEndpointFee() public {
         assertEq(router.quotePay(INV1, SELLER, AMOUNT6), FEE);
