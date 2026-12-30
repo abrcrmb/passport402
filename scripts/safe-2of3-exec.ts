@@ -30,7 +30,7 @@ import {
   deriveAddress,
   hasFlag,
   loadEnv,
-  parseJson,
+  parseAddressArray,
   readDeployment,
   redactSecrets,
   requireTestnetDeployment,
@@ -100,10 +100,9 @@ function main(): void {
     throw new Error("Safe signer keys must derive distinct owner addresses.");
   }
 
-  const ownersRaw = parseJson(
+  const owners = parseAddressArray(
     cast(["call", safe, "getOwners()(address[])", "--rpc-url", rpcUrl, "--json"]),
   );
-  const owners = Array.isArray(ownersRaw) ? ownersRaw.map(String) : [];
   const ownerSet = new Set(owners.map((owner) => owner.toLowerCase()));
   const eligible = signers
     .filter((signer) => ownerSet.has(signer.address.toLowerCase()))

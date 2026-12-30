@@ -27,7 +27,7 @@ import {
   hasFlag,
   loadEnv,
   loadSafeBytecode,
-  parseJson,
+  parseAddressArray,
   readDeployment,
   redactSecrets,
   requireEnv,
@@ -133,10 +133,9 @@ function main(): void {
   if (onchainThreshold !== String(threshold)) {
     throw new Error(`Safe threshold verification failed: ${onchainThreshold}.`);
   }
-  const onchainOwnersRaw = parseJson(
+  const onchainOwners = parseAddressArray(
     cast(["call", safe, "getOwners()(address[])", "--rpc-url", rpcUrl, "--json"]),
   );
-  const onchainOwners = Array.isArray(onchainOwnersRaw) ? onchainOwnersRaw.map(String) : [];
   const expectedSet = new Set(owners.map((owner) => owner.toLowerCase()));
   const actualSet = new Set(onchainOwners.map((owner) => owner.toLowerCase()));
   if (

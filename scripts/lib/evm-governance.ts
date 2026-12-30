@@ -138,6 +138,16 @@ export function parseJson(output: string): unknown {
   }
 }
 
+export function parseAddressArray(output: string): string[] {
+  const parsed = parseJson(output);
+  let values: unknown = parsed;
+  // cast call --json wraps return values in an array; unwrap a single array result.
+  if (Array.isArray(values) && values.length === 1 && Array.isArray(values[0])) {
+    values = values[0];
+  }
+  return Array.isArray(values) ? values.map(String) : [];
+}
+
 export function assertChainId(rpcUrl: string, expectedChainId: number): void {
   const actual = Number(cast(["chain-id", "--rpc-url", rpcUrl]).trim());
   if (actual !== expectedChainId) {
