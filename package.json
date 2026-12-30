@@ -40,6 +40,7 @@
     "demo": "tsx scripts/demo.ts",
     "build": "npm run build -w web",
     "test": "vitest run",
+    "test:postgres": "node -e \"if (!process.env.TEST_DATABASE_URL) { console.error('TEST_DATABASE_URL is not set'); process.exit(1); }\" && vitest run packages/sdk/src/__tests__/postgres.integration.test.ts",
     "typecheck": "npm run typecheck -w @passport402/sdk && npm run typecheck -w web"
   },
   "devDependencies": {
