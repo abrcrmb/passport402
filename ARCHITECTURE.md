@@ -38,7 +38,7 @@ Passport 402 moves the payment step of one x402 API call from an EVM chain (Arbi
 | Runtime | Node.js | `22.12+` |
 | App | Next.js (App Router) + React + TypeScript | One app: dashboard + seller API + receipt + demo |
 | Styles | Tailwind CSS | Utility classes only |
-| Index / state | SQLite via `better-sqlite3` | Single file `data/passport.db`; WAL mode |
+| Index / state | SQLite via Node's built-in `node:sqlite`, or Postgres via `pg` when `DATABASE_URL` is set | SQLite defaults to `data/passport.db`; Postgres creates its tables on first use |
 | Validation | `zod` | Env, API input, payload checks |
 | Tests | `forge test`, `cargo test`, `vitest` | CI on GitHub Actions |
 | x402 | x402 v2 HTTP shape (headers + base64 JSON), custom scheme `passport` | Confirm field names in spike S4 |
@@ -60,7 +60,7 @@ Pinned versions are non-negotiable. Do not upgrade dependencies.
   Agent / passport-fetch --------->|  withPassport(handler) -> 402 / 202 / 200    |
                                    |  /api/passport/receipt/[invoiceId]           |
                                    +---------+----------------------+-------------+
-                                             | is_paid() view       | SQLite (invoices)
+                                             | is_paid() view       | SQLite / Postgres
                                              v                      v
                                    +-------------------+     +-------------------+
                                    | Stellar RPC       |     | data/passport.db  |
@@ -351,8 +351,8 @@ Routes:
 | `/api/demo/run` | route (POST) | Runs one full paid call with the server demo agent. Rate limited (1 per 20 s, daily cap). Returns `{invoiceId}` and the final result. |
 | `/api/health` | route | Short `doctor` result (JSON). |
 
-- Server-side code reads SQLite and Stellar RPC. No wallet connection is needed in the browser.
-- The demo agent key (`DEMO_AGENT_PRIVATE_KEY`) lives only in host env. Testnet only. Never exposed to the browser.
+- Server-side code reads the database (SQLite or Postgres) and Stellar RPC. No wallet connection is needed in the browser.
+- The demo agent key lives only in host env (or in AWS KMS via `DEMO_AGENT_KMS_KEY_ID`, which takes precedence over `DEMO_AGENT_PRIVATE_KEY`). Testnet only. Never exposed to the browser.
 - `NEXT_PUBLIC_*` is not used for addresses. The deployment file is imported at build time.
 
 ### 7.2 Seller middleware (`packages/sdk/src/seller.ts`)
@@ -466,7 +466,7 @@ Steps:
 // client.ts     passportFetch(url, opts) -> { status, body, invoiceId, baseTx, stellarTx, lzGuid, links }
 // evm.ts        payForInvoice({key, router, usdc, ...}) via viem; readEthFloat; readInvoiceUsed
 // stellar.ts    isPaid(invoiceId), getPayment(invoiceId), vaultBalance(), readConfig()
-// db.ts         SQLite schema + helpers (server only)
+// db.ts         SQLite schema + helpers (server only); postgres.ts is the shared Postgres store
 // types.ts      Invoice, Payment, Receipt, Deployment, Challenge
 ```
 
@@ -476,7 +476,7 @@ Rules: amounts are `bigint` in raw units; prices as decimal strings at the edge;
 
 ## 8. Data models
 
-### 8.1 SQLite (schema v1, `apps/web` + scripts)
+### 8.1 Database (SQLite schema; Postgres mirrors it plus `db_locks`)
 
 ```sql
 CREATE TABLE IF NOT EXISTS invoices (
@@ -513,6 +513,7 @@ CREATE TABLE IF NOT EXISTS kv (
 
 - Store amounts as decimal strings.
 - The DB is a cache plus the seller's invoice book. Deleting it does not lose paid funds; paid state lives on Stellar. Unserved invoices would be lost; that is acceptable on testnet (note in README).
+- The web app uses SQLite by default and switches to Postgres when `DATABASE_URL` is set (`apps/web/lib/db.ts`). The Postgres store runs `POSTGRES_SCHEMA` on first use, adds `demo_ip_runs` and `db_locks` for shared locks, and does not migrate existing SQLite rows.
 
 ### 8.2 `deployments/testnet.json`
 
@@ -557,8 +558,11 @@ CREATE TABLE IF NOT EXISTS kv (
 | `STELLAR_NETWORK` | all | no | `testnet` |
 | `DEPLOYER_PRIVATE_KEY` | scripts | **yes** | EVM deployer/owner on Arbitrum Sepolia (testnet only) |
 | `STELLAR_DEPLOY_SECRET` | scripts | **yes** | Stellar deployer/owner (testnet only) |
-| `STELLAR_RETRY_SECRET` | web (server retry) | **yes** | dedicated Stellar retry executor with limited XLM (testnet only) |
-| `DEMO_AGENT_PRIVATE_KEY` | web (demo run), scripts | **yes** | Arbitrum Sepolia agent key (testnet only) |
+| `STELLAR_RETRY_SECRET` | web (server retry) | **yes** | dedicated Stellar retry executor with limited XLM (testnet only); fallback when `STELLAR_RETRY_KMS_KEY_ID` is unset or blank |
+| `STELLAR_RETRY_KMS_KEY_ID` | web (server retry) | no | optional AWS KMS key id or ARN for the retry executor; `SIGN_VERIFY`, `ECC_NIST_EDWARDS25519`, `ED25519_SHA_512`; needs `kms:GetPublicKey` and `kms:Sign`; takes precedence over `STELLAR_RETRY_SECRET` with no fallback on KMS failure |
+| `DEMO_AGENT_PRIVATE_KEY` | web (demo run), scripts | **yes** | Arbitrum Sepolia agent key (testnet only); fallback when `DEMO_AGENT_KMS_KEY_ID` is unset or blank |
+| `DEMO_AGENT_KMS_KEY_ID` | web (demo run) | no | optional AWS KMS key id or ARN for the EVM demo agent; `SIGN_VERIFY`, `ECC_SECG_P256K1`, `ECDSA_SHA_256`; needs `kms:GetPublicKey` and `kms:Sign`; takes precedence over `DEMO_AGENT_PRIVATE_KEY` with no fallback on KMS failure |
+| `AWS_REGION` | web (KMS signers) | no | region for KMS keys; falls back to `AWS_DEFAULT_REGION`; IAM credentials come from the runtime, not `.env` |
 | `OPERATOR_STELLAR_SECRET` | scripts (`fund`, `withdraw`, `retry`) | **yes** | same as Stellar owner; testnet only |
 | `DATA_DIR` | web, scripts | no | `./data` |
 | `PORT` | web | no | `3000` |
@@ -763,8 +767,8 @@ GitHub Actions: `forge fmt --check` + `forge test`; `cargo fmt -p passport-settl
 
 ### 14.2 Hosting
 
-- One Node process with a persistent disk (Railway, Fly.io, Render, or a small VPS). **Do not use a serverless host with an ephemeral filesystem.** SQLite needs a disk, and the demo run takes 10–90 s.
-- Host env: `HOSTED_DEMO=1`, `DEMO_AGENT_PRIVATE_KEY`, `PUBLIC_URL`, `DATA_DIR`, RPC URLs. No deploy keys or owner keys on the web host except the demo agent key (Arbitrum-only, funded with small test amounts). `fundGas` / vault top-ups are done from the operator machine, not the host.
+- One Node process with a persistent disk (Railway, Fly.io, Render, or a small VPS). **Do not use a serverless host with an ephemeral filesystem.** SQLite needs a disk, and the demo run takes 10–90 s. Alternatively set `DATABASE_URL` to use a Postgres store shared between instances; the app creates its tables on first use (see README "Database: Postgres or SQLite").
+- Host env: `HOSTED_DEMO=1`, `DEMO_AGENT_PRIVATE_KEY` or `DEMO_AGENT_KMS_KEY_ID`, `PUBLIC_URL`, `DATA_DIR` (SQLite fallback) or `DATABASE_URL` (Postgres), RPC URLs. For the retry executor, set `STELLAR_RETRY_KMS_KEY_ID` or `STELLAR_RETRY_SECRET`; KMS wins when both are set and fails closed without falling back. KMS signers need `AWS_REGION` (or `AWS_DEFAULT_REGION`) and runtime IAM permissions `kms:GetPublicKey` and `kms:Sign` on each key. No deploy keys or owner keys on the web host except the demo agent key (Arbitrum-only, funded with small test amounts). `fundGas` / vault top-ups are done from the operator machine, not the host.
 - Health endpoint `/api/health` used by the host and by `doctor --remote <url>`.
 - Rate limit the demo endpoint: lock + 20 s cooldown + `DEMO_DAILY_RUNS` cap. If the agent wallet runs low, the button returns a clear "demo paused: low test funds" message.
 

@@ -6,7 +6,7 @@ Put a Stellar API behind a Passport 402 paywall with one wrapper. Testnet only.
 
 **What this is:** `withPassport` returns a `402` in the x402 v2 shape with two `accepts` options: (1) the custom cross-chain `passport` scheme, where the payer pays test USDC on Arbitrum Sepolia, LayerZero settles the payment on Stellar testnet, and the seller checks `is_paid(invoiceId)` on `PassportSettlement`; and (2) the standard Stellar `exact` scheme, where a standard x402 client signs a Stellar USDC transfer authorization, the seller verifies and settles it through the x402 facilitator, and serves after settlement succeeds.
 
-**What this is not:** the cross-chain `passport` option still needs the included client, and neither option is audited or mainnet ready. The vault and ETH float are operator-funded for `passport`; `exact` payments go directly from buyer to seller on Stellar through the facilitator (`https://x402.org/facilitator` on testnet). The seller runs the included Next.js app with SQLite, or imports the SDK middleware in another Node server.
+**What this is not:** the cross-chain `passport` option still needs the included client, and neither option is audited or mainnet ready. The vault and ETH float are operator-funded for `passport`; `exact` payments go directly from buyer to seller on Stellar through the facilitator (`https://x402.org/facilitator` on testnet). The seller runs the included Next.js app with SQLite by default (or Postgres when `DATABASE_URL` is set), or imports the SDK middleware in another Node server.
 
 ## Quick start
 
@@ -58,12 +58,13 @@ export async function GET(request: Request): Promise<Response> {
 | `stellarAddress` | yes | Seller Stellar address (`G...`) or contract ID (`C...`) that must match the Stellar payment. |
 | `resource` | no | Stable charged path. Defaults to the request pathname; the middleware adds the query string. |
 | `description`, `mimeType`, `maxTimeoutSeconds` | no | Shown in the `402` challenge. |
-| `deployment`, `chain`, `store` | no | Override the default testnet deployment file, Stellar reader and SQLite invoice store. In the app, pass `getDeployment()`, `createStellarReaderFromDeployment(...)` and `getInvoiceDb()`. |
+| `deployment`, `chain`, `store` | no | Override the default testnet deployment file, Stellar reader and invoice store (SQLite by default, or Postgres with `DATABASE_URL`). In the app, pass `getDeployment()`, `createStellarReaderFromDeployment(...)` and `getInvoiceDb()`. |
 | `publicUrl` | no | Public origin used in the challenge resource URL and receipt links. |
 | `unpaidInvoiceTtlSeconds`, `maxNewInvoicesPerWindow`, `invoiceWindowSeconds` | no | Unpaid row cleanup (default 15 min) and new-invoice rate limit (default 60 per 60 s). For the `passport` option only; the standard `exact` flow does not create unpaid rows. |
 | `x402Stellar` | no | Offer the standard Stellar `exact` option next to `passport`. Default `true`; set `false` to return only the `passport` option. |
 | `x402FacilitatorUrl` | no | Primary facilitator base URL for `exact`; default `X402_FACILITATOR_URL` or `https://x402.org/facilitator`. |
 | `x402FallbackFacilitatorUrl` | no | Second compatible facilitator base URL for failover; default `X402_FACILITATOR_FALLBACK_URL`, or disabled when unset. |
+| `x402FallbackFacilitatorAuthHeader` | no | Auth header for the fallback facilitator only; default `X402_FACILITATOR_FALLBACK_AUTH_HEADER`, or disabled when unset. Use `Name: Value` or a bare `Authorization` value. |
 | `fetchImpl` | no | Injected `fetch` for facilitator calls (tests). Default `globalThis.fetch`. |
 
 ## Paid example endpoints in this repo
@@ -87,7 +88,7 @@ set -a; . ./.env.local; set +a
 AGENT_PRIVATE_KEY="$DEMO_AGENT_PRIVATE_KEY" npm run passport-fetch -- http://127.0.0.1:3101/api/paid/fee-stats
 ```
 
-The server needs only the seller's public Stellar address, not a secret key. The address must be a Stellar testnet account with a USDC trustline.
+The server needs only the seller's public Stellar address, not a secret key. The address must be a Stellar testnet account with a USDC trustline. For demo client calls, `DEMO_AGENT_KMS_KEY_ID` can replace `DEMO_AGENT_PRIVATE_KEY`; it uses an AWS KMS `ECC_SECG_P256K1` `SIGN_VERIFY` key and takes precedence over the private-key value. See the README section "Optional AWS KMS signers" for the required key spec, IAM permissions (`kms:GetPublicKey`, `kms:Sign`) and Stellar retry KMS settings.
 
 ### Host it publicly (for an outside operator)
 
@@ -140,7 +141,7 @@ Earlier local check on 2026-12-28 06:14:47–06:15:13 UTC: a separate testnet se
 2. The client pays 0.25 USDC on Arbitrum Sepolia with `PassportRouter.pay(invoiceId, stellarSeller, 250000)` on the v2 router (`0x0fd2d7…`).
 3. The client repeats the call with `PAYMENT-SIGNATURE` (invoice id and Arbitrum tx hash).
 4. LayerZero delivers the payment message to Stellar. While it is in flight, the seller returns `202` with `Retry-After` and a receipt link. A proof alone never serves the body.
-5. After Stellar `is_paid(invoiceId)` is true and the seller and amount match, the handler runs, the body is cached in SQLite for 15 minutes, and the seller returns `200`.
+5. After Stellar `is_paid(invoiceId)` is true and the seller and amount match, the handler runs, the body is cached in the invoice store for 15 minutes, and the seller returns `200`.
 6. A wrong or unknown proof gets a fresh `402`; an unpaid proof gets `202`; a proof for a different URL gets `403`; a proof with the wrong tx hash gets `403`.
 
 ### Standard x402 Stellar `exact` option
@@ -149,7 +150,7 @@ Earlier local check on 2026-12-28 06:14:47–06:15:13 UTC: a separate testnet se
 2. The client repeats the request with `PAYMENT-SIGNATURE` carrying the standard x402 v2 payload (`x402Version: 2`, `accepted`, `payload.transaction`).
 3. The seller rejects any mismatch between `accepted` and its own offer. Before using a facilitator it checks `GET /supported` for `exact` on `stellar:testnet` with `areFeesSponsored: true` (healthy result cached for 30 s). It calls `/verify`, then `/settle` on the same provider with `{ x402Version: 2, paymentPayload, paymentRequirements }`. Provider errors (network, timeout, HTTP error, invalid response) fail over to the second facilitator when one is configured; the fallback checks `/supported`, then verifies and settles. A valid `isValid: false` or `success: false` fails closed with a fresh `402` and does not fail over.
 
-   **Facilitator failover and circuit breaker:** the primary defaults to `https://x402.org/facilitator`. Set `X402_FACILITATOR_FALLBACK_URL` (or `x402FallbackFacilitatorUrl`) to a second compatible facilitator to enable failover; if it is unset, failover is off. For example, the OpenZeppelin Channels testnet facilitator at `https://channels.openzeppelin.com/x402/testnet` needs its own API key, which is not added in this build. Each provider has its own circuit breaker: 2 consecutive provider failures open it for 30 s, then one half-open probe decides whether to close or reopen it. If all providers fail or are in cooldown, `exact` returns `503` with `Retry-After` and no body is served. If a settle call errors after verify, the fallback must verify again before settling; any remaining ambiguity fails closed with `503` so the buyer checks Stellar before paying again. There is no automatic switch from `exact` to `passport`. Failover, health checks and the breaker are covered by mocked tests only; live providers have not been called yet. The cross-chain `passport` option does not call a facilitator and still works if the buyer uses it. Exact payments bypass `PassportSettlement`, so `/verify` cannot show them; the receipt stores the `stellarTx` from the facilitator settlement instead.
+   **Facilitator failover and circuit breaker:** the primary defaults to `https://x402.org/facilitator`. Set `X402_FACILITATOR_FALLBACK_URL` (or `x402FallbackFacilitatorUrl`) to a second compatible facilitator to enable failover; if it is unset, failover is off. For example, the OpenZeppelin Channels testnet facilitator at `https://channels.openzeppelin.com/x402/testnet` needs its own API key, which is not added in this build; set `X402_FACILITATOR_FALLBACK_AUTH_HEADER` to send an auth header to the fallback provider only. The header is never logged or shown in status output. Each provider has its own circuit breaker: 2 consecutive provider failures open it for 30 s, then one half-open probe decides whether to close or reopen it. If all providers fail or are in cooldown, `exact` returns `503` with `Retry-After` and no body is served. If a settle call errors after verify, the fallback must verify again before settling; any remaining ambiguity fails closed with `503` so the buyer checks Stellar before paying again. There is no automatic switch from `exact` to `passport`. `/api/health` and the dashboard show each provider's URL, role, circuit state, health, failure count and last error under `x402Facilitator.endpoints`; reading this state does not call any provider and never shows credentials. Failover, health checks and the breaker are covered by mocked tests only; live providers have not been called yet. The cross-chain `passport` option does not call a facilitator and still works if the buyer uses it. Exact payments bypass `PassportSettlement`, so `/verify` cannot show them; the receipt stores the `stellarTx` from the facilitator settlement instead.
 4. Only after settle returns `success: true` with a Stellar transaction on `stellar:testnet` does the handler run. The response includes `PAYMENT-RESPONSE` (base64 JSON: `success`, `transaction`, `network`, `payer`). The invoice is stored as `paid`/`served` with `stellarTx` set.
 5. These payments settle directly to the seller on Stellar and do not create a `PassportSettlement` payment record, so `/verify` cannot show them. Receipts for `passport` invoices are unchanged.
 
