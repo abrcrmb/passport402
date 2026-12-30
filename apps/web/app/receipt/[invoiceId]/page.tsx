@@ -5,24 +5,36 @@ import { SiteFooter, SiteHeader } from "@/components/SiteHeader";
 import { getInvoiceDb } from "@/lib/db";
 import { isoTime, shortHex } from "@/lib/format";
 import { links } from "@/lib/links";
-import { buildReceipt, prepareReceipt } from "@/lib/receipt";
+import { buildReceipt, prepareReceipt, type PaymentPath } from "@/lib/receipt";
 
 export const dynamic = "force-dynamic";
 
-function statusTitle(status: string): string {
+function statusTitle(status: string, path: PaymentPath): string {
   if (status === "served") return "Paid and served";
-  if (status === "paid") return "Paid on Arbitrum";
+  if (status === "paid") return path === "exact" ? "Paid on Stellar" : "Paid on Arbitrum";
   if (status === "proof_received") return "Payment proven";
   if (status === "failed") return "Payment failed";
   return "Waiting for payment";
 }
 
-function statusNote(status: string): string {
+function statusNote(status: string, path: PaymentPath): string {
+  if (path === "exact") {
+    if (status === "served") {
+      return "The API returned the report after the x402 facilitator settled the payment on Stellar.";
+    }
+    if (status === "paid") return "The x402 facilitator settled the payment on Stellar. This path does not use PassportSettlement.";
+  }
   if (status === "served") return "The API returned the report after Stellar confirmed the payment.";
   if (status === "paid") return "Payment arrived on Arbitrum. Waiting for Stellar settlement.";
   if (status === "proof_received") return "The payment is proven on Arbitrum, but LayerZero delivery to Stellar is delayed. Do not pay again. Retry delivery for this same invoice, or run npm run retry-lz -- --invoice <invoiceId> on the server.";
   if (status === "failed") return "The API did not return the report for this invoice.";
   return "The API returned HTTP 402 for this request. No payment arrived.";
+}
+
+function pathLabel(path: PaymentPath): string {
+  if (path === "exact") return "Standard x402 exact (Stellar facilitator)";
+  if (path === "passport") return "Passport cross-chain (Arbitrum to Stellar)";
+  return "No payment recorded yet";
 }
 
 export default async function ReceiptPage({ params }: { params: Promise<{ invoiceId: string }> }) {
@@ -47,8 +59,8 @@ export default async function ReceiptPage({ params }: { params: Promise<{ invoic
             <div className="receipt-body">
               <div className="receipt-status-row">
                 <div>
-                  <span className="big-status">{statusTitle(receipt.status)}</span>
-                  <p>{statusNote(receipt.status)}</p>
+                  <span className="big-status">{statusTitle(receipt.status, receipt.path)}</span>
+                  <p>{statusNote(receipt.status, receipt.path)}</p>
                 </div>
               </div>
 
@@ -58,6 +70,10 @@ export default async function ReceiptPage({ params }: { params: Promise<{ invoic
                 <div className="kv">
                   <span className="k">Invoice ID</span>
                   <span className="v">{receipt.invoiceId}</span>
+                </div>
+                <div className="kv">
+                  <span className="k">Payment path</span>
+                  <span className="v">{pathLabel(receipt.path)}</span>
                 </div>
                 <div className="kv">
                   <span className="k">Resource</span>
@@ -85,10 +101,12 @@ export default async function ReceiptPage({ params }: { params: Promise<{ invoic
                   <span className="k">Served</span>
                   <span className="v">{isoTime(receipt.servedAt)}</span>
                 </div>
-                <div className="kv">
-                  <span className="k">Arbitrum tx</span>
-                  <span className="v">{receipt.baseTx ?? "Not recorded"}</span>
-                </div>
+                {receipt.path !== "exact" ? (
+                  <div className="kv">
+                    <span className="k">Arbitrum tx</span>
+                    <span className="v">{receipt.baseTx ?? "Not recorded"}</span>
+                  </div>
+                ) : null}
                 {receipt.lzGuid ? (
                   <div className="kv">
                     <span className="k">LayerZero GUID</span>
@@ -97,7 +115,12 @@ export default async function ReceiptPage({ params }: { params: Promise<{ invoic
                 ) : null}
                 <div className="kv">
                   <span className="k">Stellar tx</span>
-                  <span className="v">{receipt.stellarTx ?? "Not recorded (settled state is read from the contract)"}</span>
+                  <span className="v">
+                    {receipt.stellarTx ??
+                      (receipt.path === "exact"
+                        ? "Not recorded"
+                        : "Not recorded (settled state is read from the contract)")}
+                  </span>
                 </div>
               </div>
 
@@ -121,7 +144,7 @@ export default async function ReceiptPage({ params }: { params: Promise<{ invoic
                   Receipt JSON
                 </a>
                 <Link className="btn btn-sm" href={`/verify?invoice=${receipt.invoiceId}`}>
-                  Verify on Stellar
+                  Verify invoice
                 </Link>
               </div>
 

@@ -1,9 +1,16 @@
 import Link from "next/link";
 import { SiteFooter, SiteHeader } from "@/components/SiteHeader";
+import { getInvoiceDb } from "@/lib/db";
 import { deployment } from "@/lib/deployment";
 import { formatUnits, isoTime, shortHex } from "@/lib/format";
 import { links } from "@/lib/links";
-import { createStellarReaderFromDeployment, verifyInvoiceOnChain, type InvoiceVerification } from "@passport402/sdk/stellar";
+import { buildReceipt, type PaymentPath, type Receipt } from "@/lib/receipt";
+import {
+  createStellarReaderFromDeployment,
+  normalizeInvoiceId,
+  verifyInvoiceOnChain,
+  type InvoiceVerification,
+} from "@passport402/sdk/stellar";
 
 export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
@@ -128,9 +135,112 @@ function VerifyResult({ verification }: { verification: InvoiceVerification }) {
         </div>
 
         <p className="verify-note">
-          This page reads the Stellar settlement contract only. It does not read the seller database, payment headers
-          or Arbitrum state.
+          This card reads the Stellar settlement contract for cross-chain `passport` payments. It does not trust payment
+          headers or Arbitrum state.
         </p>
+      </div>
+    </article>
+  );
+}
+
+function pathLabel(path: PaymentPath): string {
+  if (path === "exact") return "Standard x402 exact (Stellar facilitator)";
+  if (path === "passport") return "Passport cross-chain (Arbitrum to Stellar)";
+  return "No payment recorded yet";
+}
+
+function ReceiptRecord({ receipt }: { receipt: Receipt }) {
+  const exact = receipt.path === "exact";
+  return (
+    <article className="receipt-ticket" aria-live="polite">
+      <div className="ticket-head">
+        <span>{exact ? "x402 exact payment record" : "Seller receipt record"}</span>
+        <span className="code">{shortHex(receipt.invoiceId, 8, 6)}</span>
+      </div>
+      <div className="receipt-body">
+        <div className="receipt-status-row">
+          <div>
+            <span className="verify-label">Payment path</span>
+            <span className={`big-status ${receipt.stellarTx ? "verify-paid" : "verify-unpaid"}`}>
+              {pathLabel(receipt.path)}
+            </span>
+            <p>
+              {exact
+                ? "The x402 facilitator settled this payment directly on Stellar. PassportSettlement does not record exact payments, so this card reads the seller receipt database, not the settlement contract."
+                : "This stored receipt comes from the seller database. Use the contract card above to confirm Stellar payment."}
+            </p>
+          </div>
+          <span className={`status-badge ${receipt.status === "served" ? "served" : "failed"}`}>
+            {receipt.status}
+          </span>
+        </div>
+
+        <div className="kv-list">
+          <div className="kv">
+            <span className="k">Invoice ID</span>
+            <span className="v">{receipt.invoiceId}</span>
+          </div>
+          <div className="kv">
+            <span className="k">Payment path</span>
+            <span className="v">{pathLabel(receipt.path)}</span>
+          </div>
+          <div className="kv">
+            <span className="k">Resource</span>
+            <span className="v">{receipt.resource}</span>
+          </div>
+          <div className="kv">
+            <span className="k">Seller</span>
+            <span className="v">{receipt.seller}</span>
+          </div>
+          <div className="kv">
+            <span className="k">Amount</span>
+            <span className="v">{formatUnits(BigInt(receipt.amount7), 7, 7)} USDC</span>
+          </div>
+          <div className="kv">
+            <span className="k">Paid</span>
+            <span className="v">{isoTime(receipt.paidAt)}</span>
+          </div>
+          <div className="kv">
+            <span className="k">Served</span>
+            <span className="v">{isoTime(receipt.servedAt)}</span>
+          </div>
+          <div className="kv">
+            <span className="k">Stellar tx</span>
+            <span className="v">
+              {receipt.stellarTx ? (
+                <a className="text-link mono" href={links.stellarTx(receipt.stellarTx)} target="_blank" rel="noreferrer">
+                  {receipt.stellarTx}
+                </a>
+              ) : (
+                "Not recorded"
+              )}
+            </span>
+          </div>
+          {receipt.baseTx ? (
+            <div className="kv">
+              <span className="k">Arbitrum tx</span>
+              <span className="v">
+                <a className="text-link mono" href={links.arbTx(receipt.baseTx)} target="_blank" rel="noreferrer">
+                  {receipt.baseTx}
+                </a>
+              </span>
+            </div>
+          ) : null}
+        </div>
+
+        <div className="receipt-links">
+          <a className="btn btn-sm" href={links.receiptApi(receipt.invoiceId)}>
+            Receipt JSON
+          </a>
+          {receipt.links.stellar ? (
+            <a className="btn btn-sm" href={receipt.links.stellar} target="_blank" rel="noreferrer">
+              Stellar Expert tx
+            </a>
+          ) : null}
+          <Link className="btn btn-sm" href={`/receipt/${receipt.invoiceId}`}>
+            Receipt page
+          </Link>
+        </div>
       </div>
     </article>
   );
@@ -144,16 +254,34 @@ export default async function VerifyPage({
   const params = await searchParams;
   const raw = firstParam(params.invoice).trim();
   let verification: InvoiceVerification | null = null;
+  let receipt: Receipt | null = null;
   let error: string | null = null;
 
   if (raw) {
+    let normalized: string | null = null;
     try {
-      const reader = createStellarReaderFromDeployment(deployment, deployment.stellar.seller);
-      verification = await verifyInvoiceOnChain(raw, reader, {
-        settlement: deployment.stellar.settlement,
-      });
+      normalized = normalizeInvoiceId(raw);
     } catch (caught) {
       error = caught instanceof Error ? caught.message : String(caught);
+    }
+    if (normalized) {
+      try {
+        const invoice = await getInvoiceDb().getInvoice(normalized);
+        if (invoice) receipt = buildReceipt(invoice);
+      } catch {
+        receipt = null;
+      }
+      // Exact payments settle directly on Stellar and are not stored in PassportSettlement.
+      if (receipt?.path !== "exact") {
+        try {
+          const reader = createStellarReaderFromDeployment(deployment, deployment.stellar.seller);
+          verification = await verifyInvoiceOnChain(normalized, reader, {
+            settlement: deployment.stellar.settlement,
+          });
+        } catch (caught) {
+          error = caught instanceof Error ? caught.message : String(caught);
+        }
+      }
     }
   }
 
@@ -164,8 +292,9 @@ export default async function VerifyPage({
         <div className="wrap">
           <h1>Verify a payment.</h1>
           <p className="lead">
-            Check any invoice ID directly on Stellar testnet. This page reads PassportSettlement and does not use the
-            app database, a login or a wallet. Testnet only — test USDC.
+            Check any invoice ID on Stellar testnet. This page reads PassportSettlement for cross-chain `passport`
+            payments and the seller receipt record for x402 `exact` payments. No login or wallet. Testnet only — test
+            USDC.
           </p>
         </div>
       </div>
@@ -174,7 +303,7 @@ export default async function VerifyPage({
           <section className="panel">
             <div className="panel-head">
               <span>Check an invoice on Stellar</span>
-              <span className="count">No wallet · no database</span>
+              <span className="count">No wallet</span>
             </div>
             <form className="verify-form" method="get" action="/verify">
               <label htmlFor="invoice">Invoice ID</label>
@@ -212,6 +341,7 @@ export default async function VerifyPage({
           ) : null}
 
           {verification ? <VerifyResult verification={verification} /> : null}
+          {receipt ? <ReceiptRecord receipt={receipt} /> : null}
 
           {!raw && !error ? (
             <section className="panel">
@@ -221,9 +351,10 @@ export default async function VerifyPage({
               </div>
               <div className="verify-body">
                 <p className="verify-copy">
-                  Enter an invoice ID from a receipt or payment proof. The verifier asks the Stellar settlement contract
-                  whether the invoice is paid and returns the stored payment record: seller, amount, payer and settle
-                  time. No app database, no login and no wallet are needed.
+                  Enter an invoice ID from a receipt or payment proof. For cross-chain `passport` payments, the page asks
+                  the Stellar settlement contract whether the invoice is paid and returns the stored payment record. For
+                  standard x402 `exact` payments, which do not use PassportSettlement, the page shows the seller receipt
+                  record and its Stellar transaction. No login and no wallet are needed.
                 </p>
                 <p className="verify-copy">
                   Try a known paid testnet invoice:{" "}

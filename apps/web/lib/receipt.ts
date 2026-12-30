@@ -28,8 +28,20 @@ export interface ReceiptLinks {
   stellar: string | null;
 }
 
+export type PaymentPath = "passport" | "exact" | "unknown";
+
+/** Classify a stored invoice as a cross-chain `passport` payment or a standard x402 `exact` payment. */
+export function paymentPath(
+  invoice: Pick<Invoice, "baseTx" | "lzGuid" | "stellarTx">,
+): PaymentPath {
+  if (invoice.baseTx || invoice.lzGuid) return "passport";
+  if (invoice.stellarTx) return "exact";
+  return "unknown";
+}
+
 export interface Receipt {
   invoiceId: string;
+  path: PaymentPath;
   status: Invoice["status"];
   amount6: string;
   amount7: string;
@@ -116,6 +128,7 @@ export function buildReceipt(invoice: Invoice): Receipt {
   const lzHash = invoice.baseTx ?? invoice.lzGuid;
   return {
     invoiceId: invoice.id,
+    path: paymentPath(invoice),
     status: invoice.status,
     amount6: invoice.price6,
     amount7: invoice.price7,
