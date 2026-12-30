@@ -159,6 +159,133 @@ contract PassportOwnerMultisigTest is Test {
         assertEq(router.owner(), address(multisig));
     }
 
+    function test_ownerRotationFunctionsRejectDirectCalls() public {
+        vm.expectRevert(PassportOwnerMultisig.NotSelf.selector);
+        multisig.addOwner(carol);
+        vm.expectRevert(PassportOwnerMultisig.NotSelf.selector);
+        multisig.removeOwner(alice);
+        vm.expectRevert(PassportOwnerMultisig.NotSelf.selector);
+        multisig.setThreshold(1);
+    }
+
+    function test_ownerRotationGuards() public {
+        // Two owners with threshold 2 cannot lose an owner.
+        vm.prank(address(multisig));
+        vm.expectRevert(PassportOwnerMultisig.BadThreshold.selector);
+        multisig.removeOwner(bob);
+
+        vm.prank(address(multisig));
+        vm.expectRevert(PassportOwnerMultisig.BadThreshold.selector);
+        multisig.setThreshold(0);
+        vm.prank(address(multisig));
+        vm.expectRevert(PassportOwnerMultisig.BadThreshold.selector);
+        multisig.setThreshold(3);
+
+        vm.prank(address(multisig));
+        vm.expectRevert(PassportOwnerMultisig.BadOwners.selector);
+        multisig.addOwner(address(0));
+        vm.prank(address(multisig));
+        vm.expectRevert(PassportOwnerMultisig.BadOwners.selector);
+        multisig.addOwner(alice);
+        vm.prank(address(multisig));
+        vm.expectRevert(PassportOwnerMultisig.BadOwners.selector);
+        multisig.removeOwner(carol);
+    }
+
+    function test_ownerRotationErrorRevertsInsideExecuteAndKeepsState() public {
+        // Removing one of two owners with threshold 2 must fail inside execute.
+        bytes memory removeData = abi.encodeCall(PassportOwnerMultisig.removeOwner, (bob));
+        vm.prank(alice);
+        uint256 id = multisig.propose(address(multisig), 0, removeData);
+        vm.prank(bob);
+        multisig.confirm(id);
+
+        vm.prank(alice);
+        vm.expectRevert();
+        multisig.execute(id);
+
+        assertEq(multisig.owners().length, 2);
+        assertTrue(multisig.isOwner(alice));
+        assertTrue(multisig.isOwner(bob));
+        (,,,, bool executed) = multisig.transactions(id);
+        assertFalse(executed);
+
+        // Adding an existing owner must also fail inside execute.
+        bytes memory addData = abi.encodeCall(PassportOwnerMultisig.addOwner, (alice));
+        vm.prank(alice);
+        uint256 addId = multisig.propose(address(multisig), 0, addData);
+        vm.prank(bob);
+        multisig.confirm(addId);
+
+        vm.prank(alice);
+        vm.expectRevert();
+        multisig.execute(addId);
+
+        assertEq(multisig.owners().length, 2);
+        (,,,, bool addExecuted) = multisig.transactions(addId);
+        assertFalse(addExecuted);
+    }
+
+    function test_ownerRotationThroughConfirmedSelfCalls() public {
+        // 1. Add carol with a 2-of-2 self-call proposal.
+        bytes memory addData = abi.encodeCall(PassportOwnerMultisig.addOwner, (carol));
+        vm.prank(alice);
+        uint256 addId = multisig.propose(address(multisig), 0, addData);
+        vm.prank(bob);
+        multisig.confirm(addId);
+        vm.prank(alice);
+        multisig.execute(addId);
+        assertEq(multisig.owners().length, 3);
+        assertTrue(multisig.isOwner(carol));
+        assertEq(multisig.threshold(), 2);
+
+        // 2. Remove alice; two owners remain and meet threshold 2.
+        bytes memory removeData = abi.encodeCall(PassportOwnerMultisig.removeOwner, (alice));
+        vm.prank(bob);
+        uint256 removeId = multisig.propose(address(multisig), 0, removeData);
+        vm.prank(carol);
+        multisig.confirm(removeId);
+        vm.prank(bob);
+        multisig.execute(removeId);
+        address[] memory ownersAfterRemove = multisig.owners();
+        assertEq(ownersAfterRemove.length, 2);
+        assertFalse(multisig.isOwner(alice));
+        assertTrue(multisig.isOwner(bob));
+        assertTrue(multisig.isOwner(carol));
+        bool hasBob = false;
+        bool hasCarol = false;
+        for (uint256 i = 0; i < ownersAfterRemove.length; i++) {
+            if (ownersAfterRemove[i] == bob) hasBob = true;
+            if (ownersAfterRemove[i] == carol) hasCarol = true;
+            assertTrue(ownersAfterRemove[i] != alice);
+        }
+        assertTrue(hasBob);
+        assertTrue(hasCarol);
+        vm.prank(alice);
+        vm.expectRevert(PassportOwnerMultisig.NotOwner.selector);
+        multisig.propose(address(router), 0, abi.encodeCall(PassportRouter.pause, ()));
+
+        // 3. Lower the threshold to 1 with the new owners.
+        bytes memory thresholdData = abi.encodeCall(PassportOwnerMultisig.setThreshold, (1));
+        vm.prank(bob);
+        uint256 thresholdId = multisig.propose(address(multisig), 0, thresholdData);
+        vm.prank(carol);
+        multisig.confirm(thresholdId);
+        vm.prank(carol);
+        multisig.execute(thresholdId);
+        assertEq(multisig.threshold(), 1);
+
+        // 4. With threshold 1, one owner can remove the other owner.
+        bytes memory removeBobData = abi.encodeCall(PassportOwnerMultisig.removeOwner, (bob));
+        vm.prank(carol);
+        uint256 removeBobId = multisig.propose(address(multisig), 0, removeBobData);
+        vm.prank(carol);
+        multisig.execute(removeBobId);
+        assertEq(multisig.owners().length, 1);
+        assertFalse(multisig.isOwner(bob));
+        assertTrue(multisig.isOwner(carol));
+    }
+
     function test_routerOwnerIsMultisigAndOldOwnerHasNoPower() public {
         assertEq(router.owner(), address(multisig));
         vm.prank(alice);

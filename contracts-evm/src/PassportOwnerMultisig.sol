@@ -2,12 +2,13 @@
 pragma solidity ^0.8.24;
 
 /// @title PassportOwnerMultisig
-/// @notice Small fixed-owner multisig for Passport 402 owner powers.
-/// Owners and the threshold are set once at deployment and cannot be changed.
+/// @notice Small multisig for Passport 402 owner powers.
 /// Any owner can propose a call, any other owner confirms it, and once the
 /// threshold is reached an owner executes it. The multisig calls the target
 /// with its own address, so it can own `PassportRouter` and use owner-only
-/// functions such as `refund`, `pause`, `setPeer` and `setOptions`.
+/// functions such as `refund`, `pause`, `setPeer` and `setOptions`. Owner
+/// rotation (`addOwner`, `removeOwner`, `setThreshold`) is allowed only through
+/// a confirmed self-call, so it needs the same threshold as any other action.
 contract PassportOwnerMultisig {
     address[] private _owners;
     mapping(address => bool) public isOwner;
@@ -29,8 +30,12 @@ contract PassportOwnerMultisig {
     event Confirmed(uint256 indexed id, address indexed owner, uint256 confirmations);
     event Executed(uint256 indexed id, address indexed owner, bytes result);
     event Received(address indexed from, uint256 amount);
+    event OwnerAdded(address indexed owner);
+    event OwnerRemoved(address indexed owner);
+    event ThresholdChanged(uint256 previousThreshold, uint256 newThreshold);
 
     error NotOwner();
+    error NotSelf();
     error BadOwners();
     error BadThreshold();
     error UnknownTransaction();
@@ -42,6 +47,11 @@ contract PassportOwnerMultisig {
 
     modifier onlyOwner() {
         if (!isOwner[msg.sender]) revert NotOwner();
+        _;
+    }
+
+    modifier onlySelf() {
+        if (msg.sender != address(this)) revert NotSelf();
         _;
     }
 
@@ -65,6 +75,37 @@ contract PassportOwnerMultisig {
 
     function owners() external view returns (address[] memory) {
         return _owners;
+    }
+
+    /// @notice Add one owner. Call only through a confirmed self-call proposal.
+    function addOwner(address owner) external onlySelf {
+        if (owner == address(0) || isOwner[owner]) revert BadOwners();
+        isOwner[owner] = true;
+        _owners.push(owner);
+        emit OwnerAdded(owner);
+    }
+
+    /// @notice Remove one owner. The remaining owners must still meet the threshold.
+    /// Call only through a confirmed self-call proposal.
+    function removeOwner(address owner) external onlySelf {
+        if (!isOwner[owner]) revert BadOwners();
+        if (_owners.length - 1 < threshold) revert BadThreshold();
+        isOwner[owner] = false;
+        for (uint256 i = 0; i < _owners.length; i++) {
+            if (_owners[i] == owner) {
+                _owners[i] = _owners[_owners.length - 1];
+                _owners.pop();
+                break;
+            }
+        }
+        emit OwnerRemoved(owner);
+    }
+
+    /// @notice Change the confirmation threshold. Call only through a confirmed self-call proposal.
+    function setThreshold(uint256 newThreshold) external onlySelf {
+        if (newThreshold == 0 || newThreshold > _owners.length) revert BadThreshold();
+        emit ThresholdChanged(threshold, newThreshold);
+        threshold = newThreshold;
     }
 
     /// @notice Propose a call. The proposer counts as the first confirmation.
