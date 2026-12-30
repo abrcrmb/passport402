@@ -27,6 +27,7 @@ import {
   createX402FacilitatorPool,
   exactStellarAcceptMismatch,
   X402FacilitatorError,
+  type X402FacilitatorPool,
 } from "./x402.ts";
 import type {
   Deployment,
@@ -71,6 +72,10 @@ export interface WithPassportOptions {
   x402FacilitatorUrl?: string;
   /** Secondary x402 facilitator base URL for failover. Default: X402_FACILITATOR_FALLBACK_URL, or disabled when unset. */
   x402FallbackFacilitatorUrl?: string;
+  /** Optional auth header for the fallback facilitator only. Default: X402_FACILITATOR_FALLBACK_AUTH_HEADER, or disabled when unset. */
+  x402FallbackFacilitatorAuthHeader?: string;
+  /** Optional shared facilitator pool. When set, the seller uses it instead of creating a new pool. */
+  x402FacilitatorPool?: X402FacilitatorPool;
   /** Injected fetch for x402 facilitator calls (tests). Default: globalThis.fetch. */
   fetchImpl?: typeof fetch;
 }
@@ -134,13 +139,18 @@ export function withPassport(handler: PassportHandler, options: WithPassportOpti
   const invoiceWindowSeconds = options.invoiceWindowSeconds ?? INVOICE_WINDOW_SECONDS;
 
   const seller = options.stellarAddress;
-  const x402Facilitator = createX402FacilitatorPool({
-    ...(options.x402FacilitatorUrl ? { url: options.x402FacilitatorUrl } : {}),
-    ...(options.x402FallbackFacilitatorUrl !== undefined
-      ? { fallbackUrl: options.x402FallbackFacilitatorUrl }
-      : {}),
-    ...(options.fetchImpl ? { fetchImpl: options.fetchImpl } : {}),
-  });
+  const x402Facilitator =
+    options.x402FacilitatorPool ??
+    createX402FacilitatorPool({
+      ...(options.x402FacilitatorUrl ? { url: options.x402FacilitatorUrl } : {}),
+      ...(options.x402FallbackFacilitatorUrl !== undefined
+        ? { fallbackUrl: options.x402FallbackFacilitatorUrl }
+        : {}),
+      ...(options.x402FallbackFacilitatorAuthHeader !== undefined
+        ? { fallbackAuthHeader: options.x402FallbackFacilitatorAuthHeader }
+        : {}),
+      ...(options.fetchImpl ? { fetchImpl: options.fetchImpl } : {}),
+    });
 
   function makeChallenge(
     request: Request,

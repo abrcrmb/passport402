@@ -35,6 +35,13 @@ export interface X402FacilitatorOptions {
   url?: string;
   /** Secondary facilitator base URL. Default: X402_FACILITATOR_FALLBACK_URL, or disabled when unset. */
   fallbackUrl?: string;
+  /**
+   * Optional auth header for the secondary facilitator only. Accepts a full
+   * "Name: Value" header line or a bare value sent as `Authorization`.
+   * Default: X402_FACILITATOR_FALLBACK_AUTH_HEADER, or disabled when unset.
+   * Never logged or returned by status().
+   */
+  fallbackAuthHeader?: string;
   /** Injected fetch for tests. Default: globalThis.fetch. */
   fetchImpl?: typeof fetch;
   /** Verify/settle request timeout in milliseconds. Default: 30000. */
@@ -97,6 +104,7 @@ export class X402FacilitatorError extends Error {
 interface EndpointState {
   url: string;
   role: "primary" | "fallback";
+  authHeader: { name: string; value: string } | null;
   circuit: X402CircuitState;
   consecutiveFailures: number;
   lastHealthyAtMs: number | null;
@@ -117,6 +125,28 @@ function nonNegativeNumber(value: number | undefined, fallback: number): number 
 
 function normalizeUrl(value: string): string {
   return value.trim().replace(/\/+$/, "");
+}
+
+const HEADER_NAME_PATTERN = /^[!#$%&'*+.^_`|~0-9A-Za-z-]+$/;
+
+function parseAuthHeader(value: string): { name: string; value: string } | null {
+  const trimmed = value.trim();
+  if (!trimmed) return null;
+  if (/[\r\n]/.test(trimmed)) {
+    throw new X402FacilitatorError("x402 facilitator auth header contains invalid characters.");
+  }
+  const separator = trimmed.indexOf(":");
+  if (separator === -1) {
+    return { name: "authorization", value: trimmed };
+  }
+  const name = trimmed.slice(0, separator).trim();
+  const headerValue = trimmed.slice(separator + 1).trim();
+  if (!HEADER_NAME_PATTERN.test(name) || !headerValue) {
+    throw new X402FacilitatorError(
+      "x402 facilitator auth header must be a valid \"Name: Value\" header or an Authorization value.",
+    );
+  }
+  return { name: name.toLowerCase(), value: headerValue };
 }
 
 function asRecord(value: unknown): Record<string, unknown> | null {
@@ -143,6 +173,7 @@ async function postFacilitator(
   body: unknown,
   fetchImpl: typeof fetch | undefined,
   timeoutMs: number,
+  authHeader: { name: string; value: string } | null,
 ): Promise<Record<string, unknown>> {
   const stage = stageForPath(path);
   const doFetch = fetchImpl ?? globalThis.fetch;
@@ -153,7 +184,10 @@ async function postFacilitator(
   try {
     response = await doFetch(`${baseUrl}${path}`, {
       method: "POST",
-      headers: { "content-type": "application/json" },
+      headers: {
+        "content-type": "application/json",
+        ...(authHeader ? { [authHeader.name]: authHeader.value } : {}),
+      },
       body: JSON.stringify(body),
       signal: AbortSignal.timeout(timeoutMs),
     });
@@ -246,11 +280,16 @@ export class X402FacilitatorPool {
         ? options.fallbackUrl
         : (process.env.X402_FACILITATOR_FALLBACK_URL ?? "");
     const fallbackUrl = normalizeUrl(rawFallback);
-    const configured: { url: string; role: "primary" | "fallback" }[] = [
-      { url: primaryUrl, role: "primary" },
+    const rawFallbackAuthHeader =
+      options.fallbackAuthHeader !== undefined
+        ? options.fallbackAuthHeader
+        : (process.env.X402_FACILITATOR_FALLBACK_AUTH_HEADER ?? "");
+    const fallbackAuthHeader = parseAuthHeader(rawFallbackAuthHeader);
+    const configured: { url: string; role: "primary" | "fallback"; authHeader: { name: string; value: string } | null }[] = [
+      { url: primaryUrl, role: "primary", authHeader: null },
     ];
     if (fallbackUrl && fallbackUrl !== primaryUrl) {
-      configured.push({ url: fallbackUrl, role: "fallback" });
+      configured.push({ url: fallbackUrl, role: "fallback", authHeader: fallbackAuthHeader });
     }
     this.endpoints = configured.map((endpoint) => ({
       ...endpoint,
@@ -349,7 +388,10 @@ export class X402FacilitatorPool {
     try {
       response = await doFetch(`${endpoint.url}/supported`, {
         method: "GET",
-        headers: { accept: "application/json" },
+        headers: {
+          accept: "application/json",
+          ...(endpoint.authHeader ? { [endpoint.authHeader.name]: endpoint.authHeader.value } : {}),
+        },
         signal: AbortSignal.timeout(this.healthTimeoutMs),
       });
     } catch (error) {
@@ -421,7 +463,14 @@ export class X402FacilitatorPool {
     parse: (record: Record<string, unknown>) => T,
   ): Promise<T> {
     await this.ensureHealthy(endpoint);
-    const record = await postFacilitator(endpoint.url, path, body, this.fetchImpl, this.timeoutMs);
+    const record = await postFacilitator(
+      endpoint.url,
+      path,
+      body,
+      this.fetchImpl,
+      this.timeoutMs,
+      endpoint.authHeader,
+    );
     const value = parse(record);
     this.recordSuccess(endpoint);
     return value;
@@ -515,6 +564,7 @@ export class X402FacilitatorPool {
           body,
           this.fetchImpl,
           this.timeoutMs,
+          endpoint.authHeader,
         );
         const verified = parseVerifyResponse(verifyRecord);
         if (!verified.isValid) {
@@ -534,6 +584,7 @@ export class X402FacilitatorPool {
           body,
           this.fetchImpl,
           this.timeoutMs,
+          endpoint.authHeader,
         );
         const settled = parseSettleResponse(settleRecord);
         this.recordSuccess(endpoint);

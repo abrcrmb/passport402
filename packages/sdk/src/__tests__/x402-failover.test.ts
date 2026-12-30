@@ -49,9 +49,11 @@ interface Scenario {
 
 function makeRouter(scenario: Scenario = {}) {
   const calls: string[] = [];
-  const fetchImpl = vi.fn(async (input: RequestInfo | URL) => {
+  const requests: { url: string; headers: Headers }[] = [];
+  const fetchImpl = vi.fn(async (input: RequestInfo | URL, init?: RequestInit) => {
     const url = typeof input === "string" ? input : input instanceof URL ? input.toString() : input.url;
     calls.push(url);
+    requests.push({ url, headers: new Headers(init?.headers) });
     const base = url.startsWith(PRIMARY) ? PRIMARY : url.startsWith(FALLBACK) ? FALLBACK : null;
     if (!base) throw new Error(`unexpected fetch ${url}`);
     const cfg = base === PRIMARY ? (scenario.primary ?? {}) : (scenario.fallback ?? {});
@@ -113,7 +115,7 @@ function makeRouter(scenario: Scenario = {}) {
 
     throw new Error(`unexpected path ${path}`);
   });
-  return { fetchImpl: fetchImpl as unknown as typeof fetch, calls };
+  return { fetchImpl: fetchImpl as unknown as typeof fetch, calls, requests };
 }
 
 function exactAccept() {
@@ -141,7 +143,10 @@ function paidExactRequest(): Request {
   });
 }
 
-function setupSeller(scenario: Scenario = {}) {
+function setupSeller(
+  scenario: Scenario = {},
+  facilitatorOptions: { fallbackAuthHeader?: string } = {},
+) {
   const router = makeRouter(scenario);
   const store = createMemoryInvoiceStore();
   const handler = vi.fn(async () => ({ status: 200, body: { report: "served" } }));
@@ -156,9 +161,12 @@ function setupSeller(scenario: Scenario = {}) {
     now: () => 1_000_000,
     x402FacilitatorUrl: PRIMARY,
     x402FallbackFacilitatorUrl: FALLBACK,
+    ...(facilitatorOptions.fallbackAuthHeader !== undefined
+      ? { x402FallbackFacilitatorAuthHeader: facilitatorOptions.fallbackAuthHeader }
+      : {}),
     fetchImpl: router.fetchImpl,
   });
-  return { middleware, handler, store, calls: router.calls };
+  return { middleware, handler, store, calls: router.calls, requests: router.requests };
 }
 
 const requirement = createExactStellarRequirement({
@@ -332,6 +340,90 @@ describe("x402 facilitator health checks and failover", () => {
       `${FALLBACK}/verify`,
       `${FALLBACK}/settle`,
     ]);
+  });
+
+  it("sends the fallback auth header only to the fallback facilitator", async () => {
+    const secret = "fallback-secret-token";
+    const { middleware, calls, requests } = setupSeller(
+      {
+        primary: { verify: "http-error" },
+      },
+      { fallbackAuthHeader: `Bearer ${secret}` },
+    );
+
+    const response = await middleware(paidExactRequest());
+    expect(response.status).toBe(200);
+    expect(calls).toEqual([
+      `${PRIMARY}/supported`,
+      `${PRIMARY}/verify`,
+      `${FALLBACK}/supported`,
+      `${FALLBACK}/verify`,
+      `${FALLBACK}/settle`,
+    ]);
+    for (const request of requests) {
+      if (request.url.startsWith(PRIMARY)) {
+        expect(request.headers.get("authorization")).toBeNull();
+      } else {
+        expect(request.headers.get("authorization")).toBe(`Bearer ${secret}`);
+      }
+    }
+  });
+
+  it("supports a full header line and env configuration without exposing the credential", async () => {
+    vi.stubEnv("X402_FACILITATOR_FALLBACK_AUTH_HEADER", "X-API-Key: fallback-env-secret");
+    try {
+      const router = makeRouter({ primary: { verify: "down" } });
+      const pool = createX402FacilitatorPool({
+        url: PRIMARY,
+        fallbackUrl: FALLBACK,
+        fetchImpl: router.fetchImpl,
+      });
+
+      expect((await pool.verify({ proof, requirement })).isValid).toBe(true);
+      expect(router.requests).toHaveLength(4);
+      for (const request of router.requests) {
+        if (request.url.startsWith(PRIMARY)) {
+          expect(request.headers.get("x-api-key")).toBeNull();
+          expect(request.headers.get("authorization")).toBeNull();
+        } else {
+          expect(request.headers.get("x-api-key")).toBe("fallback-env-secret");
+        }
+      }
+      const status = JSON.stringify(pool.status());
+      expect(status).not.toContain("fallback-env-secret");
+    } finally {
+      vi.unstubAllEnvs();
+    }
+  });
+
+  it("sends no auth header when the fallback auth variable is blank", async () => {
+    vi.stubEnv("X402_FACILITATOR_FALLBACK_AUTH_HEADER", "   ");
+    try {
+      const router = makeRouter({ primary: { verify: "down" } });
+      const pool = createX402FacilitatorPool({
+        url: PRIMARY,
+        fallbackUrl: FALLBACK,
+        fetchImpl: router.fetchImpl,
+      });
+
+      expect((await pool.verify({ proof, requirement })).isValid).toBe(true);
+      for (const request of router.requests) {
+        expect(request.headers.get("authorization")).toBeNull();
+        expect(request.headers.get("x-api-key")).toBeNull();
+      }
+    } finally {
+      vi.unstubAllEnvs();
+    }
+  });
+
+  it("rejects a fallback auth header with newline characters", () => {
+    expect(() =>
+      createX402FacilitatorPool({
+        url: PRIMARY,
+        fallbackUrl: FALLBACK,
+        fallbackAuthHeader: "Bearer token\r\nX-Injected: yes",
+      }),
+    ).toThrow(/invalid characters/i);
   });
 
   it("returns 503 if a settlement error is followed by an invalid fallback verify", async () => {
