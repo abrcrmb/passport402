@@ -4,7 +4,7 @@ Status: prepared for an independent security review. No external audit has been 
 
 This document defines what to audit, where the code is, which test commands to run and what the current limits are. It covers the EVM router, the EVM multisig, the Soroban settlement and timelock, and the seller code (SDK, web seller routes and helpers).
 
-Audit target: repository `https://github.com/abrcrmb/passport402`, branch `main`, commit `4b1a7ccccd1e891aaecaea76c3b92b850251fd78` (2026-12-30). Pin the review to this commit and record any later diff you want reviewed.
+Audit target: repository `https://github.com/abrcrmb/passport402`, branch `main`. Pin the review to the exact commit recorded in the engagement (`git rev-parse HEAD`) after the source-only changes below are committed. The source-only items must be in that pinned commit for this scope to apply.
 
 Testnet only. This code is not ready for mainnet and holds no real funds.
 
@@ -28,11 +28,13 @@ The legacy v1 router `0xe2c21c28542aef3709c57f18d4286b492a42b0ad` and v1 settlem
 
 ### Source and deployed bytecode differ
 
-The following code was added after the current testnet deployment. It is in the audited commit but is **not deployed**:
+The following code was added after the current testnet deployment. It is in the repo source to be audited but is **not deployed**:
 
 - `PassportRouter.REFUND_DELAY` (1 day) and `RefundTooEarly(availableAt)` in `contracts-evm/src/PassportRouter.sol`. The live router has no refund delay.
 - The `path` field on receipts and the exact-payment card on `/verify` (`apps/web/lib/receipt.ts`, `apps/web/app/verify/page.tsx`, `apps/web/app/receipt/[invoiceId]/page.tsx`). The live host reads only `PassportSettlement`.
 - The missed-fill monitor (`apps/web/lib/missed-fill-monitor.ts`, started from `apps/web/instrumentation.ts`). It is off unless `MISSED_FILL_WEBHOOK_URL` is set in the host.
+- Multisig owner rotation (`addOwner`, `removeOwner`, `setThreshold` in `contracts-evm/src/PassportOwnerMultisig.sol`). The live multisig has fixed owners.
+- Buyer or relayer-paid LayerZero fee (`PassportRouter.pay` payable with `ZeroFee`, `InsufficientLayerZeroFee(provided, required)` and excess refund; optional `lzFeeWei` in `packages/sdk/src/evm.ts` and `client.ts`). The live router always uses its ETH float.
 
 Audit both the source and the deployed bytecode if possible. Say clearly in the report which one a finding applies to.
 
@@ -215,6 +217,8 @@ npx vitest run packages/sdk/src/__tests__/seller.test.ts \
   packages/sdk/src/__tests__/verify.test.ts \
   packages/sdk/src/__tests__/locks.test.ts \
   packages/sdk/src/__tests__/postgres.test.ts \
+  packages/sdk/src/__tests__/evm.test.ts \
+  packages/sdk/src/__tests__/client-lz-fee.test.ts \
   apps/web/__tests__/retry-delivery.test.ts \
   apps/web/__tests__/retry-guard.test.ts \
   apps/web/__tests__/background-retry.test.ts \
@@ -232,7 +236,8 @@ These are already disclosed in `docs/security.md` and `README.md`:
 - The cross-chain path uses an operator-funded Stellar vault and Arbitrum ETH float. This is custodial and adds operator risk.
 - The default `exact` path trusts one `x402.org` facilitator. A second facilitator can be configured but is unset by default; failover is mocked-tested only.
 - Refunds are manual owner actions. The source-only 1-day refund delay reduces the race with late settlement but does not remove it. The live router does not have the delay.
-- The deployed multisig has fixed owners, no owner rotation and no timelock. The Safe 2-of-3 and timelock are local-only.
+- The deployed multisig has fixed owners, no owner rotation and no timelock. Owner rotation is in the repo source only. The Safe 2-of-3 and timelock are local-only.
+- The deployed router always takes the LayerZero fee from its ETH float. The source-only payable `pay` lets a buyer or relayer pay the fee, but the fee and vault funding are still operator-dependent in the live deployment.
 - `/verify` on the live host cannot show exact payments. The source-only exact card reads the seller database.
 - No independent sellers, buyers or external audit exist yet.
 - KMS signers, facilitator failover, missed-fill monitor and Postgres mode have mocked or local tests only; no live KMS call or live webhook call has been made here.
