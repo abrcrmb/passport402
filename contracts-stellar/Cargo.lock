@@ -1141,6 +1141,7 @@ dependencies = [
  "endpoint-v2",
  "oapp",
  "oapp-macros",
+ "passport-timelock",
  "soroban-sdk",
  "stellar-strkey 0.0.16",
  "utils",

@@ -19,3 +19,4 @@ stellar-strkey = "=0.0.16"
 
 [dev-dependencies]
 soroban-sdk = { version = "25.1.1", features = ["hazmat-address", "hazmat-crypto", "testutils"] }
+passport-timelock = { path = "../passport-timelock" }

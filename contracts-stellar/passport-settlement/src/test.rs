@@ -5,10 +5,12 @@ use crate::errors::Error;
 use crate::types::{Payment, PaymentSettled};
 use crate::{PassportSettlement, PassportSettlementClient, DEFAULT_MAX_INVOICE_AMOUNT7};
 use endpoint_v2::Origin;
-use soroban_sdk::testutils::{Address as _, Events as _, Ledger as _};
+use passport_timelock::{PassportTimelock, PassportTimelockClient};
+use soroban_sdk::testutils::{Address as _, Events as _, Ledger as _, MockAuth, MockAuthInvoke};
 use soroban_sdk::token::{StellarAssetClient, TokenClient};
 use soroban_sdk::{
-    contract, contractimpl, symbol_short, Address, Bytes, BytesN, Env, Event, InvokeError, Map,
+    contract, contractimpl, symbol_short, vec, Address, Bytes, BytesN, Env, Event, IntoVal,
+    InvokeError, Map, Symbol,
 };
 
 /// Canonical shared golden vector (Solidity, Rust and TS all use this file).
@@ -1061,6 +1063,81 @@ fn test_constructor_rejects_zero_max_amount() {
         PassportSettlement,
         (owner, endpoint, usdc, EVM_EID, router_peer(&env), 0i128),
     );
+}
+
+#[test]
+fn test_timelock_executes_owner_gated_settlement_call() {
+    const DELAY: u64 = 3_600;
+    let env = Env::default();
+    env.ledger().set_timestamp(TIMESTAMP);
+    env.mock_all_auths();
+
+    let admin = Address::generate(&env);
+    let native = env
+        .register_stellar_asset_contract_v2(Address::generate(&env))
+        .address();
+    let endpoint = env.register(MockEndpoint, (native,));
+    let usdc = env
+        .register_stellar_asset_contract_v2(Address::generate(&env))
+        .address();
+
+    let timelock = env.register(PassportTimelock, (admin.clone(), DELAY));
+    let timelock_client = PassportTimelockClient::new(&env, &timelock);
+
+    let settlement = env.register(
+        PassportSettlement,
+        (
+            timelock.clone(),
+            endpoint,
+            usdc,
+            EVM_EID,
+            router_peer(&env),
+            DEFAULT_MAX_INVOICE_AMOUNT7,
+        ),
+    );
+    let client = PassportSettlementClient::new(&env, &settlement);
+    assert_eq!(client.get_config().owner, timelock);
+
+    // The target is a real owner-gated contract: a direct call without the
+    // timelock as invoker is rejected.
+    env.mock_auths(&[]);
+    assert!(client.try_set_max_invoice_amount(&50_000_000).is_err());
+    assert_eq!(
+        client.get_config().max_invoice_amount7,
+        DEFAULT_MAX_INVOICE_AMOUNT7
+    );
+
+    env.mock_all_auths();
+    let new_max = 50_000_000i128;
+    let function = Symbol::new(&env, "set_max_invoice_amount");
+    let args = vec![&env, new_max.into_val(&env)];
+    let id = timelock_client.schedule(&settlement, &function, &args);
+    assert_eq!(
+        timelock_client.get_operation(&id).unwrap().target,
+        settlement
+    );
+    assert_eq!(
+        client.get_config().max_invoice_amount7,
+        DEFAULT_MAX_INVOICE_AMOUNT7
+    );
+
+    env.ledger().set_timestamp(TIMESTAMP + DELAY);
+
+    // Only the timelock admin authorizes execute. The settlement owner auth
+    // is satisfied by the timelock contract's own invocation.
+    env.mock_auths(&[MockAuth {
+        address: &admin,
+        invoke: &MockAuthInvoke {
+            contract: &timelock,
+            fn_name: "execute",
+            args: vec![&env, id.into_val(&env)],
+            sub_invokes: &[],
+        },
+    }]);
+    timelock_client.execute(&id);
+
+    assert_eq!(client.get_config().max_invoice_amount7, new_max);
+    assert!(timelock_client.get_operation(&id).unwrap().executed);
 }
 
 #[test]
