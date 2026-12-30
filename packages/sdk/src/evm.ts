@@ -17,7 +17,7 @@ export const ROUTER_ABI = [
   {
     type: "function",
     name: "pay",
-    stateMutability: "nonpayable",
+    stateMutability: "payable",
     inputs: [
       { name: "invoiceId", type: "bytes32" },
       { name: "stellarSeller", type: "string" },
@@ -239,6 +239,8 @@ export interface PayForInvoiceOptions {
   invoiceId: string;
   seller: string;
   amount6: bigint;
+  /** Optional ETH sent with `pay` to cover the LayerZero fee. Zero uses the router float. */
+  lzFeeWei?: bigint;
   rpcUrl?: string;
   /** Approve max USDC once instead of the exact amount. Default: true. */
   approveMax?: boolean;
@@ -264,6 +266,7 @@ export async function payForInvoice(options: PayForInvoiceOptions): Promise<PayF
   const usdc = asHex(options.usdc, "usdc");
   if (options.amount6 <= 0n) throw new Error("amount6 must be greater than zero.");
   if (options.amount6 > (1n << 64n) - 1n) throw new Error("amount6 must fit in uint64.");
+  if (options.lzFeeWei !== undefined && options.lzFeeWei < 0n) throw new Error("lzFeeWei must not be negative.");
 
   const rpcUrl = options.rpcUrl ?? DEFAULT_ARBITRUM_RPC_URL;
   const account = options.account ?? privateKeyToAccount(options.privateKey as Hex);
@@ -304,6 +307,7 @@ export async function payForInvoice(options: PayForInvoiceOptions): Promise<PayF
     abi: ROUTER_ABI,
     functionName: "pay",
     args: [invoiceId, options.seller, options.amount6],
+    ...(options.lzFeeWei !== undefined && options.lzFeeWei > 0n ? { value: options.lzFeeWei } : {}),
     chain: arbitrumSepolia,
     account,
   });

@@ -83,6 +83,8 @@ export interface PassportFetchOptions {
   pay?: PassportPayFn;
   deployment?: Deployment;
   rpcUrl?: string;
+  /** Optional ETH sent with `pay` to cover the LayerZero fee. Zero uses the router float. */
+  lzFeeWei?: bigint;
   /** Buyer-side guards checked before signing or paying. */
   spendLimits?: PassportSpendLimits;
   onProgress?: (event: string, detail?: string) => void;
@@ -287,6 +289,7 @@ export async function passportFetch<T = unknown>(
           invoiceId: input.invoiceId,
           seller: input.seller,
           amount6: input.amount6,
+          ...(options.lzFeeWei !== undefined ? { lzFeeWei: options.lzFeeWei } : {}),
           rpcUrl,
         });
         return { txHash: result.txHash };
