@@ -154,8 +154,12 @@ function requireKmsKeyId(keyId: string): string {
 
 function resolveClient(options: KmsSignerOptions): KmsClientLike {
   if (options.client) return options.client;
-  const region = options.region ?? process.env.AWS_REGION ?? process.env.AWS_DEFAULT_REGION;
-  if (!region) throw new Error("AWS region is not configured. Set AWS_REGION or pass region.");
+  const region = [options.region, process.env.AWS_REGION, process.env.AWS_DEFAULT_REGION]
+    .map((value) => value?.trim())
+    .find((value): value is string => Boolean(value));
+  if (!region) {
+    throw new Error("AWS region is not configured. Set AWS_REGION or AWS_DEFAULT_REGION, or pass region.");
+  }
   // Construct only when a KMS signer is actually requested.
   return new KMSClient({ region }) as unknown as KmsClientLike;
 }

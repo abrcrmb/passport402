@@ -101,10 +101,12 @@ export class X402FacilitatorError extends Error {
   }
 }
 
+type FacilitatorAuthHeader = { name: string; value: string };
+
 interface EndpointState {
   url: string;
   role: "primary" | "fallback";
-  authHeader: { name: string; value: string } | null;
+  authHeader: FacilitatorAuthHeader | null;
   circuit: X402CircuitState;
   consecutiveFailures: number;
   lastHealthyAtMs: number | null;
@@ -129,7 +131,7 @@ function normalizeUrl(value: string): string {
 
 const HEADER_NAME_PATTERN = /^[!#$%&'*+.^_`|~0-9A-Za-z-]+$/;
 
-function parseAuthHeader(value: string): { name: string; value: string } | null {
+function parseAuthHeader(value: string): FacilitatorAuthHeader | null {
   const trimmed = value.trim();
   if (!trimmed) return null;
   if (/[\r\n]/.test(trimmed)) {
@@ -173,7 +175,7 @@ async function postFacilitator(
   body: unknown,
   fetchImpl: typeof fetch | undefined,
   timeoutMs: number,
-  authHeader: { name: string; value: string } | null,
+  authHeader: FacilitatorAuthHeader | null,
 ): Promise<Record<string, unknown>> {
   const stage = stageForPath(path);
   const doFetch = fetchImpl ?? globalThis.fetch;
@@ -284,11 +286,13 @@ export class X402FacilitatorPool {
       options.fallbackAuthHeader !== undefined
         ? options.fallbackAuthHeader
         : (process.env.X402_FACILITATOR_FALLBACK_AUTH_HEADER ?? "");
-    const fallbackAuthHeader = parseAuthHeader(rawFallbackAuthHeader);
-    const configured: { url: string; role: "primary" | "fallback"; authHeader: { name: string; value: string } | null }[] = [
+    const hasFallback = Boolean(fallbackUrl) && fallbackUrl !== primaryUrl;
+    // Parse only when failover is active so an unused value cannot break the primary path.
+    const fallbackAuthHeader = hasFallback ? parseAuthHeader(rawFallbackAuthHeader) : null;
+    const configured: { url: string; role: "primary" | "fallback"; authHeader: FacilitatorAuthHeader | null }[] = [
       { url: primaryUrl, role: "primary", authHeader: null },
     ];
-    if (fallbackUrl && fallbackUrl !== primaryUrl) {
+    if (hasFallback) {
       configured.push({ url: fallbackUrl, role: "fallback", authHeader: fallbackAuthHeader });
     }
     this.endpoints = configured.map((endpoint) => ({

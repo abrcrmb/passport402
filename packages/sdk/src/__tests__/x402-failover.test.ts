@@ -426,6 +426,15 @@ describe("x402 facilitator health checks and failover", () => {
     ).toThrow(/invalid characters/i);
   });
 
+  it("ignores the fallback auth header when no fallback facilitator is set", () => {
+    const pool = createX402FacilitatorPool({
+      url: PRIMARY,
+      fallbackUrl: "",
+      fallbackAuthHeader: "Bearer token\r\nX-Injected: yes",
+    });
+    expect(pool.status().map((endpoint) => endpoint.role)).toEqual(["primary"]);
+  });
+
   it("returns 503 if a settlement error is followed by an invalid fallback verify", async () => {
     const { middleware, handler } = setupSeller({
       primary: { settle: "http-error" },
