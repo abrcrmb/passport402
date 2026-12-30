@@ -14,8 +14,8 @@ Deployed testnet contracts are recorded in `deployments/testnet.json`. These are
 
 | Item | Chain | Address / value |
 |---|---|---|
-| Router (v2) | Arbitrum Sepolia (chain ID 421614, EID 40231) | `0x0fd2d7e08c2a76c21549f05f574829fbd801e91a` |
-| Owner multisig (v2) | Arbitrum Sepolia | `0xdc4cef9771468b1296676148e5709075c67bf9e0` |
+| Router (current, 2026-12-30) | Arbitrum Sepolia (chain ID 421614, EID 40231) | `0xaa3921fe3a2e5cda3555d7b3bb9081be855a422a` |
+| Owner multisig (current, 2026-12-30) | Arbitrum Sepolia | `0xcbcbbed5d58e5fd10dc4cfccd3a482fc4b9715bc` |
 | Multisig owners | Arbitrum Sepolia | `0x30d1e018A914Bd5cc635E4eDE91fc3fD1852F2b7`, `0xb8F93Cdfc568991fA131AE3934FeE0C278eD6cf1` (threshold 2) |
 | USDC token | Arbitrum Sepolia | `0x75faf114eafb1BDbe2F0316DF893fd58CE46AA4d` |
 | LayerZero EndpointV2 | Arbitrum Sepolia | `0x6edce65403992e310a62460808c4b910d972f10f` |
@@ -24,19 +24,18 @@ Deployed testnet contracts are recorded in `deployments/testnet.json`. These are
 | Seller / settlement owner | Stellar testnet | `GD6VVZJ2KFQEAI742LSWMKBJCICBE2S4KJDJOHHDQUX2N5BBNQ2SJJ26` |
 | LayerZero EndpointV2 | Stellar testnet | `CALTBA5S6GRJEHAXFP45LGGLKWWAF7HTZCPNUBUJF2HWWRRLQNV35AIV` |
 
-The legacy v1 router `0xe2c21c28542aef3709c57f18d4286b492a42b0ad` and v1 settlement `CBYEBMJ7JN42OLTMZR5D2A52WM6X53U7ETTPN5HHD25YEQ6SBVG6UVE4` are drained history and out of scope.
+The previous v2 router `0x0fd2d7e08c2a76c21549f05f574829fbd801e91a` and multisig `0xdc4cef9771468b1296676148e5709075c67bf9e0` were retired and drained on 2026-12-30 (0 ETH, 0 USDC on the router). The legacy v1 router `0xe2c21c28542aef3709c57f18d4286b492a42b0ad` and v1 settlement `CBYEBMJ7JN42OLTMZR5D2A52WM6X53U7ETTPN5HHD25YEQ6SBVG6UVE4` are also drained history. All four are out of scope.
 
-### Source and deployed bytecode differ
+### Current deployment (2026-12-30)
 
-The following code was added after the current testnet deployment. It is in the repo source to be audited but is **not deployed**:
+The current testnet deployment contains the changes that were source-only in the previous commit:
 
-- `PassportRouter.REFUND_DELAY` (1 day) and `RefundTooEarly(availableAt)` in `contracts-evm/src/PassportRouter.sol`. The live router has no refund delay.
-- The `path` field on receipts and the exact-payment card on `/verify` (`apps/web/lib/receipt.ts`, `apps/web/app/verify/page.tsx`, `apps/web/app/receipt/[invoiceId]/page.tsx`). The live host reads only `PassportSettlement`.
-- The missed-fill monitor (`apps/web/lib/missed-fill-monitor.ts`, started from `apps/web/instrumentation.ts`). It is off unless `MISSED_FILL_WEBHOOK_URL` is set in the host.
-- Multisig owner rotation (`addOwner`, `removeOwner`, `setThreshold` in `contracts-evm/src/PassportOwnerMultisig.sol`). The live multisig has fixed owners.
-- Buyer or relayer-paid LayerZero fee (`PassportRouter.pay` payable with `ZeroFee`, `InsufficientLayerZeroFee(provided, required)` and excess refund; optional `lzFeeWei` in `packages/sdk/src/evm.ts` and `client.ts`). The live router always uses its ETH float.
+- Router `0xaa3921fe3a2e5cda3555d7b3bb9081be855a422a` has the 1-day `REFUND_DELAY`/`RefundTooEarly` rule and the payable `pay` path (`ZeroFee`, `InsufficientLayerZeroFee(provided, required)`, excess refund, float fallback). The new router owner is multisig `0xcbcbbed5d58e5fd10dc4cfccd3a482fc4b9715bc`; its peer is the unchanged Stellar settlement `CDKD4VAEXPCL5SANXKTHTNBTYNC6VTL4CJTQ5XYXF6YRNCDSTBI5XTC4`.
+- Multisig `0xcbcbbed5d58e5fd10dc4cfccd3a482fc4b9715bc` has self-call owner rotation (`addOwner`, `removeOwner`, `setThreshold`). The Safe 2-of-3 and timelock contracts remain local-only and not deployed.
+- The hosted web app was redeployed with the receipt `path` field, the `/verify` exact-payment card, the missed-fill monitor (off unless `MISSED_FILL_WEBHOOK_URL` is set), and the SDK `lzFeeWei` option. The settlement WASM `4536a8ec76448c652a50e906280e9ef99ddb78519e6d953ca6e218ce3835c48e` was not redeployed.
+- The current EVM router and multisig are not yet verified on Sourcify or Arbiscan. The previous v2 EVM contracts remain verified on Sourcify as historical contracts.
 
-Audit both the source and the deployed bytecode if possible. Say clearly in the report which one a finding applies to.
+Audit the deployed bytecode and matching source. Say clearly in the report which contract address and deployment a finding applies to.
 
 ## 2. In scope
 
@@ -112,7 +111,7 @@ Out of scope: LayerZero contracts and crates, Stellar Core/Soroban runtime, USDC
 - Assets: test USDC on Arbitrum Sepolia and Stellar testnet; the router ETH float; the Stellar settlement vault; owner keys on both chains; the retry executor key or KMS key; the operator token; the optional missed-fill webhook URL.
 - Cross-chain `passport` path: buyer pays USDC and a LayerZero fee on Arbitrum; the router marks the invoice used and sends one LayerZero message; the Stellar settlement contract records the payment and serves later. The router ETH float and Stellar vault are operator-funded.
 - Standard x402 `exact` path: the buyer pays the seller directly on Stellar through a facilitator (`x402.org` by default). The seller trusts the facilitator verify and settle response. This path does not use `PassportSettlement`.
-- Governance: the v2 router owner is a fixed-owner 2-of-2 `PassportOwnerMultisig` with no owner rotation and no timelock. A separate Safe 2-of-3 and OpenZeppelin timelock flow exists in scripts and tests only and is not deployed. The Stellar settlement owner is a Stellar account with 2 signatures for medium/high actions.
+- Governance: the current router owner is a 2-of-2 `PassportOwnerMultisig` with self-call owner rotation and no timelock. A separate Safe 2-of-3 and OpenZeppelin timelock flow exists in scripts and tests only and is not deployed. The Stellar settlement owner is a Stellar account with 2 signatures for medium/high actions.
 - Signers: optional AWS KMS signers for the EVM demo agent and Stellar retry executor take precedence over local keys and fail closed. KMS is covered by mocked-client tests only.
 - Server: Node.js app with SQLite by default or Postgres when `DATABASE_URL` is set.
 
@@ -125,14 +124,15 @@ Out of scope: LayerZero contracts and crates, Stellar Core/Soroban runtime, USDC
 - Check USDC transfer ordering, fee-on-transfer or unusual token behavior (see `EvilUSDC.sol`), reentrancy and return values.
 - Check ETH float accounting: can `pay` spend more than the quoted fee, drain float, or leave the contract unable to pay LayerZero? Check `receive`, `fundGas`, `withdrawGas`, `withdrawUSDC`.
 - Check access control on `setPeer`, `setOptions`, `pause`, `unpause`, `withdrawGas`, `withdrawUSDC`, `transferOwnership`, `refund`.
-- Check the source-only `REFUND_DELAY` rule and `RefundTooEarly`. Can a refund still race a late LayerZero settlement? What happens if a refunded invoice later settles on Stellar?
+- Check the `REFUND_DELAY` rule and `RefundTooEarly`. Can a refund still race a late LayerZero settlement? What happens if a refunded invoice later settles on Stellar?
+- Check the buyer-paid fee path: `ZeroFee` on a zero quote, `InsufficientLayerZeroFee` for any positive `msg.value` below the quote, refund of excess ETH, reentrancy, and the zero-value float fallback. Confirm `msg.value` cannot exceed the quoted fee or leave the router short.
 - Check zero-address, zero-ID, zero-amount, bad EID, bad options and paused-state guards.
 
 ### Multisig (`PassportOwnerMultisig.sol`)
 
 - Check 2-of-2 confirmation rules: double confirm, replay, execute before threshold, execute twice, confirmation by proposer, unknown IDs.
 - Check arbitrary target calls (including calls back into the multisig or router), return data handling, failed calls leaving `executed` false, and ETH receive.
-- Check the fixed-owner design: no add/remove owner, threshold change or timelock. Confirm that `transferOwnership` can hand the router to a new owner and list the risks.
+- Check owner rotation: `addOwner`, `removeOwner` and `setThreshold` are `onlySelf`; direct calls revert `NotSelf`; rotation requires the normal propose/confirm/execute path; `removeOwner` cannot drop owners below threshold and keeps the owner array consistent; duplicate/zero owners are rejected. Check events and confirm there is no timelock.
 - Review the local-only Safe 2-of-3 and timelock scripts/tests for future governance, but treat them as not deployed.
 
 ### Soroban settlement (`passport-settlement`)
@@ -235,18 +235,18 @@ These are already disclosed in `docs/security.md` and `README.md`:
 
 - The cross-chain path uses an operator-funded Stellar vault and Arbitrum ETH float. This is custodial and adds operator risk.
 - The default `exact` path trusts one `x402.org` facilitator. A second facilitator can be configured but is unset by default; failover is mocked-tested only.
-- Refunds are manual owner actions. The source-only 1-day refund delay reduces the race with late settlement but does not remove it. The live router does not have the delay.
-- The deployed multisig has fixed owners, no owner rotation and no timelock. Owner rotation is in the repo source only. The Safe 2-of-3 and timelock are local-only.
-- The deployed router always takes the LayerZero fee from its ETH float. The source-only payable `pay` lets a buyer or relayer pay the fee, but the fee and vault funding are still operator-dependent in the live deployment.
-- `/verify` on the live host cannot show exact payments. The source-only exact card reads the seller database.
+- Refunds are manual owner actions. The current router has a 1-day refund delay, which reduces the race with late settlement but does not remove it.
+- The current multisig supports self-call owner rotation but has no timelock. The Safe 2-of-3 and timelock are local-only.
+- The current router accepts a buyer or relayer-paid LayerZero fee, but the hosted demo uses the router ETH float and the Stellar vault is still operator-funded. Both remain operator-dependent.
+- `/verify` shows exact payments from the seller database, not from `PassportSettlement`. Exact payments still have no router refund path.
 - No independent sellers, buyers or external audit exist yet.
-- KMS signers, facilitator failover, missed-fill monitor and Postgres mode have mocked or local tests only; no live KMS call or live webhook call has been made here.
+- KMS signers, facilitator failover, missed-fill monitor and Postgres mode have mocked or local tests only; no live KMS call or live webhook call has been made here. The missed-fill monitor is deployed but off unless `MISSED_FILL_WEBHOOK_URL` is set.
 
 ## 7. Reviewer checklist
 
 Engagement:
 
-- [ ] Record the audited commit (`4b1a7ccccd1e891aaecaea76c3b92b850251fd78`), dates, reviewer names and report version.
+- [ ] Record the audited commit (the pinned commit in the header above), dates, reviewer names and report version.
 - [ ] Confirm the scope above and list anything added or removed.
 - [ ] Separate findings for source code and for deployed bytecode.
 

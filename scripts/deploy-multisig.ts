@@ -2,7 +2,7 @@
  * Deploy PassportOwnerMultisig (2-of-2) on Arbitrum Sepolia.
  *
  * Owners: the deployer (DEPLOYER_PRIVATE_KEY) and MULTISIG_OWNER_2 (address).
- * Threshold: 2. The owners and threshold are fixed at deployment.
+ * Threshold: 2. Owner rotation is available only through confirmed self-calls.
  * Writes the multisig address and owner list to deployments/testnet.json.
  */
 import { execFileSync } from "node:child_process";
@@ -148,7 +148,7 @@ writeFileSync(deploymentsPath, `${JSON.stringify(deployments, null, 2)}\n`);
 
 const date = new Date().toISOString().slice(0, 10);
 appendEvidence(
-  `- ${date} - deploy PassportOwnerMultisig (2-of-2, owners \`${deployer}\` and \`${owner2}\`, fixed) on Arbitrum Sepolia: \`${multisig}\` - tx https://sepolia.arbiscan.io/tx/${txHash}`,
+  `- ${date} - deploy PassportOwnerMultisig (2-of-2 starting owners \`${deployer}\` and \`${owner2}\`, owner rotation via confirmed self-call) on Arbitrum Sepolia: \`${multisig}\` - tx https://sepolia.arbiscan.io/tx/${txHash}`,
 );
 
 console.log("");
