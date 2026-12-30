@@ -4,8 +4,8 @@ import { links } from "@/lib/links";
 
 export const dynamic = "force-dynamic";
 
-const ROUTER = "0x0fd2d7e08c2a76c21549f05f574829fbd801e91a";
-const MULTISIG = "0xdc4cef9771468b1296676148e5709075c67bf9e0";
+const ROUTER = "0xaa3921fe3a2e5cda3555d7b3bb9081be855a422a";
+const MULTISIG = "0xcbcbbed5d58e5fd10dc4cfccd3a482fc4b9715bc";
 const SETTLEMENT = "CDKD4VAEXPCL5SANXKTHTNBTYNC6VTL4CJTQ5XYXF6YRNCDSTBI5XTC4";
 const REFUND_INVOICE = "0x71ead16da6b800ffed412ac35657ddfed41302d33fef8fc7c2bf2f034b6cfa9a";
 const REFUND_PAY_TX = "0x2c9d0a47bee0aaa382aeb591e83befe9becc6eb71fe1e92757672e8923388db9";
@@ -38,20 +38,21 @@ export default function DashboardPage() {
           </div>
           <div className="verify-body">
             <p className="verify-copy">
-              The v2 router owner is the 2-of-2 <code className="mono">PassportOwnerMultisig</code> (
+              The current router owner is the 2-of-2 <code className="mono">PassportOwnerMultisig</code> (
               <a className="text-link mono" href={links.arbAddress(MULTISIG)} target="_blank" rel="noreferrer">
                 {MULTISIG}
               </a>
-              , owners <code className="mono">0x30d1…F2b7</code> and <code className="mono">0xb8F9…6cf1</code>). The Stellar
-              settlement owner account has two signers with medium and high thresholds set to 2. Both EVM contracts are
-              Sourcify <code className="mono">exact_match</code>; the settlement WASM has a StellarExpert validation record.
+              , owners <code className="mono">0x30d1…F2b7</code> and <code className="mono">0xb8F9…6cf1</code>). The multisig
+              supports owner rotation through confirmed self-calls. The Stellar settlement owner account has two signers
+              with medium and high thresholds set to 2. The current EVM router and multisig were deployed on 2026-12-30
+              from this source and are not yet source-verified; the settlement WASM has a StellarExpert validation record.
             </p>
             <div className="receipt-links">
-              <a className="btn btn-sm" href={links.sourcify(ROUTER)} target="_blank" rel="noreferrer">
-                Sourcify: PassportRouter
+              <a className="btn btn-sm" href={links.arbAddress(ROUTER)} target="_blank" rel="noreferrer">
+                Arbiscan: PassportRouter
               </a>
-              <a className="btn btn-sm" href={links.sourcify(MULTISIG)} target="_blank" rel="noreferrer">
-                Sourcify: PassportOwnerMultisig
+              <a className="btn btn-sm" href={links.arbAddress(MULTISIG)} target="_blank" rel="noreferrer">
+                Arbiscan: PassportOwnerMultisig
               </a>
               <a className="btn btn-sm" href={links.stellarContract(SETTLEMENT)} target="_blank" rel="noreferrer">
                 StellarExpert: settlement
@@ -65,8 +66,9 @@ export default function DashboardPage() {
               <div className="kv">
                 <span className="k">Refund proof (owner-only, 2-of-2 multisig)</span>
                 <span className="v">
-                  An undeliverable 0.25 USDC payment (invoice <code className="mono">0x71ead16d…6cfa9a</code>, invalid
-                  seller string) was refunded on 2026-12-27. Proposal 1:{" "}
+                  On the previous v2 router (now drained), an undeliverable 0.25 USDC payment (invoice{" "}
+                  <code className="mono">0x71ead16d…6cfa9a</code>, invalid seller string) was refunded on 2026-12-27.
+                  Proposal 1:{" "}
                   <a className="text-link" href={links.arbTx(REFUND_PROPOSE_TX)} target="_blank" rel="noreferrer">
                     propose
                   </a>{" "}

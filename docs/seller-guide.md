@@ -138,7 +138,7 @@ Earlier local check on 2026-12-28 06:14:47–06:15:13 UTC: a separate testnet se
 ### Cross-chain `passport` option
 
 1. First call without a proof returns `402` with a fresh invoice (`invoiceId` in the `PAYMENT-REQUIRED` `passport` option).
-2. The client pays 0.25 USDC on Arbitrum Sepolia with `PassportRouter.pay(invoiceId, stellarSeller, 250000)` on the v2 router (`0x0fd2d7…`).
+2. The client pays 0.25 USDC on Arbitrum Sepolia with `PassportRouter.pay(invoiceId, stellarSeller, 250000)` on the current router (`0xaa39…`).
 3. The client repeats the call with `PAYMENT-SIGNATURE` (invoice id and Arbitrum tx hash).
 4. LayerZero delivers the payment message to Stellar. While it is in flight, the seller returns `202` with `Retry-After` and a receipt link. A proof alone never serves the body.
 5. After Stellar `is_paid(invoiceId)` is true and the seller and amount match, the handler runs, the body is cached in the invoice store for 15 minutes, and the seller returns `200`.
