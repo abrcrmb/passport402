@@ -16,7 +16,7 @@ Scope: testnet only. Arbitrum Sepolia and Stellar testnet, test USDC only. There
 - Hosted demo: `https://passport402.up.railway.app`
 - Live web deployment: `b5c6c9a6-4221-4f52-b7de-f8f02d037d91` (`SUCCESS`, created `2026-12-31T09:09:44.649Z`)
 
-The pinned commit includes the scheduled backup scripts and docs added after the app deployment. Commits `e02cff4` and `d0b7228` do not change `apps/web` or `packages/sdk` app code. Record the exact commit you review. If `main` moves, run `git log --oneline d0b7228..main` and state which later diff you include.
+The pinned commit includes the scheduled backup scripts and docs added after the app deployment. Commits `e02cff4` and `d0b7228` do not change `apps/web` or `packages/sdk` app code. Later commits add the managed Postgres migration plan and scripts (`docs/postgres-migration.md`, `scripts/migrate-sqlite-to-postgres.ts`, `scripts/pg-backup.ts`, `scripts/pg-restore-check.ts`); they do not change the app or deploy it. Record the exact commit you review. If `main` moves, run `git log --oneline d0b7228..main` and state which later diff you include.
 
 This packet covers the payment, retry, operator and ntfy paths. The contract audit scope is separate: see [`docs/audit-scope.md`](audit-scope.md) for the EVM router, multisig and Soroban settlement. Check both if the review includes contract-to-app behavior.
 
@@ -70,6 +70,7 @@ In scope:
 - `apps/web/app/api/health/route.ts`
 - `scripts/health-watchdog.mjs`, `.github/workflows/monitor-watchdog.yml`
 - Related backup path: `scripts/volume-backup.mjs`, `scripts/restore-check.mjs`, `scripts/lib/backup-store.mjs`, `.github/workflows/volume-backup.yml`
+- Managed Postgres migration path: `scripts/migrate-sqlite-to-postgres.ts`, `scripts/pg-backup.ts`, `scripts/pg-restore-check.ts`, `scripts/lib/app-data.ts`, `docs/postgres-migration.md`
 - Supporting: `README.md` missed-fill monitor, monitor watchdog, backup/restore and rotate-alert-secrets sections; `docs/security.md`; `docs/evidence.md`
 
 Tests for the four paths:
@@ -124,7 +125,8 @@ npx vitest run \
   apps/web/__tests__/demo-agent-kms.test.ts \
   apps/web/__tests__/demo-agent-run-kms.test.ts \
   scripts/__tests__/health-watchdog.test.ts \
-  scripts/__tests__/volume-backup.test.ts
+  scripts/__tests__/volume-backup.test.ts \
+  scripts/__tests__/pg-migration.test.ts
 ```
 
 Full local checks:
@@ -185,6 +187,7 @@ Expected read-only results observed on 2026-12-31: `/api/health` HTTP `200` with
 | Verification | Router/multisig verified on Sourcify (`exact_match`, matchIds `64523359` / `64523365`); settlement `verified` on StellarExpert; Arbiscan source not submitted (no API key) |
 | Monitor watchdog | `.github/workflows/monitor-watchdog.yml`; manual run `52941400271` `success` at `2026-12-31T09:40:15Z` on `a6de0f7`; scheduled 15-minute trigger not yet observed |
 | Offsite backup | `.github/workflows/volume-backup.yml`; manual run `52953930368` `success` at `2026-12-31T11:10:22Z` on `e02cff4`; snapshot `20261231T111032Z`, backup repo commit `fd0ba95feaa8`; scheduled 03:17 UTC trigger not yet observed |
+| Managed Postgres (test copy only) | Service `Postgres` · `e0b42ac2-268d-470c-90b3-0d7057d1d29e` · deployment `f6c8bc2c-33c8-4ce1-9aed-2597c835d734` `SUCCESS` · PostgreSQL `18.7` · volume `postgres-volume` `22362af2-9bc5-4540-bf3d-980b6a8f023c` · PITR unavailable on current plan · no public TCP proxy · production `web` still on SQLite |
 | Real missed-fill drill | 2026-12-31 on separate `web-drill` service/volume (deleted). Invoice `0xdd8a4d56…`; real monitor alert after 140 s; operator retry served it. Production stayed at 51 served invoices |
 
 Full contract addresses and peers: [`deployments/testnet.json`](../deployments/testnet.json). Flow transactions and fees: [`docs/evidence.md`](evidence.md).
@@ -210,7 +213,7 @@ Confirm or challenge these limits. They are already disclosed in `docs/security.
 - **Retry scope.** Server retries use a dedicated executor key, never pay again on Arbitrum, use shared database leases, and stop on terminal states. The spend guard fails closed when the key is invalid or the balance cannot be read. KMS signers have mocked-client tests only; no live KMS call was made. Manual owner `retry-lz` uses owner keys.
 - **Operator access.** One shared `OPERATOR_TOKEN` over HTTP Basic (TLS at the host); no roles, MFA or per-user audit trail. The operator retry and test-alert routes require auth and same-origin. Health and status output show booleans, counts and public addresses only; logs still need care.
 - **Alert channel.** The private ntfy service is self-hosted in the same Railway project with default-deny access, a write-only monitor token and admin-only reads. If the web monitor stops, ntfy cannot show that by itself; the GitHub Actions watchdog checks `/api/health` and ntfy `/v1/health`. Only manual watchdog runs were observed so far; the scheduled trigger is unverified. If the web process or ntfy is down, alert posts fail and retry on the next monitor run.
-- **Storage and backups.** Web data is one SQLite file on one Railway volume: single-host and single-disk risk with no point-in-time recovery. Postgres mode has unit and local integration tests but is not live-tested. The scheduled offsite backup keeps 14 snapshots in a private GitHub repository, and the restore check verifies hashes, sizes, `integrity_check`, schema and counts. Only manual workflow dispatch was observed; the daily 03:17 UTC trigger is unverified. The restore check does not overwrite a Railway volume; no live restore with services stopped has been done since automation was added. Pruning removes old snapshots from the branch head, not from Git history.
+- **Storage and backups.** Production web data is still one SQLite file on one Railway volume: single-host and single-disk risk with no point-in-time recovery. A managed Railway Postgres `18.7` service was deployed and tested on testnet on 2026-12-31 with the `20261231T111032Z` snapshot: migration counts/hashes, logical backup, restore into a temporary schema, app-read check and restart persistence passed; production has not cut over. PITR is unavailable on the current Railway workspace plan, and scheduled Postgres backup automation is not added yet; see [`docs/postgres-migration.md`](postgres-migration.md). The scheduled SQLite offsite backup keeps 14 snapshots in a private GitHub repository, and the restore check verifies hashes, sizes, `integrity_check`, schema and counts. Only manual workflow dispatch was observed; the daily 03:17 UTC trigger is unverified. The restore check does not overwrite a Railway volume; no live restore with services stopped has been done since automation was added. Pruning removes old snapshots from the branch head, not from Git history.
 - **Source verification.** Router and multisig match on Sourcify and the settlement has a StellarExpert validation record. Arbiscan source verification is not submitted because no API key is configured.
 - **No mainnet readiness.** Fees, latencies and limits are testnet observations.
 

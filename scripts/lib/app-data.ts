@@ -1,0 +1,205 @@
+/**
+ * Shared table definitions and canonical row hashing for the SQLite -> Postgres
+ * migration and Postgres logical backup/restore checks.
+ *
+ * Hashes cover row content only (no connection strings, no logs). Row values
+ * are normalized so SQLite numbers and Postgres BIGINT strings hash the same.
+ */
+import { createHash } from "node:crypto";
+
+export const PGV_BACKUP_SCHEMA_VERSION = 1;
+
+export const APP_TABLES = ["invoices", "demo_runs", "demo_ip_runs", "kv"] as const;
+export type AppTable = (typeof APP_TABLES)[number];
+
+export interface AppTableSpec {
+  columns: readonly string[];
+  bigintColumns: readonly string[];
+}
+
+export const APP_TABLE_SPECS: Record<AppTable, AppTableSpec> = {
+  invoices: {
+    columns: [
+      "id",
+      "resource",
+      "seller",
+      "price6",
+      "price7",
+      "status",
+      "created_at",
+      "proof_at",
+      "paid_at",
+      "served_at",
+      "base_tx",
+      "lz_guid",
+      "stellar_tx",
+      "served_payload",
+    ],
+    bigintColumns: ["created_at", "proof_at", "paid_at", "served_at"],
+  },
+  demo_runs: {
+    columns: ["id", "at", "invoice_id", "status", "error"],
+    bigintColumns: ["id", "at"],
+  },
+  demo_ip_runs: {
+    columns: ["ip_hash", "at"],
+    bigintColumns: ["at"],
+  },
+  kv: {
+    columns: ["key", "value"],
+    bigintColumns: [],
+  },
+};
+
+export type NormalizedRow = Record<string, string | null>;
+
+function normalizeValue(table: AppTable, column: string, value: unknown): string | null {
+  if (value === null || value === undefined) return null;
+  if (APP_TABLE_SPECS[table].bigintColumns.includes(column)) {
+    if (typeof value === "bigint") return value.toString();
+    if (typeof value === "number") {
+      if (!Number.isFinite(value)) throw new Error(`${table}.${column}: non-finite number.`);
+      if (!Number.isInteger(value)) throw new Error(`${table}.${column}: non-integer value.`);
+      return String(value);
+    }
+    if (typeof value === "string") {
+      if (!/^-?\d+$/.test(value)) throw new Error(`${table}.${column}: invalid integer string.`);
+      return value;
+    }
+    throw new Error(`${table}.${column}: unsupported integer value.`);
+  }
+  if (typeof value === "string") return value;
+  if (typeof value === "number" || typeof value === "bigint") return String(value);
+  throw new Error(`${table}.${column}: unsupported value type ${typeof value}.`);
+}
+
+export function normalizeRow(table: AppTable, row: Record<string, unknown>): NormalizedRow {
+  const out: NormalizedRow = {};
+  for (const column of APP_TABLE_SPECS[table].columns) {
+    out[column] = normalizeValue(table, column, row[column]);
+  }
+  return out;
+}
+
+/** Sorted normalized rows so ordering does not depend on SQLite/Postgres collation. */
+export function normalizeAndSortRows(table: AppTable, rows: Record<string, unknown>[]): NormalizedRow[] {
+  const normalized = rows.map((row) => normalizeRow(table, row));
+  return normalized.sort((a, b) => {
+    const left = JSON.stringify(a);
+    const right = JSON.stringify(b);
+    return left < right ? -1 : left > right ? 1 : 0;
+  });
+}
+
+export function canonicalDigest(table: AppTable, rows: Record<string, unknown>[]): string {
+  const hash = createHash("sha256");
+  for (const row of normalizeAndSortRows(table, rows)) {
+    hash.update(`${table}:${JSON.stringify(row)}\n`);
+  }
+  return hash.digest("hex");
+}
+
+export interface PgBackupTable {
+  rowCount: number;
+  sha256: string;
+  rows: NormalizedRow[];
+}
+
+export interface PgBackupFile {
+  schemaVersion: number;
+  createdAt: string;
+  testnetOnly: boolean;
+  source: "postgres";
+  tables: Record<AppTable, PgBackupTable>;
+  dbLocksMigrated: false;
+}
+
+export function buildPgBackup(
+  tableRows: Record<AppTable, Record<string, unknown>[]>,
+  createdAt: Date = new Date(),
+): PgBackupFile {
+  const tables = {} as Record<AppTable, PgBackupTable>;
+  for (const table of APP_TABLES) {
+    const rows = normalizeAndSortRows(table, tableRows[table]);
+    tables[table] = {
+      rowCount: rows.length,
+      sha256: canonicalDigest(table, rows),
+      rows,
+    };
+  }
+  return {
+    schemaVersion: PGV_BACKUP_SCHEMA_VERSION,
+    createdAt: createdAt.toISOString(),
+    testnetOnly: true,
+    source: "postgres",
+    tables,
+    dbLocksMigrated: false,
+  };
+}
+
+/** Validate backup shape, testnet-only flag, counts and row digests. */
+export function validatePgBackup(backup: unknown): string[] {
+  const errors: string[] = [];
+  if (!backup || typeof backup !== "object") return ["Backup is not a JSON object."];
+  const candidate = backup as Partial<PgBackupFile>;
+  if (candidate.schemaVersion !== PGV_BACKUP_SCHEMA_VERSION) {
+    errors.push(`Backup schemaVersion is ${String(candidate.schemaVersion)}, expected ${PGV_BACKUP_SCHEMA_VERSION}.`);
+  }
+  if (candidate.testnetOnly !== true) errors.push("Backup testnetOnly is not true.");
+  if (candidate.source !== "postgres") errors.push("Backup source is not postgres.");
+  if (candidate.dbLocksMigrated !== false) errors.push("Backup must state dbLocksMigrated: false.");
+  if (!Number.isFinite(Date.parse(String(candidate.createdAt ?? "")))) {
+    errors.push("Backup createdAt is not a valid timestamp.");
+  }
+  const tables = candidate.tables;
+  if (!tables || typeof tables !== "object") {
+    errors.push("Backup tables are missing.");
+    return errors;
+  }
+  for (const table of APP_TABLES) {
+    const entry = tables[table];
+    if (!entry || typeof entry !== "object") {
+      errors.push(`Backup is missing table ${table}.`);
+      continue;
+    }
+    if (!Array.isArray(entry.rows)) {
+      errors.push(`Backup table ${table} has no rows array.`);
+      continue;
+    }
+    if (!Number.isInteger(entry.rowCount) || entry.rowCount < 0) {
+      errors.push(`Backup table ${table} has an invalid rowCount.`);
+    } else if (entry.rowCount !== entry.rows.length) {
+      errors.push(`Backup table ${table} rowCount ${entry.rowCount} does not match ${entry.rows.length} rows.`);
+    }
+    if (!/^[0-9a-f]{64}$/.test(String(entry.sha256 ?? ""))) {
+      errors.push(`Backup table ${table} has an invalid sha256.`);
+    }
+    try {
+      const digest = canonicalDigest(
+        table,
+        entry.rows.map((row) => {
+          if (!row || typeof row !== "object") throw new Error("row is not an object");
+          return row as Record<string, unknown>;
+        }),
+      );
+      if (digest !== entry.sha256) errors.push(`Backup table ${table} digest does not match its rows.`);
+    } catch (error) {
+      errors.push(`Backup table ${table} rows are invalid: ${error instanceof Error ? error.message : String(error)}`);
+    }
+  }
+  for (const key of Object.keys(tables)) {
+    if (!(APP_TABLES as readonly string[]).includes(key)) {
+      errors.push(`Backup has an unexpected table: ${key}.`);
+    }
+  }
+  return errors;
+}
+
+/** Add a search_path option to a Postgres URL for a validated schema name. */
+export function scopedDatabaseUrl(databaseUrl: string, schema: string): string {
+  if (!/^[a-z_][a-z0-9_]*$/.test(schema)) throw new Error("Schema name is not safe.");
+  const url = new URL(databaseUrl);
+  const existing = url.searchParams.get("options");
+  url.searchParams.set("options", existing ? `${existing} -c search_path=${schema}` : `-c search_path=${schema}`);
+  return url.toString();
+}

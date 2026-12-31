@@ -432,9 +432,9 @@ To run the web app locally with Postgres, set `DATABASE_URL` in `.env` or `.env.
 DATABASE_URL=postgres://postgres:postgres@localhost:5432/passport_test npm run dev
 ```
 
-You can point `DATABASE_URL` at any Postgres database you run. This repo does not provision a hosted database and does not require Railway.
+You can point `DATABASE_URL` at any Postgres database you run. The testnet Railway project now has a separate managed Postgres service (`Postgres`) for migration testing; production `web` still uses SQLite until the cutover is approved. See [`docs/postgres-migration.md`](docs/postgres-migration.md).
 
-**Automatic schema creation.** The Postgres store runs `POSTGRES_SCHEMA` on the first database call in a process. The SQL uses `CREATE TABLE IF NOT EXISTS` and `CREATE INDEX IF NOT EXISTS` to create `invoices`, `demo_runs`, `demo_ip_runs`, `kv` and `db_locks` in the connection's current schema (normally `public`). Schema setup runs once per store; if it fails, the store clears the cached setup and retries on the next call. The database user needs permission to create tables and indexes in that schema. This is automatic table creation, not a migration tool: existing tables are not altered, and moving existing SQLite rows to Postgres is not included.
+**Automatic schema creation.** The Postgres store runs `POSTGRES_SCHEMA` on the first database call in a process. The SQL uses `CREATE TABLE IF NOT EXISTS` and `CREATE INDEX IF NOT EXISTS` to create `invoices`, `demo_runs`, `demo_ip_runs`, `kv` and `db_locks` in the connection's current schema (normally `public`). Schema setup runs once per store; if it fails, the store clears the cached setup and retries on the next call. The database user needs permission to create tables and indexes in that schema. This is automatic table creation, not a migration tool: existing tables are not altered. To copy existing SQLite rows to Postgres, use the testnet-only scripts below; see [`docs/postgres-migration.md`](docs/postgres-migration.md) for the tested procedure and cutover plan.
 
 **Shared data and locks.** Both stores keep invoices, demo run counters, per-client demo limits, key-value retry/background state and named expiring locks. With Postgres, the locks in `db_locks` are shared between app instances that use the same database. With SQLite, the locks live in the local SQLite file and do not coordinate separate hosts.
 
@@ -445,6 +445,21 @@ TEST_DATABASE_URL=postgres://postgres:postgres@localhost:5432/passport_test npm 
 ```
 
 The integration test creates and drops its own schema, so the test database user needs permission to create a schema.
+
+**Migrate SQLite to managed Postgres (testnet only).** These scripts use `DATABASE_URL` from the environment and never print it. Keep backup JSON files private (they contain app rows) and delete temporary copies after checks.
+
+```bash
+# One-way copy; fails if the target schema has app data unless --replace is passed
+DATABASE_URL=postgres://postgres:postgres@localhost:5432/passport_test npm run migrate:sqlite-to-postgres -- --source data/passport.db
+# Optional isolated schema
+DATABASE_URL=postgres://postgres:postgres@localhost:5432/passport_test npm run migrate:sqlite-to-postgres -- --source data/passport.db --schema migration_test
+# Logical backup of the four app tables (not db_locks)
+DATABASE_URL=postgres://postgres:postgres@localhost:5432/passport_test npm run pg:backup -- --out ./backup/pg.json
+# Restore into a fresh temporary schema, verify counts and hashes, then drop it
+DATABASE_URL=postgres://postgres:postgres@localhost:5432/passport_test npm run pg:restore-check -- --backup ./backup/pg.json
+```
+
+The migration verifies row counts and canonical SHA-256 hashes, keeps `demo_runs` IDs and resets the sequence, skips ephemeral `db_locks`, and checks app reads with `openPostgresInvoiceDb`. Tested on the managed Railway Postgres 18.7 on 2026-12-31 with the `20261231T111032Z` snapshot; production stayed on SQLite. PITR is unavailable on the current Railway workspace plan, so backups are logical until a PITR-capable plan or database is used. See [`docs/postgres-migration.md`](docs/postgres-migration.md).
 
 ### Recover a stuck LayerZero message
 
@@ -529,7 +544,7 @@ The production web database is SQLite at `/data/passport.db` on Railway volume `
   railway volume files --volume ntfy-volume upload ./backup/ntfy/cache.db /cache.db --overwrite --json
   ```
 
-  Tested on 2026-12-31: the restored copies passed SQLite `integrity_check`. The production `web-volume` held 51 served invoices, 12 `retry_note:` entries, 12 `bg_retry:` entries and monitor status; the drill volume held 1 served invoice with an `operator` retry note; ntfy auth had 3 users, 1 token and 1 access row, and the cache held 3 messages including the real `missed_fill` alert. SHA-256 hashes matched after uploading and downloading temporary copies on the drill and ntfy volumes; the temporary `/restore-check` files were deleted. This manual test was done before the scheduled offsite backup above existed. SQLite on one Railway volume has single-host and single-disk risk with no point-in-time recovery. Before mainnet, move the web store to managed Postgres (`DATABASE_URL`) with scheduled backups, or keep tested offsite SQLite backups and run a real restore drill; also back up or recreate ntfy `auth.db`.
+  Tested on 2026-12-31: the restored copies passed SQLite `integrity_check`. The production `web-volume` held 51 served invoices, 12 `retry_note:` entries, 12 `bg_retry:` entries and monitor status; the drill volume held 1 served invoice with an `operator` retry note; ntfy auth had 3 users, 1 token and 1 access row, and the cache held 3 messages including the real `missed_fill` alert. SHA-256 hashes matched after uploading and downloading temporary copies on the drill and ntfy volumes; the temporary `/restore-check` files were deleted. This manual test was done before the scheduled offsite backup above existed. SQLite on one Railway volume has single-host and single-disk risk with no point-in-time recovery. A managed Postgres service has been deployed and its migration, logical backup and restore check were tested on testnet on 2026-12-31; production still uses SQLite and no cutover has been done. See [Web database: move from SQLite volume to managed Postgres](docs/postgres-migration.md), including the cutover plan, rollback and the open PITR limit. Before mainnet, cut over to managed Postgres with scheduled backups, or keep tested offsite SQLite backups and run a real restore drill; also back up or recreate ntfy `auth.db`.
 
 ### Rotate the operator token and secret handling
 
