@@ -18,6 +18,10 @@ export interface Deployment {
     owner2?: string;
     multisigThreshold?: number;
     multisigOwners?: string[];
+    verification?: {
+      router?: string;
+      ownerMultisig?: string;
+    };
   };
   stellar: {
     rpcUrl: string;

@@ -17,7 +17,11 @@
     "multisigOwners": [
       "0x30d1e018A914Bd5cc635E4eDE91fc3fD1852F2b7",
       "0xb8F93Cdfc568991fA131AE3934FeE0C278eD6cf1"
-    ]
+    ],
+    "verification": {
+      "router": "https://repo.sourcify.dev/421614/0xaa3921fe3a2e5cda3555d7b3bb9081be855a422a",
+      "ownerMultisig": "https://repo.sourcify.dev/421614/0xcbcbbed5d58e5fd10dc4cfccd3a482fc4b9715bc"
+    }
   },
   "baseSepolia": {
     "chainId": 84532,

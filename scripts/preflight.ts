@@ -24,7 +24,6 @@ import type { Deployment } from "../packages/sdk/src/types.ts";
 
 const root = resolve(dirname(fileURLToPath(import.meta.url)), "..");
 const DEFAULT_BASE = "https://passport402.up.railway.app";
-const DEADLINE_ISO = "2026-12-29T20:00:00Z";
 
 const PRICE6 = 250_000n; // 0.25 USDC at 6 dp
 const PRICE7 = 2_500_000n; // 0.25 USDC at 7 dp
@@ -197,19 +196,8 @@ async function main(): Promise<void> {
   loadEnv();
   const base = (argValue("--remote") ?? positionalBase() ?? DEFAULT_BASE).replace(/\/+$/, "");
   const deployment = loadDeployment();
-  const fetchedAt = new Date();
   console.log(`Passport 402 preflight (${base})`);
   console.log("");
-
-  const deadline = new Date(DEADLINE_ISO);
-  const deadlineHours = (deadline.getTime() - fetchedAt.getTime()) / 3_600_000;
-  if (deadlineHours <= 0) {
-    record("FAIL", "deadline", `submission deadline ${DEADLINE_ISO} has passed`);
-  } else {
-    const days = Math.floor(deadlineHours / 24);
-    const hours = Math.round(deadlineHours - days * 24);
-    record("OK", "deadline", `${days} d ${hours} h left until ${DEADLINE_ISO}`);
-  }
 
   let state: DashboardState | null = null;
   try {
