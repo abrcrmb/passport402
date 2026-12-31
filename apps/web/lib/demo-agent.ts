@@ -26,6 +26,7 @@ export async function runDemoCall(
     ...(agent.account ? { account: agent.account } : { privateKey: agent.privateKey }),
     timeoutSeconds: 120,
     rpcUrl: process.env.ARBITRUM_RPC_URL,
+    lzFeeWei: "quote",
   });
 }
 

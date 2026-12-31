@@ -16,9 +16,9 @@ import {
 } from "./challenge.ts";
 import { loadDeployment } from "./deployment.ts";
 import { payExactStellar, type ExactStellarPayFn } from "./exact-client.ts";
-import { payForInvoice } from "./evm.ts";
+import { payForInvoice, quotePay } from "./evm.ts";
 import { authorizeSpend, type PassportSpendLimits } from "./spend-limits.ts";
-import type { Account } from "viem/accounts";
+import { privateKeyToAccount, type Account } from "viem/accounts";
 import type { Deployment, Hex } from "./types.ts";
 
 export {
@@ -83,8 +83,8 @@ export interface PassportFetchOptions {
   pay?: PassportPayFn;
   deployment?: Deployment;
   rpcUrl?: string;
-  /** Optional ETH sent with `pay` to cover the LayerZero fee. Zero uses the router float. */
-  lzFeeWei?: bigint;
+  /** Optional ETH sent with `pay` to cover the LayerZero fee. Zero uses the router float; "quote" reads quotePay before paying. */
+  lzFeeWei?: bigint | "quote";
   /** Buyer-side guards checked before signing or paying. */
   spendLimits?: PassportSpendLimits;
   onProgress?: (event: string, detail?: string) => void;
@@ -281,7 +281,12 @@ export async function passportFetch<T = unknown>(
       }
       const privateKey = options.privateKey;
       const account = options.account;
+      const payer = account ?? privateKeyToAccount(privateKey as Hex);
       payFn = async (input) => {
+        const lzFeeWei =
+          options.lzFeeWei === "quote"
+            ? await quotePay(input.router, input.invoiceId, input.seller, input.amount6, rpcUrl, payer.address)
+            : options.lzFeeWei;
         const result = await payForInvoice({
           ...(account ? { account } : { privateKey }),
           router: input.router,
@@ -289,7 +294,7 @@ export async function passportFetch<T = unknown>(
           invoiceId: input.invoiceId,
           seller: input.seller,
           amount6: input.amount6,
-          ...(options.lzFeeWei !== undefined ? { lzFeeWei: options.lzFeeWei } : {}),
+          ...(lzFeeWei !== undefined ? { lzFeeWei } : {}),
           rpcUrl,
         });
         return { txHash: result.txHash };

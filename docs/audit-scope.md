@@ -32,7 +32,7 @@ The current testnet deployment contains the changes that were source-only in the
 
 - Router `0xaa3921fe3a2e5cda3555d7b3bb9081be855a422a` has the 1-day `REFUND_DELAY`/`RefundTooEarly` rule and the payable `pay` path (`ZeroFee`, `InsufficientLayerZeroFee(provided, required)`, excess refund, float fallback). The new router owner is multisig `0xcbcbbed5d58e5fd10dc4cfccd3a482fc4b9715bc`; its peer is the unchanged Stellar settlement `CDKD4VAEXPCL5SANXKTHTNBTYNC6VTL4CJTQ5XYXF6YRNCDSTBI5XTC4`.
 - Multisig `0xcbcbbed5d58e5fd10dc4cfccd3a482fc4b9715bc` has self-call owner rotation (`addOwner`, `removeOwner`, `setThreshold`). The Safe 2-of-3 and timelock contracts remain local-only and not deployed.
-- The hosted web app was redeployed with the receipt `path` field, the `/verify` exact-payment card, the missed-fill monitor (off unless `MISSED_FILL_WEBHOOK_URL` is set), and the SDK `lzFeeWei` option. The settlement WASM `4536a8ec76448c652a50e906280e9ef99ddb78519e6d953ca6e218ce3835c48e` was not redeployed.
+- The hosted web app was redeployed on 2026-12-30 with the receipt `path` field, the `/verify` exact-payment card, the missed-fill monitor, and the SDK `lzFeeWei` option. It was redeployed again on 2026-12-31 with the demo call using `lzFeeWei: "quote"` (buyer-paid fee), the monitor enabled with a temporary test webhook, and the updated webhook-delivery docs. The settlement WASM `4536a8ec76448c652a50e906280e9ef99ddb78519e6d953ca6e218ce3835c48e` was not redeployed.
 - The current EVM router and multisig are verified on Sourcify with `exact_match` for creation and runtime bytecode: router matchId `64523359`, verified `2026-12-31T07:48:46Z` ([Sourcify](https://repo.sourcify.dev/421614/0xaa3921fe3a2e5cda3555d7b3bb9081be855a422a)); multisig matchId `64523365`, verified `2026-12-31T07:49:02Z` ([Sourcify](https://repo.sourcify.dev/421614/0xcbcbbed5d58e5fd10dc4cfccd3a482fc4b9715bc)). Arbiscan source verification was not submitted because no Arbiscan/Etherscan API key is configured. The previous v2 EVM contracts remain verified on Sourcify as historical contracts.
 
 Audit the deployed bytecode and matching source. Say clearly in the report which contract address and deployment a finding applies to.
@@ -237,10 +237,10 @@ These are already disclosed in `docs/security.md` and `README.md`:
 - The default `exact` path trusts one `x402.org` facilitator. A second facilitator can be configured but is unset by default; failover is mocked-tested only.
 - Refunds are manual owner actions. The current router has a 1-day refund delay, which reduces the race with late settlement but does not remove it.
 - The current multisig supports self-call owner rotation but has no timelock. The Safe 2-of-3 and timelock are local-only.
-- The current router accepts a buyer or relayer-paid LayerZero fee, but the hosted demo uses the router ETH float and the Stellar vault is still operator-funded. Both remain operator-dependent.
+- The current router accepts a buyer or relayer-paid LayerZero fee, and the hosted demo now sends the quoted fee from the demo agent. The Stellar vault and router ETH float are still operator-funded and remain operator-dependent.
 - `/verify` shows exact payments from the seller database, not from `PassportSettlement`. Exact payments still have no router refund path.
 - No independent sellers, buyers or external audit exist yet.
-- KMS signers, facilitator failover, missed-fill monitor and Postgres mode have mocked or local tests only; no live KMS call or live webhook call has been made here. The missed-fill monitor is deployed but off unless `MISSED_FILL_WEBHOOK_URL` is set.
+- KMS signers, facilitator failover and Postgres mode have mocked or local tests only; no live KMS call or live Postgres test has been made here. The missed-fill monitor has mocked tests and one live webhook delivery test (a local seeded stale invoice posted to the configured test webhook on 2026-12-31); the hosted monitor is enabled with a temporary test URL, no real missed-fill incident has triggered a hosted alert yet, and the URL must be replaced with the team's alert destination.
 
 ## 7. Reviewer checklist
 

@@ -55,6 +55,7 @@ describe("demo run signer handoff", () => {
     const options = mocks.passportFetch.mock.calls[0]?.[1] ?? {};
     expect(options.account).toBe(account);
     expect(options).not.toHaveProperty("privateKey");
+    expect(options.lzFeeWei).toBe("quote");
   });
 
   it("still passes the local private key when the agent uses fallback mode", async () => {
@@ -70,6 +71,7 @@ describe("demo run signer handoff", () => {
     const options = mocks.passportFetch.mock.calls[0]?.[1] ?? {};
     expect(options.privateKey).toBe(privateKey);
     expect(options).not.toHaveProperty("account");
+    expect(options.lzFeeWei).toBe("quote");
   });
 
   it("throws a clear error when no demo signer is configured", async () => {
