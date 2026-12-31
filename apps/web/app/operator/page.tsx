@@ -2,6 +2,7 @@ import { headers } from "next/headers";
 import Link from "next/link";
 import { notFound } from "next/navigation";
 import OperatorRetryButton from "@/components/OperatorRetryButton";
+import OperatorTestAlertButton from "@/components/OperatorTestAlertButton";
 import { SiteFooter, SiteHeader } from "@/components/SiteHeader";
 import { readBackgroundRetryStatus } from "@/lib/background-retry";
 import { formatUnits, isoTime } from "@/lib/format";
@@ -85,6 +86,23 @@ export default async function OperatorPage() {
                   : "No sweep recorded yet."}
               </span>
             </div>
+          </div>
+        </section>
+
+        <section className="panel" aria-label="Missed-fill test alert">
+          <div className="panel-head">
+            <span>Missed-fill test alert</span>
+            <span className="count">testnet only</span>
+          </div>
+          <div className="operator-guard-body">
+            <div className="operator-meta">
+              <span>What it does</span>
+              <span>
+                Sends one test alert to the configured missed-fill webhook. It does not create or change
+                invoices, and it does not change the monitor status.
+              </span>
+            </div>
+            <OperatorTestAlertButton />
           </div>
         </section>
 

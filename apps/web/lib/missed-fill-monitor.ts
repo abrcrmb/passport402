@@ -349,6 +349,78 @@ export async function runMissedFillCheck(
   }
 }
 
+export interface MissedFillTestAlertSummary {
+  ran: boolean;
+  skipped?: MissedFillSkipped;
+  event: "missed_fill_test" | null;
+  message: string | null;
+}
+
+/**
+ * Send one test alert to the configured webhook. It never reads or writes the
+ * invoice database, so it creates no fake invoices and does not change monitor
+ * status or alerted marks. Safe to run from the deployed operator route.
+ */
+export async function sendMissedFillTestAlert(
+  options: { now?: number; fetchImpl?: typeof fetch } = {},
+): Promise<MissedFillTestAlertSummary> {
+  const now = options.now ?? Math.floor(Date.now() / 1000);
+  const rawWebhook = webhookUrl();
+  if (!rawWebhook) {
+    return {
+      ran: false,
+      skipped: "disabled",
+      event: null,
+      message: "MISSED_FILL_WEBHOOK_URL is not set; the monitor is off.",
+    };
+  }
+  const webhook = validWebhookUrl(rawWebhook);
+  if (!webhook) {
+    return {
+      ran: false,
+      skipped: "invalid_config",
+      event: null,
+      message: "MISSED_FILL_WEBHOOK_URL is not a valid http(s) URL.",
+    };
+  }
+  const doFetch = options.fetchImpl ?? globalThis.fetch;
+  if (!doFetch) {
+    return {
+      ran: false,
+      skipped: "error",
+      event: null,
+      message: "No fetch implementation available for the webhook.",
+    };
+  }
+  const payload = {
+    event: "missed_fill_test" as const,
+    test: true,
+    generatedAt: new Date(now * 1000).toISOString(),
+    count: 0,
+    missedFills: [],
+    text: "Passport 402: test missed-fill alert. No invoice was created or changed.",
+  };
+  try {
+    const response = await doFetch(webhook, {
+      method: "POST",
+      headers: { "content-type": "application/json" },
+      body: JSON.stringify(payload),
+      signal: AbortSignal.timeout(10_000),
+    });
+    const ok = response.ok;
+    const message = ok ? null : `Webhook returned HTTP ${response.status}.`;
+    await response.body?.cancel().catch(() => undefined);
+    if (ok) console.log("[missed-fill] test alert sent");
+    return { ran: true, event: "missed_fill_test", message };
+  } catch (error) {
+    return {
+      ran: true,
+      event: "missed_fill_test",
+      message: `Webhook request failed: ${shortText(error)}`,
+    };
+  }
+}
+
 export interface StartMissedFillMonitorOptions {
   intervalMs?: number;
   initialDelayMs?: number;

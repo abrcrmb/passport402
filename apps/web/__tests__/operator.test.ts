@@ -59,6 +59,7 @@ import { isOperatorAuthorized, operatorAuthFailureResponse } from "../lib/operat
 import { listProofReceivedInvoices } from "../lib/operator";
 import { recordRetryNote, readRetryNote, retryNoteKey } from "../lib/retry-notes";
 import { POST } from "../app/api/operator/retry/[invoiceId]/route";
+import { POST as POST_TEST_ALERT } from "../app/api/operator/missed-fill/test/route";
 
 const NOW = 1_800_000_000;
 const PUBLIC_URL = "https://passport402.up.railway.app";
@@ -217,6 +218,89 @@ describe("operator pending list", () => {
       lzScan: "https://testnet.layerzeroscan.com/tx/0xabababababababababababababababababababababababababababababababab",
       receiptPage: `/receipt/${invoiceId(4)}`,
     });
+  });
+});
+
+describe("POST /api/operator/missed-fill/test", () => {
+  const WEBHOOK = "https://hooks.example.test/services/secret-token";
+
+  beforeEach(() => {
+    state.kv.clear();
+    vi.stubEnv("OPERATOR_TOKEN", TOKEN);
+    vi.stubEnv("PUBLIC_URL", PUBLIC_URL);
+    vi.stubEnv("MISSED_FILL_WEBHOOK_URL", WEBHOOK);
+  });
+
+  afterEach(() => {
+    vi.unstubAllGlobals();
+    vi.unstubAllEnvs();
+  });
+
+  function alertRequest(options: { auth?: string; origin?: string } = {}): Request {
+    return new Request(`${PUBLIC_URL}/api/operator/missed-fill/test`, {
+      method: "POST",
+      headers: {
+        host: "passport402.up.railway.app",
+        "x-forwarded-proto": "https",
+        ...(options.auth ? { authorization: options.auth } : {}),
+        ...(options.origin ? { origin: options.origin } : {}),
+      },
+    });
+  }
+
+  it("rejects a request without operator auth before sending anything", async () => {
+    const fetchSpy = vi.fn();
+    vi.stubGlobal("fetch", fetchSpy);
+    const response = await POST_TEST_ALERT(alertRequest());
+    expect(response.status).toBe(401);
+    expect(fetchSpy).not.toHaveBeenCalled();
+  });
+
+  it("rejects a cross-origin POST even with valid auth", async () => {
+    const fetchSpy = vi.fn();
+    vi.stubGlobal("fetch", fetchSpy);
+    const response = await POST_TEST_ALERT(
+      alertRequest({ auth: basic(TOKEN), origin: "https://evil.example" }),
+    );
+    expect(response.status).toBe(403);
+    expect(fetchSpy).not.toHaveBeenCalled();
+  });
+
+  it("sends one test alert and changes no stored rows", async () => {
+    const fetchSpy = vi.fn(async () => new Response("ok", { status: 200 }));
+    vi.stubGlobal("fetch", fetchSpy);
+    const response = await POST_TEST_ALERT(
+      alertRequest({ auth: basic(TOKEN), origin: PUBLIC_URL }),
+    );
+    expect(response.status).toBe(200);
+    expect(response.headers.get("cache-control")).toBe("no-store");
+    expect(await response.json()).toEqual({
+      ok: true,
+      sent: true,
+      event: "missed_fill_test",
+      skipped: null,
+      message: null,
+    });
+    expect(fetchSpy).toHaveBeenCalledTimes(1);
+    const [url, init] = fetchSpy.mock.calls[0] as unknown as [string, RequestInit];
+    expect(url).toBe(WEBHOOK);
+    expect(init.method).toBe("POST");
+    expect(JSON.parse(String(init.body))).toMatchObject({ event: "missed_fill_test", test: true });
+    expect(state.kv.size).toBe(0);
+  });
+
+  it("returns 503 when the monitor webhook is not set", async () => {
+    vi.stubEnv("MISSED_FILL_WEBHOOK_URL", "");
+    const fetchSpy = vi.fn();
+    vi.stubGlobal("fetch", fetchSpy);
+    const response = await POST_TEST_ALERT(
+      alertRequest({ auth: basic(TOKEN), origin: PUBLIC_URL }),
+    );
+    expect(response.status).toBe(503);
+    expect(fetchSpy).not.toHaveBeenCalled();
+    const body = (await response.json()) as { ok: boolean; message: string };
+    expect(body.ok).toBe(false);
+    expect(body.message).not.toContain("secret-token");
   });
 });
 

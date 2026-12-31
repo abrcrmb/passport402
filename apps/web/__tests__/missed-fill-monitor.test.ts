@@ -57,6 +57,7 @@ import {
   MISSED_FILL_STATUS_KEY,
   readMissedFillStatus,
   runMissedFillCheck,
+  sendMissedFillTestAlert,
   startMissedFillMonitor,
   stopMissedFillMonitor,
 } from "../lib/missed-fill-monitor";
@@ -184,6 +185,56 @@ describe("missed-fill monitor", () => {
     expect(summary.message).not.toContain("secret-token");
     expect(fetchImpl).not.toHaveBeenCalled();
     expect(state.kv.get(MISSED_FILL_STATUS_KEY)).toContain("invalid_config");
+  });
+
+  it("sends one test alert without reading or writing invoices or status", async () => {
+    state.invoices = [makeInvoice(1)];
+    const fetchImpl = vi.fn(async () => new Response("ok", { status: 200 }));
+
+    const result = await sendMissedFillTestAlert({ now: NOW, fetchImpl });
+
+    expect(result).toEqual({ ran: true, event: "missed_fill_test", message: null });
+    expect(fetchImpl).toHaveBeenCalledTimes(1);
+    const [url, init] = fetchImpl.mock.calls[0] as unknown as [string, RequestInit];
+    expect(url).toBe(WEBHOOK);
+    expect(init.method).toBe("POST");
+    const payload = JSON.parse(String(init.body)) as Record<string, unknown>;
+    expect(payload).toMatchObject({
+      event: "missed_fill_test",
+      test: true,
+      count: 0,
+      missedFills: [],
+    });
+    expect(payload.text).toContain("test missed-fill alert");
+    expect(state.kv.size).toBe(0);
+    expect(state.locks.size).toBe(0);
+  });
+
+  it("reports a failed test alert without throwing or leaking the URL", async () => {
+    const fetchImpl = vi.fn(async () => new Response("nope", { status: 503 }));
+
+    const failed = await sendMissedFillTestAlert({ now: NOW, fetchImpl });
+    expect(failed).toEqual({
+      ran: true,
+      event: "missed_fill_test",
+      message: "Webhook returned HTTP 503.",
+    });
+    expect(state.kv.size).toBe(0);
+
+    vi.stubEnv("MISSED_FILL_WEBHOOK_URL", "ftp://hooks.example.test/secret-token");
+    const invalid = await sendMissedFillTestAlert({ now: NOW, fetchImpl });
+    expect(invalid).toMatchObject({ ran: false, skipped: "invalid_config", event: null });
+    expect(invalid.message).not.toContain("secret-token");
+  });
+
+  it("is disabled for a test alert when the webhook URL is blank", async () => {
+    vi.stubEnv("MISSED_FILL_WEBHOOK_URL", "");
+    const fetchImpl = vi.fn();
+
+    const result = await sendMissedFillTestAlert({ now: NOW, fetchImpl });
+
+    expect(result).toMatchObject({ ran: false, skipped: "disabled", event: null });
+    expect(fetchImpl).not.toHaveBeenCalled();
   });
 
   it("runs on a timer and stops cleanly", async () => {
