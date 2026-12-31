@@ -2,7 +2,7 @@
 
 Status: prepared for an independent security review. No external audit has been done yet.
 
-This document defines what to audit, where the code is, which test commands to run and what the current limits are. It covers the EVM router, the EVM multisig, the Soroban settlement and timelock, and the seller code (SDK, web seller routes and helpers).
+For the narrower app-path handoff (payment, retry, operator and ntfy), with current deployment records and open limits, see [`review-handoff.md`](review-handoff.md). This document covers the wider scope: the EVM router, the EVM multisig, the Soroban settlement and timelock, and the seller code (SDK, web seller routes and helpers).
 
 Audit target: repository `https://github.com/abrcrmb/passport402`, branch `main`, commit `fa35234b58ff975aa8103abdb9e8a0fc1280e5b7` (2026-12-31). This commit includes the current deployment records, matching source, quoted-fee hosted demo and monitor docs. Later docs-only commits add evidence records and do not change code. Record any later diff you want reviewed.
 

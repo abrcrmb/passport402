@@ -613,6 +613,7 @@ The server retry module delivered a real stuck testnet message: the old S5 messa
 - [`docs/evidence.md`](docs/evidence.md) - every testnet flow, transaction, fee and manual retry, with links.
 - [`docs/security.md`](docs/security.md) - threat model, multisig governance, refunds, x402 facilitator trust and limits.
 - [`docs/audit-scope.md`](docs/audit-scope.md) - external audit scope, exact files, addresses, review questions and test commands.
+- [`docs/review-handoff.md`](docs/review-handoff.md) - external review handoff for payment, retry, operator and ntfy paths: scope, commands, deployment records and open limits.
 - [`docs/cost-latency.md`](docs/cost-latency.md) - measured cost and latency table and notes.
 - [`docs/seller-guide.md`](docs/seller-guide.md) - how a seller adds a paid endpoint, uses the standard x402 Stellar option and tests it.
 - [`docs/seller-outreach.md`](docs/seller-outreach.md) - draft message and onboarding checklist for independent sellers; planned, with no independent seller joined yet.
