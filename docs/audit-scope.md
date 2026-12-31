@@ -225,7 +225,8 @@ npx vitest run packages/sdk/src/__tests__/seller.test.ts \
   apps/web/__tests__/missed-fill-monitor.test.ts \
   apps/web/__tests__/verify-page.test.ts \
   apps/web/__tests__/receipt-path.test.ts \
-  scripts/__tests__/health-watchdog.test.ts
+  scripts/__tests__/health-watchdog.test.ts \
+  scripts/__tests__/volume-backup.test.ts
 ```
 
 All tests use local mocks or local databases. No testnet key is needed. Live testnet transactions from earlier runs are listed in `docs/evidence.md` and are evidence, not a test suite.
@@ -241,7 +242,7 @@ These are already disclosed in `docs/security.md` and `README.md`:
 - The current router accepts a buyer or relayer-paid LayerZero fee, and the hosted demo now sends the quoted fee from the demo agent. The Stellar vault and router ETH float are still operator-funded and remain operator-dependent.
 - `/verify` shows exact payments from the seller database, not from `PassportSettlement`. Exact payments still have no router refund path.
 - No independent sellers, buyers or external audit exist yet.
-- KMS signers, facilitator failover and Postgres mode have mocked or local tests only; no live KMS call or live Postgres test has been made here. The missed-fill monitor has mocked tests and live webhook delivery tests (a local seeded stale invoice posted real alerts on 2026-12-31); the hosted monitor is enabled and sends to a private, self-hosted ntfy service on Railway with default-deny access control, a write-only access token, admin-only reading and a 720-hour (30-day) message cache on a persistent volume. Anonymous read and write to the topic return HTTP 403. The URL, token and admin password stay in Railway variables only. A real missed-fill drill on 2026-12-31 triggered a hosted alert from a separate test deployment and volume (not the production database): invoice `0xdd8a4d56...`, real Arbitrum payment, monitor alert after 140 s, operator retry settled and served the invoice with a Stellar tx; the drill service and volume were deleted. `.github/workflows/monitor-watchdog.yml` and `scripts/health-watchdog.mjs` add a scheduled external check of `/api/health` and ntfy health. Backup/restore of the web, drill and ntfy volumes was tested on temporary copies with SQLite `integrity_check` and hash checks; SQLite on one volume still has single-host risk and Postgres is not live-tested.
+- KMS signers, facilitator failover and Postgres mode have mocked or local tests only; no live KMS call or live Postgres test has been made here. The missed-fill monitor has mocked tests and live webhook delivery tests (a local seeded stale invoice posted real alerts on 2026-12-31); the hosted monitor is enabled and sends to a private, self-hosted ntfy service on Railway with default-deny access control, a write-only access token, admin-only reading and a 720-hour (30-day) message cache on a persistent volume. Anonymous read and write to the topic return HTTP 403. The URL, token and admin password stay in Railway variables only. A real missed-fill drill on 2026-12-31 triggered a hosted alert from a separate test deployment and volume (not the production database): invoice `0xdd8a4d56...`, real Arbitrum payment, monitor alert after 140 s, operator retry settled and served the invoice with a Stellar tx; the drill service and volume were deleted. `.github/workflows/monitor-watchdog.yml` and `scripts/health-watchdog.mjs` add a scheduled external check of `/api/health` and ntfy health. Backup/restore of the web, drill and ntfy volumes was tested on temporary copies with SQLite `integrity_check` and hash checks. `.github/workflows/volume-backup.yml`, `scripts/volume-backup.mjs` and `scripts/restore-check.mjs` add a scheduled offsite backup of the web and ntfy SQLite files to a private GitHub repository and a restore verification check on the newest snapshot (hash, size, `integrity_check`, schema, counts and 36-hour freshness); seed tests are in `scripts/__tests__/volume-backup.test.ts`. SQLite on one volume still has single-host risk, no point-in-time recovery, and no live overwrite restore has been done since the scheduled backup was added; Postgres is not live-tested.
 
 ## 7. Reviewer checklist
 
@@ -272,6 +273,7 @@ Seller and SDK:
 Verification:
 
 - [ ] Run all commands in section 5 and record pass/fail counts.
+- [ ] Confirm the scheduled volume backup and restore check pass and the backup destination repository is private.
 - [ ] Confirm the Postgres integration test runs with `TEST_DATABASE_URL` and the default suite skips it cleanly.
 - [ ] Review existing tests for gaps and report missing cases with the finding.
 
