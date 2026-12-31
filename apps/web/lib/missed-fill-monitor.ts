@@ -82,6 +82,16 @@ function webhookUrl(): string {
   return (process.env.MISSED_FILL_WEBHOOK_URL ?? "").trim();
 }
 
+/** Optional Authorization header value for the webhook, e.g. "Bearer tk_...". Server-only. */
+function webhookAuth(): string {
+  return (process.env.MISSED_FILL_WEBHOOK_AUTH ?? "").trim();
+}
+
+function webhookRequestHeaders(): Record<string, string> {
+  const auth = webhookAuth();
+  return { "content-type": "application/json", ...(auth ? { authorization: auth } : {}) };
+}
+
 export function missedFillMonitorEnabled(): boolean {
   return webhookUrl().length > 0;
 }
@@ -114,6 +124,8 @@ function shortText(error: unknown): string {
   let text = error instanceof Error ? error.message : String(error);
   const secret = webhookUrl();
   if (secret) text = text.split(secret).join("[redacted]");
+  const auth = webhookAuth();
+  if (auth) text = text.split(auth).join("[redacted]");
   return text.replace(/\s+/g, " ").trim().slice(0, 240);
 }
 
@@ -309,7 +321,7 @@ export async function runMissedFillCheck(
     try {
       const response = await doFetch(webhook, {
         method: "POST",
-        headers: { "content-type": "application/json" },
+        headers: webhookRequestHeaders(),
         body: JSON.stringify(buildPayload(items, now)),
         signal: AbortSignal.timeout(10_000),
       });
@@ -403,7 +415,7 @@ export async function sendMissedFillTestAlert(
   try {
     const response = await doFetch(webhook, {
       method: "POST",
-      headers: { "content-type": "application/json" },
+      headers: webhookRequestHeaders(),
       body: JSON.stringify(payload),
       signal: AbortSignal.timeout(10_000),
     });

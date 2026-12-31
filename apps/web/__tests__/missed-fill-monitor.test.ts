@@ -97,6 +97,7 @@ describe("missed-fill monitor", () => {
     state.kv.clear();
     state.locks.clear();
     vi.stubEnv("MISSED_FILL_WEBHOOK_URL", WEBHOOK);
+    vi.stubEnv("MISSED_FILL_WEBHOOK_AUTH", "");
     vi.stubEnv("PUBLIC_URL", PUBLIC_URL);
     vi.stubEnv("MISSED_FILL_AGE_SECONDS", "");
     vi.stubEnv("MISSED_FILL_INTERVAL_MS", "");
@@ -208,6 +209,28 @@ describe("missed-fill monitor", () => {
     expect(payload.text).toContain("test missed-fill alert");
     expect(state.kv.size).toBe(0);
     expect(state.locks.size).toBe(0);
+  });
+
+  it("sends the configured webhook authorization header and never exposes it", async () => {
+    vi.stubEnv("MISSED_FILL_WEBHOOK_AUTH", "Bearer monitor-secret-token");
+    state.invoices = [makeInvoice(1)];
+    const fetchImpl = vi.fn(async () => new Response("ok", { status: 200 }));
+
+    const summary = await runMissedFillCheck({ now: NOW, fetchImpl });
+    const [url, init] = fetchImpl.mock.calls[0] as unknown as [string, RequestInit];
+    expect(url).toBe(WEBHOOK);
+    expect((init.headers as Record<string, string>).authorization).toBe("Bearer monitor-secret-token");
+    expect(summary).toMatchObject({ ran: true, alerted: 1, message: null });
+
+    fetchImpl.mockClear();
+    const testAlert = await sendMissedFillTestAlert({ now: NOW, fetchImpl });
+    expect(testAlert).toEqual({ ran: true, event: "missed_fill_test", message: null });
+    const [, testInit] = fetchImpl.mock.calls[0] as unknown as [string, RequestInit];
+    expect((testInit.headers as Record<string, string>).authorization).toBe(
+      "Bearer monitor-secret-token",
+    );
+    const status = await readMissedFillStatus();
+    expect(JSON.stringify(status)).not.toContain("monitor-secret-token");
   });
 
   it("reports a failed test alert without throwing or leaking the URL", async () => {
