@@ -22,6 +22,8 @@
     "fund": "tsx scripts/fund.ts",
     "gate:pay": "tsx scripts/gate-pay.ts",
     "doctor": "tsx scripts/doctor.ts",
+    "backup:volumes": "node scripts/volume-backup.mjs",
+    "restore:check": "node scripts/restore-check.mjs",
     "preflight": "tsx scripts/preflight.ts",
     "e2e": "tsx scripts/e2e.ts",
     "retry-lz": "tsx scripts/retry-lz.ts",
