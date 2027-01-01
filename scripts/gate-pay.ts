@@ -20,6 +20,7 @@ import { createPrivateKey, createPublicKey, randomBytes } from "node:crypto";
 import { existsSync, readFileSync, writeFileSync } from "node:fs";
 import { dirname, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
+import { buildStellarInvocation } from "./lib/stellar-cli.ts";
 
 const root = resolve(dirname(fileURLToPath(import.meta.url)), "..");
 const deploymentsPath = resolve(root, "deployments/testnet.json");
@@ -237,15 +238,12 @@ function stellarInvoke(p: {
   fn: string;
   args: string[];
 }): string {
-  const output = execFileSync(
-    "stellar",
-    [
+  const invocation = buildStellarInvocation({
+    args: [
       "contract",
       "invoke",
       "--id",
       p.id,
-      "--source-account",
-      p.source,
       "--rpc-url",
       p.rpcUrl,
       "--network-passphrase",
@@ -255,8 +253,14 @@ function stellarInvoke(p: {
       p.fn,
       ...p.args,
     ],
-    { encoding: "utf8", maxBuffer: 16 * 1024 * 1024 },
-  );
+    sourceAccount: p.source,
+    signWithKey: p.send ? process.env.STELLAR_OWNER2_SECRET : undefined,
+  });
+  const output = execFileSync("stellar", invocation.args, {
+    encoding: "utf8",
+    maxBuffer: 16 * 1024 * 1024,
+    env: invocation.env,
+  });
   return output.trim();
 }
 
@@ -282,6 +286,8 @@ function redactSecrets(text: string): string {
     "STELLAR_DEPLOY_SECRET",
     "DEMO_AGENT_PRIVATE_KEY",
     "OPERATOR_STELLAR_SECRET",
+    "STELLAR_OWNER2_SECRET",
+    "OWNER2_PRIVATE_KEY",
   ]) {
     const value = process.env[name];
     if (value) out = out.split(value).join("<redacted>");

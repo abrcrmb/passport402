@@ -11,6 +11,7 @@ import { createPrivateKey, createPublicKey } from "node:crypto";
 import { existsSync, readFileSync, writeFileSync } from "node:fs";
 import { dirname, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
+import { buildStellarInvocation } from "./lib/stellar-cli.ts";
 
 const root = resolve(dirname(fileURLToPath(import.meta.url)), "..");
 const deploymentsPath = resolve(root, "deployments/testnet.json");
@@ -195,18 +196,12 @@ if (evmReceipt.status !== "0x1" && evmReceipt.status !== "1") {
 }
 
 console.log("2/2 Set EVM peer on PassportSettlement (Stellar testnet)...");
-execFileSync(
-  "stellar",
-  [
+const setPeerInvocation = buildStellarInvocation({
+  args: [
     "contract",
     "invoke",
     "--id",
     stellar.settlement,
-    "--source-account",
-    stellarSecret,
-    ...(process.env.STELLAR_OWNER2_SECRET
-      ? ["--sign-with-key", process.env.STELLAR_OWNER2_SECRET]
-      : []),
     "--rpc-url",
     stellarRpcUrl,
     "--network-passphrase",
@@ -220,8 +215,15 @@ execFileSync(
     "--operator",
     stellarOwner,
   ],
-  { cwd: root, encoding: "utf8", maxBuffer: 16 * 1024 * 1024 },
-);
+  sourceAccount: stellarSecret,
+  signWithKey: process.env.STELLAR_OWNER2_SECRET,
+});
+execFileSync("stellar", setPeerInvocation.args, {
+  cwd: root,
+  encoding: "utf8",
+  maxBuffer: 16 * 1024 * 1024,
+  env: setPeerInvocation.env,
+});
 
 // Verify the EVM side.
 const evmPeerView = execFileSync(
@@ -242,15 +244,12 @@ if (evmEidView.split(/\s+/)[0] !== String(stellar.eid)) {
 }
 
 // Verify the Stellar side.
-const stellarPeerView = execFileSync(
-  "stellar",
-  [
+const peerViewInvocation = buildStellarInvocation({
+  args: [
     "contract",
     "invoke",
     "--id",
     stellar.settlement,
-    "--source-account",
-    stellarOwner,
     "--rpc-url",
     stellarRpcUrl,
     "--network-passphrase",
@@ -261,8 +260,14 @@ const stellarPeerView = execFileSync(
     "--eid",
     String(arb.eid),
   ],
-  { cwd: root, encoding: "utf8", maxBuffer: 16 * 1024 * 1024 },
-);
+  sourceAccount: stellarOwner,
+});
+const stellarPeerView = execFileSync("stellar", peerViewInvocation.args, {
+  cwd: root,
+  encoding: "utf8",
+  maxBuffer: 16 * 1024 * 1024,
+  env: peerViewInvocation.env,
+});
 if (!normalizeHex(stellarPeerView).includes(normalizeHex(routerPeer))) {
   throw new Error(`Settlement peer mismatch: got ${stellarPeerView.trim()}, expected ${routerPeer}`);
 }

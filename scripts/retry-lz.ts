@@ -27,6 +27,11 @@ import { openInvoiceDb } from "../packages/sdk/src/db.ts";
 import { loadDeployment } from "../packages/sdk/src/deployment.ts";
 import { createStellarReaderFromDeployment } from "../packages/sdk/src/stellar.ts";
 import type { Deployment } from "../packages/sdk/src/types.ts";
+import {
+  buildStellarInvocation,
+  redactStellarEnvSecrets,
+  type StellarInvocation,
+} from "./lib/stellar-cli.ts";
 
 const root = resolve(dirname(fileURLToPath(import.meta.url)), "..");
 const evidencePath = resolve(root, "docs/evidence.md");
@@ -96,6 +101,8 @@ function redactSecrets(text: string): string {
     "OPERATOR_STELLAR_SECRET",
     "STELLAR_OWNER2_SECRET",
     "OWNER2_PRIVATE_KEY",
+    "STELLAR_ACCOUNT",
+    "STELLAR_SIGN_WITH_KEY",
   ]) {
     const value = process.env[name];
     if (value) out = out.split(value).join("<redacted>");
@@ -204,15 +211,22 @@ function tailLines(output: string, count = 8): string {
     .join(" | ");
 }
 
-function runStellar(args: string[]): StellarResult {
-  const result = spawnSync("stellar", args, { encoding: "utf8", maxBuffer: 16 * 1024 * 1024 });
-  if (result.error) throw new Error(`Could not run the stellar CLI: ${result.error.message}`);
-  const output = `${result.stdout ?? ""}${result.stderr ?? ""}`;
-  return { status: result.status, output };
+function runStellar(invocation: StellarInvocation): StellarResult {
+  const result = spawnSync("stellar", invocation.args, {
+    encoding: "utf8",
+    maxBuffer: 16 * 1024 * 1024,
+    env: invocation.env,
+  });
+  if (result.error) {
+    throw new Error(
+      `Could not run the stellar CLI: ${redactStellarEnvSecrets(result.error.message, invocation.env)}`,
+    );
+  }
+  const raw = `${result.stdout ?? ""}${result.stderr ?? ""}`;
+  return { status: result.status, output: redactStellarEnvSecrets(raw, invocation.env) };
 }
 
 function invokeArgs(p: {
-  secret: string;
   contract: string;
   sourceAccount: string;
   rpcUrl: string;
@@ -220,26 +234,25 @@ function invokeArgs(p: {
   send: boolean;
   fn: string;
   fnArgs: string[];
-}): string[] {
-  return [
-    "contract",
-    "invoke",
-    "--id",
-    p.contract,
-    "--source-account",
-    p.sourceAccount,
-    ...(p.send && process.env.STELLAR_OWNER2_SECRET
-      ? ["--sign-with-key", process.env.STELLAR_OWNER2_SECRET]
-      : []),
-    "--rpc-url",
-    p.rpcUrl,
-    "--network-passphrase",
-    p.passphrase,
-    p.send ? "--send=yes" : "--send=no",
-    "--",
-    p.fn,
-    ...p.fnArgs,
-  ];
+}): StellarInvocation {
+  return buildStellarInvocation({
+    args: [
+      "contract",
+      "invoke",
+      "--id",
+      p.contract,
+      "--rpc-url",
+      p.rpcUrl,
+      "--network-passphrase",
+      p.passphrase,
+      p.send ? "--send=yes" : "--send=no",
+      "--",
+      p.fn,
+      ...p.fnArgs,
+    ],
+    sourceAccount: p.sourceAccount,
+    signWithKey: p.send ? process.env.STELLAR_OWNER2_SECRET : undefined,
+  });
 }
 
 /** Read inbound_payload_hash on Stellar EndpointV2. Returns 32-byte hex or null. */
@@ -253,7 +266,6 @@ function readInboundPayloadHash(p: {
   const stellar = p.deployment.stellar;
   const result = runStellar(
     invokeArgs({
-      secret: p.secret,
       contract: stellar.endpointV2,
       sourceAccount: p.secret,
       rpcUrl: p.rpcUrl,
@@ -424,7 +436,6 @@ async function deliverMessage(p: {
     "0",
   ];
   const base = {
-    secret,
     contract: stellar.settlement,
     sourceAccount: secret,
     rpcUrl,

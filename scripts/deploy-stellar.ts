@@ -10,6 +10,7 @@ import { createHash, createPrivateKey, createPublicKey } from "node:crypto";
 import { existsSync, readFileSync, writeFileSync } from "node:fs";
 import { dirname, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
+import { buildStellarInvocation } from "./lib/stellar-cli.ts";
 
 const root = resolve(dirname(fileURLToPath(import.meta.url)), "..");
 const deploymentsPath = resolve(root, "deployments/testnet.json");
@@ -217,20 +218,12 @@ if (!existsSync(wasmPath)) {
 }
 const wasmSha256 = createHash("sha256").update(readFileSync(wasmPath)).digest("hex");
 console.log(`Using WASM: ${wasmPath} (sha256 ${wasmSha256})`);
-const extraSigners = process.env.STELLAR_OWNER2_SECRET
-  ? ["--sign-with-key", process.env.STELLAR_OWNER2_SECRET]
-  : [];
-
-const stdout = execFileSync(
-  "stellar",
-  [
+const deployInvocation = buildStellarInvocation({
+  args: [
     "contract",
     "deploy",
     "--wasm",
     wasmPath,
-    "--source-account",
-    secret,
-    ...extraSigners,
     "--rpc-url",
     rpcUrl,
     "--network-passphrase",
@@ -249,8 +242,15 @@ const stdout = execFileSync(
     "--max-invoice-amount7",
     DEFAULT_MAX_INVOICE_AMOUNT7,
   ],
-  { cwd: root, encoding: "utf8", maxBuffer: 16 * 1024 * 1024 },
-);
+  sourceAccount: secret,
+  signWithKey: process.env.STELLAR_OWNER2_SECRET,
+});
+const stdout = execFileSync("stellar", deployInvocation.args, {
+  cwd: root,
+  encoding: "utf8",
+  maxBuffer: 16 * 1024 * 1024,
+  env: deployInvocation.env,
+});
 
 const contractId = stdout
   .split(/\s+/)

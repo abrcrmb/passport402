@@ -20,6 +20,7 @@ import { createPrivateKey, createPublicKey } from "node:crypto";
 import { existsSync, readFileSync, writeFileSync } from "node:fs";
 import { dirname, resolve } from "node:path";
 import { fileURLToPath, pathToFileURL } from "node:url";
+import { buildStellarInvocation } from "./lib/stellar-cli.ts";
 
 const root = resolve(dirname(fileURLToPath(import.meta.url)), "..");
 const deploymentsPath = resolve(root, "deployments/testnet.json");
@@ -337,18 +338,12 @@ function stellarInvoke(p: {
   fn: string;
   args: string[];
 }): string {
-  const output = execFileSync(
-    "stellar",
-    [
+  const invocation = buildStellarInvocation({
+    args: [
       "contract",
       "invoke",
       "--id",
       p.id,
-      "--source-account",
-      p.source,
-      ...(p.send && process.env.STELLAR_OWNER2_SECRET
-        ? ["--sign-with-key", process.env.STELLAR_OWNER2_SECRET]
-        : []),
       "--rpc-url",
       p.rpcUrl,
       "--network-passphrase",
@@ -358,8 +353,14 @@ function stellarInvoke(p: {
       p.fn,
       ...p.args,
     ],
-    { encoding: "utf8", maxBuffer: 16 * 1024 * 1024 },
-  );
+    sourceAccount: p.source,
+    signWithKey: p.send ? process.env.STELLAR_OWNER2_SECRET : undefined,
+  });
+  const output = execFileSync("stellar", invocation.args, {
+    encoding: "utf8",
+    maxBuffer: 16 * 1024 * 1024,
+    env: invocation.env,
+  });
   return output.trim();
 }
 
@@ -412,26 +413,26 @@ async function ensureTrustline(p: {
     );
   }
   console.log(`Adding a USDC trustline to ${p.address}...`);
-  execFileSync(
-    "stellar",
-    [
+  const trustlineInvocation = buildStellarInvocation({
+    args: [
       "tx",
       "new",
       "change-trust",
-      "--source-account",
-      p.secret,
       "--line",
       `USDC:${p.issuer}`,
-      ...(process.env.STELLAR_OWNER2_SECRET
-        ? ["--sign-with-key", process.env.STELLAR_OWNER2_SECRET]
-        : []),
       "--rpc-url",
       p.rpcUrl,
       "--network-passphrase",
       p.passphrase,
     ],
-    { encoding: "utf8", maxBuffer: 16 * 1024 * 1024 },
-  );
+    sourceAccount: p.secret,
+    signWithKey: process.env.STELLAR_OWNER2_SECRET,
+  });
+  execFileSync("stellar", trustlineInvocation.args, {
+    encoding: "utf8",
+    maxBuffer: 16 * 1024 * 1024,
+    env: trustlineInvocation.env,
+  });
   account = await getAccount(p.address);
   if (!account || !hasTrustline(account, p.issuer)) {
     throw new Error(`USDC trustline is still missing on ${p.address}.`);
@@ -505,14 +506,11 @@ async function swapXlmToUsdc(p: {
   console.log(
     `Swapping ${formatUnits(xlmStroops, 7)} test XLM for USDC (minimum ${formatUnits(p.needed7, 7)} USDC)...`,
   );
-  execFileSync(
-    "stellar",
-    [
+  const swapInvocation = buildStellarInvocation({
+    args: [
       "tx",
       "new",
       "path-payment-strict-send",
-      "--source-account",
-      p.secret,
       "--send-asset",
       "native",
       "--send-amount",
@@ -528,8 +526,14 @@ async function swapXlmToUsdc(p: {
       "--network-passphrase",
       p.passphrase,
     ],
-    { encoding: "utf8", maxBuffer: 16 * 1024 * 1024 },
-  );
+    sourceAccount: p.secret,
+    signWithKey: process.env.STELLAR_OWNER2_SECRET,
+  });
+  execFileSync("stellar", swapInvocation.args, {
+    encoding: "utf8",
+    maxBuffer: 16 * 1024 * 1024,
+    env: swapInvocation.env,
+  });
 }
 
 async function main(argv: string[] = process.argv.slice(2)): Promise<void> {
