@@ -32,6 +32,10 @@ describe("health watchdog", () => {
     expect(evaluateHealth(health(), NOW)).toEqual([]);
   });
 
+  it("skips monitor checks during planned maintenance", () => {
+    expect(evaluateHealth({ maintenance: true }, NOW)).toEqual([]);
+  });
+
   it("fails when the monitor is disabled or has no run", () => {
     expect(evaluateHealth({ missedFillMonitor: { enabled: false, lastRun: null } }, NOW)).toEqual([
       "Missed-fill monitor is disabled (MISSED_FILL_WEBHOOK_URL is unset or blank).",

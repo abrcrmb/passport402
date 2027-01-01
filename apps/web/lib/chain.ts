@@ -23,9 +23,11 @@ import { createKmsEvmAccount } from "@passport402/sdk/kms";
 import { resolveRetryExecutorSigner } from "./retry-executor";
 import { readXlmBalance } from "./stellar-balance";
 import { readX402FacilitatorHealth, type X402FacilitatorHealthState } from "./x402";
+import { maintenanceModeEnabled } from "./env";
 
 export interface Health {
   ok: boolean;
+  maintenance: boolean;
   network: string;
   router: string;
   settlement: string;
@@ -253,6 +255,7 @@ export async function getHealth(): Promise<Health> {
 
   return {
     ok: errors.length === 0 && peersOk && ethFloatOk && vaultOk && agentFundsOk,
+    maintenance: maintenanceModeEnabled(),
     network: "testnet",
     router,
     settlement: deployment.stellar.settlement,
@@ -356,9 +359,14 @@ export async function getDashboardState(options: DashboardStateOptions = {}): Pr
     price7: BigInt(getDeployment().demo.price7),
   });
   // Cooldown and a running call drive the button text, not the paused message.
+  const maintenance = maintenanceModeEnabled();
   const softBlock = !gate.ok && (gate.reason === "cooldown" || gate.reason === "running");
-  const enabled = gate.ok || softBlock;
-  const reason = gate.ok || softBlock ? null : gate.error;
+  const enabled = !maintenance && (gate.ok || softBlock);
+  const reason = maintenance
+    ? "Maintenance mode: writes and timers are paused. Reads stay available."
+    : gate.ok || softBlock
+      ? null
+      : gate.error;
   return {
     fetchedAt: new Date().toISOString(),
     health,

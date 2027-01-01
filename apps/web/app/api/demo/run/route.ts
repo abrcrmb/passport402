@@ -22,6 +22,7 @@ import {
 import { demoDailyRuns, demoIpDailyRuns, hostedDemoEnabled, publicUrl } from "@/lib/env";
 import { unixNow } from "@/lib/format";
 import { links } from "@/lib/links";
+import { maintenanceGuard } from "@/lib/maintenance";
 
 export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
@@ -42,6 +43,8 @@ function blocked(result: Exclude<Awaited<ReturnType<typeof evaluateDemoGate>>, {
 }
 
 export async function POST(request: Request): Promise<Response> {
+  const maintenance = maintenanceGuard();
+  if (maintenance) return maintenance;
   const headers = request.headers;
   const hostedDemo = hostedDemoEnabled();
   const configuredPublicUrl = publicUrl();

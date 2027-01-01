@@ -5,6 +5,7 @@ import { getDeployment } from "@/lib/chain";
 import { getLatestLedger } from "@/lib/horizon";
 import { publicUrl } from "@/lib/env";
 import { getX402FacilitatorPool } from "@/lib/x402";
+import { maintenanceGuard } from "@/lib/maintenance";
 
 export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
@@ -31,5 +32,7 @@ const handler = withPassport(
 );
 
 export async function GET(request: Request): Promise<Response> {
+  const maintenance = maintenanceGuard();
+  if (maintenance) return maintenance;
   return handler(request);
 }

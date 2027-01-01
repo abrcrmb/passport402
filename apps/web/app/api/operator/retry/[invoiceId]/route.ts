@@ -2,6 +2,7 @@ import { isOperatorAuthorized, operatorAuthFailureResponse } from "@/lib/operato
 import { publicUrl } from "@/lib/env";
 import { isAllowedOrigin, requestOriginOf } from "@/lib/demo-controls";
 import { retryInvoiceDelivery } from "@/lib/retry-delivery";
+import { maintenanceGuard } from "@/lib/maintenance";
 
 export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
@@ -14,6 +15,8 @@ export async function POST(
   { params }: { params: Promise<{ invoiceId: string }> },
 ): Promise<Response> {
   if (!isOperatorAuthorized(request.headers)) return operatorAuthFailureResponse();
+  const maintenance = maintenanceGuard();
+  if (maintenance) return maintenance;
 
   const headers = request.headers;
   const configuredPublicUrl = publicUrl();

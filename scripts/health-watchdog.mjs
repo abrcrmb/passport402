@@ -20,6 +20,7 @@ function finiteNumber(value) {
 export function evaluateHealth(health, nowMs = Date.now(), maxAgeSeconds) {
   const errors = [];
   if (!health || typeof health !== "object") return ["Health response is not a JSON object."];
+  if (health.maintenance === true) return [];
   const monitor = health.missedFillMonitor;
   if (!monitor || typeof monitor !== "object") return ["Health response has no missedFillMonitor."];
   if (monitor.enabled !== true) errors.push("Missed-fill monitor is disabled (MISSED_FILL_WEBHOOK_URL is unset or blank).");

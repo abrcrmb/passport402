@@ -8,7 +8,7 @@
  */
 import type { Invoice } from "@passport402/sdk";
 import { getInvoiceDb } from "./db";
-import { publicUrl } from "./env";
+import { maintenanceModeEnabled, publicUrl } from "./env";
 
 export const MISSED_FILL_STATUS_KEY = "missed_fill_status";
 export const MISSED_FILL_LOCK_NAME = "missed_fill_monitor";
@@ -22,7 +22,7 @@ const INVOICE_SCAN_LIMIT = 200;
 const MIN_INTERVAL_MS = 30_000;
 const MAX_INTERVAL_MS = 3_600_000;
 
-export type MissedFillSkipped = "disabled" | "running" | "invalid_config" | "error";
+export type MissedFillSkipped = "disabled" | "maintenance" | "running" | "invalid_config" | "error";
 
 export interface MissedFillItem {
   invoiceId: string;
@@ -93,7 +93,7 @@ function webhookRequestHeaders(): Record<string, string> {
 }
 
 export function missedFillMonitorEnabled(): boolean {
-  return webhookUrl().length > 0;
+  return webhookUrl().length > 0 && !maintenanceModeEnabled();
 }
 
 function positiveNumber(value: string | undefined, fallback: number): number {
@@ -231,6 +231,7 @@ export async function runMissedFillCheck(
   options: MissedFillOptions = {},
 ): Promise<MissedFillRunSummary> {
   const now = options.now ?? Math.floor(Date.now() / 1000);
+  if (maintenanceModeEnabled()) return skippedSummary("maintenance");
   const rawWebhook = webhookUrl();
   if (!rawWebhook) return skippedSummary("disabled");
   const webhook = validWebhookUrl(rawWebhook);
@@ -445,7 +446,7 @@ export interface StartMissedFillMonitorOptions {
  */
 export function startMissedFillMonitor(options: StartMissedFillMonitorOptions = {}): () => void {
   if (typeof window !== "undefined") return () => {};
-  if (!missedFillMonitorEnabled()) return () => {};
+  if (!missedFillMonitorEnabled() || maintenanceModeEnabled()) return () => {};
   const globals = globalThis as MissedFillGlobals;
   if (globals.__passportMissedFillTimers) return stopMissedFillMonitor;
 

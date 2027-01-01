@@ -3,6 +3,7 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import type { CSSProperties } from "react";
 import { links } from "@/lib/links";
+import BrowserWalletPay from "./BrowserWalletPay";
 
 const CONFETTI_COLORS = ["#ff7a1a", "#3d9ad0", "#17191b", "#1c7c4a", "#ffd166"];
 
@@ -349,6 +350,8 @@ export default function DashboardClient() {
               </button>
               {hint ? <span className="run-hint">{hint}</span> : null}
             </div>
+
+            <BrowserWalletPay resource={resource} disabled={busy} onPaid={() => void load()} />
 
             {busy ? (
               <p className="run-progress" role="status" aria-live="polite">

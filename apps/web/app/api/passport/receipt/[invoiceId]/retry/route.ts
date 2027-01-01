@@ -1,6 +1,7 @@
 import { isAllowedOrigin, requestOriginOf } from "@/lib/demo-controls";
 import { publicUrl } from "@/lib/env";
 import { retryInvoiceDelivery } from "@/lib/retry-delivery";
+import { maintenanceGuard } from "@/lib/maintenance";
 
 export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
@@ -12,6 +13,8 @@ export async function POST(
   request: Request,
   { params }: { params: Promise<{ invoiceId: string }> },
 ): Promise<Response> {
+  const maintenance = maintenanceGuard();
+  if (maintenance) return maintenance;
   const headers = request.headers;
   const configuredPublicUrl = publicUrl();
   const requestOrigin = configuredPublicUrl || requestOriginOf(headers, request.url);

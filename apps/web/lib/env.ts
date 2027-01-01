@@ -25,3 +25,8 @@ export function hostedDemoEnabled(): boolean {
 export function backgroundRetryEnabled(): boolean {
   return process.env.BACKGROUND_RETRY !== "0";
 }
+
+/** One switch for planned restores/cutovers: pause writes and timers, keep reads. */
+export function maintenanceModeEnabled(): boolean {
+  return process.env.MAINTENANCE_MODE === "1";
+}

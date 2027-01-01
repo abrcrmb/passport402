@@ -11,7 +11,7 @@
  */
 import type { Invoice } from "@passport402/sdk";
 import { getInvoiceDb } from "./db";
-import { backgroundRetryEnabled, publicUrl } from "./env";
+import { backgroundRetryEnabled, maintenanceModeEnabled, publicUrl } from "./env";
 import { retryInvoiceDelivery, type RetryDeliveryResult } from "./retry-delivery";
 import { retryExecutorConfigured } from "./retry-executor";
 import { getRetryBudgetSnapshot } from "./retry-guard";
@@ -52,7 +52,7 @@ export interface BackgroundRetryItem {
 
 export interface BackgroundRetrySummary {
   ran: boolean;
-  skipped?: "disabled" | "not_configured" | "running" | "budget";
+  skipped?: "disabled" | "maintenance" | "not_configured" | "running" | "budget";
   scanned: number;
   candidates: number;
   attempted: number;
@@ -213,7 +213,7 @@ export async function readBackgroundRetryStatus(): Promise<BackgroundRetryStatus
     lastSweep = null;
   }
   return {
-    enabled: backgroundRetryEnabled(),
+    enabled: backgroundRetryEnabled() && !maintenanceModeEnabled(),
     configured: retryExecutorConfigured(),
     intervalMs: backgroundRetryIntervalMs(),
     windowSeconds: BACKGROUND_RETRY_WINDOW_SECONDS,
@@ -265,6 +265,7 @@ export async function runBackgroundRetrySweep(
 ): Promise<BackgroundRetrySummary> {
   const now = options.now ?? Math.floor(Date.now() / 1000);
   if (!backgroundRetryEnabled()) return skippedSummary("disabled");
+  if (maintenanceModeEnabled()) return skippedSummary("maintenance");
   if (!retryExecutorConfigured()) {
     const summary = skippedSummary("not_configured");
     await writeSweepStatus(
@@ -410,7 +411,7 @@ export interface StartBackgroundRetryOptions {
  */
 export function startBackgroundRetry(options: StartBackgroundRetryOptions = {}): () => void {
   if (typeof window !== "undefined") return () => {};
-  if (!backgroundRetryEnabled()) return () => {};
+  if (!backgroundRetryEnabled() || maintenanceModeEnabled()) return () => {};
   const globals = globalThis as BackgroundRetryGlobals;
   if (globals.__passportBackgroundRetryTimers) return stopBackgroundRetry;
 
