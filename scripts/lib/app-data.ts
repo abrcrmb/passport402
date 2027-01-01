@@ -195,6 +195,125 @@ export function validatePgBackup(backup: unknown): string[] {
   return errors;
 }
 
+export const PG_OFFSITE_MANIFEST_SCHEMA_VERSION = 1;
+
+export interface PgOffsiteManifest {
+  schemaVersion: number;
+  snapshotId: string;
+  createdAt: string;
+  testnetOnly: true;
+  source: "postgres";
+  dbLocksMigrated: false;
+  backup: {
+    path: "backup.json";
+    bytes: number;
+    sha256: string;
+    tables: Record<AppTable, { rowCount: number; sha256: string }>;
+  };
+}
+
+export function buildPgOffsiteManifest({
+  snapshotId,
+  backup,
+  bytes,
+  sha256,
+}: {
+  snapshotId: string;
+  backup: PgBackupFile;
+  bytes: number;
+  sha256: string;
+}): PgOffsiteManifest {
+  const tables = {} as Record<AppTable, { rowCount: number; sha256: string }>;
+  for (const table of APP_TABLES) {
+    tables[table] = {
+      rowCount: backup.tables[table].rowCount,
+      sha256: backup.tables[table].sha256,
+    };
+  }
+  return {
+    schemaVersion: PG_OFFSITE_MANIFEST_SCHEMA_VERSION,
+    snapshotId,
+    createdAt: backup.createdAt,
+    testnetOnly: true,
+    source: "postgres",
+    dbLocksMigrated: false,
+    backup: {
+      path: "backup.json",
+      bytes,
+      sha256,
+      tables,
+    },
+  };
+}
+
+/** Validate an offsite Postgres backup manifest and optionally compare it with the backup JSON. */
+export function validatePgOffsiteManifest(manifest: unknown, backup?: PgBackupFile): string[] {
+  const errors: string[] = [];
+  if (!manifest || typeof manifest !== "object") return ["Manifest is not a JSON object."];
+  const candidate = manifest as Partial<PgOffsiteManifest>;
+  if (candidate.schemaVersion !== PG_OFFSITE_MANIFEST_SCHEMA_VERSION) {
+    errors.push(
+      `Manifest schemaVersion is ${String(candidate.schemaVersion)}, expected ${PG_OFFSITE_MANIFEST_SCHEMA_VERSION}.`,
+    );
+  }
+  if (typeof candidate.snapshotId !== "string" || !/^\d{8}T\d{6}Z$/.test(candidate.snapshotId)) {
+    errors.push("Manifest snapshotId is invalid.");
+  }
+  if (!Number.isFinite(Date.parse(String(candidate.createdAt ?? "")))) {
+    errors.push("Manifest createdAt is not a valid timestamp.");
+  }
+  if (candidate.testnetOnly !== true) errors.push("Manifest testnetOnly is not true.");
+  if (candidate.source !== "postgres") errors.push("Manifest source is not postgres.");
+  if (candidate.dbLocksMigrated !== false) errors.push("Manifest must state dbLocksMigrated: false.");
+  const entry = candidate.backup;
+  if (!entry || typeof entry !== "object") {
+    errors.push("Manifest backup entry is missing.");
+    return errors;
+  }
+  if (entry.path !== "backup.json") errors.push("Manifest backup path must be backup.json.");
+  if (!Number.isInteger(entry.bytes) || entry.bytes < 0) {
+    errors.push("Manifest backup bytes is not a non-negative integer.");
+  }
+  if (!/^[0-9a-f]{64}$/.test(String(entry.sha256 ?? ""))) {
+    errors.push("Manifest backup sha256 is invalid.");
+  }
+  const tables = entry.tables;
+  if (!tables || typeof tables !== "object") {
+    errors.push("Manifest backup tables are missing.");
+    return errors;
+  }
+  for (const table of APP_TABLES) {
+    const tableEntry = tables[table];
+    if (!tableEntry || typeof tableEntry !== "object") {
+      errors.push(`Manifest is missing table ${table}.`);
+      continue;
+    }
+    if (!Number.isInteger(tableEntry.rowCount) || tableEntry.rowCount < 0) {
+      errors.push(`Manifest table ${table} has an invalid rowCount.`);
+    }
+    if (!/^[0-9a-f]{64}$/.test(String(tableEntry.sha256 ?? ""))) {
+      errors.push(`Manifest table ${table} has an invalid sha256.`);
+    }
+    if (backup) {
+      if (tableEntry.rowCount !== backup.tables[table].rowCount) {
+        errors.push(`Manifest table ${table} rowCount does not match the backup.`);
+      }
+      if (tableEntry.sha256 !== backup.tables[table].sha256) {
+        errors.push(`Manifest table ${table} digest does not match the backup.`);
+      }
+    }
+  }
+  for (const key of Object.keys(tables)) {
+    if (!(APP_TABLES as readonly string[]).includes(key)) {
+      errors.push(`Manifest has an unexpected table: ${key}.`);
+    }
+  }
+  if (candidate.createdAt && backup && candidate.createdAt !== backup.createdAt) {
+    errors.push("Manifest createdAt does not match the backup.");
+  }
+  return errors;
+}
+
 /** Add a search_path option to a Postgres URL for a validated schema name. */
 export function scopedDatabaseUrl(databaseUrl: string, schema: string): string {
   if (!/^[a-z_][a-z0-9_]*$/.test(schema)) throw new Error("Schema name is not safe.");

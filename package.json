@@ -26,6 +26,7 @@
     "restore:check": "node scripts/restore-check.mjs",
     "migrate:sqlite-to-postgres": "tsx scripts/migrate-sqlite-to-postgres.ts",
     "pg:backup": "tsx scripts/pg-backup.ts",
+    "pg:offsite-backup": "tsx scripts/pg-offsite-backup.ts",
     "pg:restore-check": "tsx scripts/pg-restore-check.ts",
     "preflight": "tsx scripts/preflight.ts",
     "e2e": "tsx scripts/e2e.ts",

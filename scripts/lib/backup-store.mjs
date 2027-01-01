@@ -93,10 +93,13 @@ export function isSnapshotId(id) {
   return typeof id === "string" && /^\d{8}T\d{6}Z$/.test(id);
 }
 
-export function listSnapshotIdsFromTree(entries) {
+export function listSnapshotIdsFromTree(entries, prefix = "snapshots") {
+  const safePrefix = String(prefix ?? "snapshots");
   const ids = new Set();
   for (const entry of entries ?? []) {
-    const match = /^snapshots\/([^/]+)\//.exec(String(entry.path ?? ""));
+    const path = String(entry.path ?? "");
+    if (!path.startsWith(`${safePrefix}/`)) continue;
+    const match = /^([^/]+)\//.exec(path.slice(safePrefix.length + 1));
     if (match && isSnapshotId(match[1])) ids.add(match[1]);
   }
   return [...ids].sort();
@@ -323,11 +326,22 @@ export async function getBranchTree({ repo, token, branch }) {
   return { commitSha: ref.object.sha, treeSha: commit.tree.sha, entries: tree.tree ?? [] };
 }
 
-export async function commitSnapshotToGitHub({ repo, token, branch, snapshotId, files, keep }) {
+export async function commitSnapshotToGitHub({
+  repo,
+  token,
+  branch,
+  snapshotId,
+  files,
+  keep,
+  prefix = "snapshots",
+  message,
+}) {
   if (!isSnapshotId(snapshotId)) throw new Error("Snapshot ID is invalid.");
+  const safePrefix = String(prefix ?? "snapshots").replace(/^\/+|\/+$/g, "");
+  if (!/^[A-Za-z0-9._-]+$/.test(safePrefix)) throw new Error("Snapshot prefix is invalid.");
   await assertPrivateBackupRepo({ repo, token });
   const head = await getBranchTree({ repo, token, branch });
-  const existingIds = head ? listSnapshotIdsFromTree(head.entries) : [];
+  const existingIds = head ? listSnapshotIdsFromTree(head.entries, safePrefix) : [];
   const pruneIds = selectSnapshotsToPrune(existingIds, snapshotId, keep);
   const entries = [];
   for (const file of files) {
@@ -339,13 +353,13 @@ export async function commitSnapshotToGitHub({ repo, token, branch, snapshotId, 
       body: { content: file.data.toString("base64"), encoding: "base64" },
     });
     entries.push({
-      path: `snapshots/${snapshotId}/${file.path}`,
+      path: `${safePrefix}/${snapshotId}/${file.path}`,
       mode: "100644",
       type: "blob",
       sha: blob.sha,
     });
   }
-  const prunePrefixes = pruneIds.map((id) => `snapshots/${id}/`);
+  const prunePrefixes = pruneIds.map((id) => `${safePrefix}/${id}/`);
   for (const entry of head?.entries ?? []) {
     if (entry.type !== "blob") continue;
     if (prunePrefixes.some((prefix) => String(entry.path).startsWith(prefix))) {
@@ -365,7 +379,7 @@ export async function commitSnapshotToGitHub({ repo, token, branch, snapshotId, 
     method: "POST",
     path: "/git/commits",
     body: {
-      message: `backup: snapshot ${snapshotId} (testnet volumes)`,
+      message: message ?? `backup: snapshot ${snapshotId} (testnet volumes)`,
       tree: tree.sha,
       parents: head ? [head.commitSha] : [],
     },
