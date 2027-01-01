@@ -1,0 +1,42 @@
+# Testnet only: runs one small capped demo payment through the hosted app.
+# Alerts on failure or slow latency. No secrets are printed.
+name: Live payment check
+
+on:
+  schedule:
+    - cron: "17 4 * * *"
+  workflow_dispatch:
+    inputs:
+      test_alert:
+        description: "Send one test alert instead of making a payment"
+        type: boolean
+        default: false
+
+permissions:
+  contents: read
+
+concurrency:
+  group: live-payment-check
+  cancel-in-progress: false
+
+jobs:
+  check:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - name: Run live testnet payment check
+        env:
+          LIVE_CHECK_URL: ${{ vars.LIVE_CHECK_URL || 'https://passport402.up.railway.app' }}
+          LIVE_CHECK_RESOURCE: ${{ vars.LIVE_CHECK_RESOURCE || 'latest-ledger' }}
+          LIVE_CHECK_MAX_SECONDS: ${{ vars.LIVE_CHECK_MAX_SECONDS || '90' }}
+          ALERT_WEBHOOK_URL: ${{ secrets.ALERT_WEBHOOK_URL }}
+          ALERT_WEBHOOK_AUTH: ${{ secrets.ALERT_WEBHOOK_AUTH }}
+        run: |
+          if [ "${{ inputs.test_alert }}" = "true" ]; then
+            node scripts/live-payment-check.mjs --test-alert
+          else
+            node scripts/live-payment-check.mjs
+          fi

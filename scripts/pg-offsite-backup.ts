@@ -33,7 +33,16 @@ import {
 import * as backupStore from "./lib/backup-store.mjs";
 
 type CommitResult = { commitSha: string; pruned: string[] };
-const { commitSnapshotToGitHub, isSnapshotId, requireEnv, sha256Buffer, snapshotIdForDate } = backupStore as {
+type TreeEntry = { path?: string; type?: string; sha?: string };
+const {
+  commitSnapshotToGitHub,
+  fetchGitHubBlob,
+  getBranchTree,
+  isSnapshotId,
+  requireEnv,
+  sha256Buffer,
+  snapshotIdForDate,
+} = backupStore as {
   commitSnapshotToGitHub: (input: {
     repo: string;
     token: string;
@@ -44,6 +53,12 @@ const { commitSnapshotToGitHub, isSnapshotId, requireEnv, sha256Buffer, snapshot
     prefix: string;
     message: string;
   }) => Promise<CommitResult>;
+  fetchGitHubBlob: (input: { repo: string; token: string; sha: string }) => Promise<Buffer>;
+  getBranchTree: (input: {
+    repo: string;
+    token: string;
+    branch: string;
+  }) => Promise<{ commitSha: string; treeSha: string; entries: TreeEntry[] } | null>;
   isSnapshotId: (value: unknown) => boolean;
   requireEnv: (env: NodeJS.ProcessEnv, names: string[]) => void;
   sha256Buffer: (data: Buffer) => string;
@@ -90,6 +105,53 @@ function runNpmScript(script: string, extraArgs: string[], env: NodeJS.ProcessEn
   return result;
 }
 
+async function verifyCommittedSnapshot({
+  repo,
+  token,
+  branch,
+  snapshotId,
+  manifestData,
+  backupData,
+  backup,
+}: {
+  repo: string;
+  token: string;
+  branch: string;
+  snapshotId: string;
+  manifestData: Buffer;
+  backupData: Buffer;
+  backup: PgBackupFile;
+}): Promise<void> {
+  const head = await getBranchTree({ repo, token, branch });
+  if (!head) throw new Error("Read-back failed: backup branch has no commits.");
+  const prefix = `pg-snapshots/${snapshotId}/`;
+  const shaFor = (name: string) =>
+    head.entries.find((entry) => entry.type === "blob" && entry.path === `${prefix}${name}`)?.sha;
+  const manifestSha = shaFor("manifest.json");
+  const backupSha = shaFor("backup.json");
+  if (!manifestSha || !backupSha) throw new Error("Read-back failed: committed snapshot files are missing.");
+  const [readManifestData, readBackupData] = await Promise.all([
+    fetchGitHubBlob({ repo, token, sha: manifestSha }),
+    fetchGitHubBlob({ repo, token, sha: backupSha }),
+  ]);
+  if (!readManifestData.equals(manifestData)) throw new Error("Read-back failed: manifest bytes do not match.");
+  if (!readBackupData.equals(backupData)) throw new Error("Read-back failed: backup bytes do not match.");
+  let readManifest: unknown;
+  let readBackup: PgBackupFile;
+  try {
+    readManifest = JSON.parse(readManifestData.toString("utf8"));
+    readBackup = JSON.parse(readBackupData.toString("utf8")) as PgBackupFile;
+  } catch {
+    throw new Error("Read-back failed: committed files are not valid JSON.");
+  }
+  const errors = [
+    ...validatePgOffsiteManifest(readManifest, readBackup),
+    ...validatePgBackup(readBackup),
+  ];
+  if (errors.length > 0) throw new Error(`Read-back failed: ${errors.join(" ")}`);
+  if (readBackup.createdAt !== backup.createdAt) throw new Error("Read-back failed: backup createdAt changed.");
+}
+
 async function main() {
   const args = parseArgs(process.argv.slice(2));
   if (args.help) {
@@ -99,7 +161,7 @@ async function main() {
   }
   const env = process.env;
   requireEnv(env, ["DATABASE_URL", "BACKUP_REPO", "BACKUP_REPO_TOKEN"]);
-  const keep = Number(env.BACKUP_KEEP ?? 14);
+  const keep = Number(env.BACKUP_KEEP ?? 28);
   if (!Number.isInteger(keep) || keep < 1) throw new Error("BACKUP_KEEP must be a positive integer.");
   const branch = env.BACKUP_BRANCH || "main";
 
@@ -147,6 +209,16 @@ async function main() {
       message: `backup: pg snapshot ${snapshotId} (testnet app tables)`,
     });
 
+    await verifyCommittedSnapshot({
+      repo: String(env.BACKUP_REPO),
+      token: String(env.BACKUP_REPO_TOKEN),
+      branch,
+      snapshotId,
+      manifestData,
+      backupData,
+      backup,
+    });
+
     let restoreChecked = false;
     if (args.restoreCheck || env.PG_RESTORE_CHECK === "1") {
       runNpmScript("pg:restore-check", ["--backup", backupPath], env, 240_000);
@@ -157,7 +229,7 @@ async function main() {
     console.log(
       `[pg-offsite-backup] OK snapshot=${snapshotId} commit=${result.commitSha.slice(0, 12)}` +
         ` bytes=${backupData.length} sha256=${manifest.backup.sha256.slice(0, 12)}` +
-        ` restoreCheck=${restoreChecked ? "ok" : "skipped"}` +
+        ` readBack=ok restoreCheck=${restoreChecked ? "ok" : "skipped"}` +
         (result.pruned.length ? ` pruned=${result.pruned.join(",")}` : "") +
         ` tables=${JSON.stringify(counts)}`,
     );

@@ -4,7 +4,7 @@ name: Postgres backup
 
 on:
   schedule:
-    - cron: "47 3 * * *"
+    - cron: "47 */6 * * *"
   workflow_dispatch:
 
 permissions:
@@ -50,7 +50,7 @@ jobs:
           PG_BACKUP_SERVICE: ${{ vars.PG_BACKUP_SERVICE || 'Postgres' }}
           BACKUP_REPO: ${{ vars.BACKUP_REPO || 'abrcrmb/passport402-backups' }}
           BACKUP_BRANCH: ${{ vars.BACKUP_BRANCH || 'main' }}
-          BACKUP_KEEP: ${{ vars.BACKUP_KEEP || '14' }}
+          BACKUP_KEEP: ${{ vars.BACKUP_KEEP || '28' }}
           BACKUP_REPO_TOKEN: ${{ secrets.BACKUP_REPO_TOKEN }}
         run: node scripts/run-with-pg-tunnel.mjs -- npm run pg:offsite-backup -- --restore-check
       - name: Clean up SSH key

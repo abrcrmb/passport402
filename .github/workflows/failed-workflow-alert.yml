@@ -8,6 +8,8 @@ on:
       - Monitor watchdog
       - Volume backup
       - Postgres backup
+      - Backup freshness
+      - Live payment check
       - Judge readiness
     types:
       - completed
