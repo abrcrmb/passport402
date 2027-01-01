@@ -1,0 +1,35 @@
+name: Judge readiness
+
+on:
+  schedule:
+    - cron: "*/30 * * * *"
+  workflow_dispatch:
+    inputs:
+      test_alert:
+        description: "Send one test alert instead of checking balances"
+        type: boolean
+        default: false
+
+permissions:
+  contents: read
+
+jobs:
+  check:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - name: Check balances and daily caps
+        env:
+          JUDGE_STATE_URL: ${{ vars.JUDGE_STATE_URL || 'https://passport402.up.railway.app/api/dashboard/state' }}
+          ALERT_WEBHOOK_URL: ${{ secrets.ALERT_WEBHOOK_URL }}
+          ALERT_WEBHOOK_AUTH: ${{ secrets.ALERT_WEBHOOK_AUTH }}
+          JUDGE_TEST_ALERT: ${{ inputs.test_alert && '1' || '' }}
+        run: |
+          if [ "$JUDGE_TEST_ALERT" = "1" ]; then
+            node scripts/judge-readiness-alert.mjs --test
+          else
+            node scripts/judge-readiness-alert.mjs
+          fi

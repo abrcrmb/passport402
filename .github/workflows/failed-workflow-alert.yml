@@ -1,0 +1,56 @@
+name: Failed workflow alert
+
+on:
+  workflow_run:
+    workflows:
+      - CI
+      - Contracts
+      - Monitor watchdog
+      - Volume backup
+      - Postgres backup
+      - Judge readiness
+    types:
+      - completed
+  workflow_dispatch:
+    inputs:
+      test_alert:
+        description: "Send one test failed-workflow alert"
+        type: boolean
+        default: true
+
+permissions:
+  contents: read
+  actions: read
+
+jobs:
+  alert:
+    if: >-
+      github.event_name == 'workflow_dispatch' ||
+      (github.event.workflow_run.head_branch == 'main' &&
+       (github.event.workflow_run.conclusion == 'failure' ||
+        github.event.workflow_run.conclusion == 'timed_out' ||
+        github.event.workflow_run.conclusion == 'startup_failure'))
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - name: Send failed-workflow alert
+        env:
+          ALERT_WEBHOOK_URL: ${{ secrets.ALERT_WEBHOOK_URL }}
+          ALERT_WEBHOOK_AUTH: ${{ secrets.ALERT_WEBHOOK_AUTH }}
+          ALERT_TEST_ALERT: ${{ github.event_name == 'workflow_dispatch' && '1' || '' }}
+          WORKFLOW_NAME: ${{ github.event_name == 'workflow_dispatch' && 'Manual test workflow' || github.event.workflow_run.name }}
+          WORKFLOW_CONCLUSION: ${{ github.event_name == 'workflow_dispatch' && 'failure' || github.event.workflow_run.conclusion }}
+          WORKFLOW_URL: ${{ github.event_name == 'workflow_dispatch' && '' || github.event.workflow_run.html_url }}
+          WORKFLOW_BRANCH: ${{ github.event_name == 'workflow_dispatch' && 'main' || github.event.workflow_run.head_branch }}
+          WORKFLOW_EVENT: ${{ github.event_name == 'workflow_dispatch' && 'workflow_dispatch' || github.event.workflow_run.event }}
+          WORKFLOW_ACTOR: ${{ github.event_name == 'workflow_dispatch' && 'manual' || github.event.workflow_run.actor.login }}
+          WORKFLOW_RUN_ID: ${{ github.event_name == 'workflow_dispatch' && '' || github.event.workflow_run.id }}
+        run: |
+          if [ "$ALERT_TEST_ALERT" = "1" ]; then
+            node scripts/workflow-failure-alert.mjs --test
+          else
+            node scripts/workflow-failure-alert.mjs
+          fi
