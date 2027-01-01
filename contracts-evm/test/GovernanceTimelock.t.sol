@@ -45,9 +45,8 @@ contract GovernanceTimelockTest is Test {
 
         usdc = new MockUSDC();
         endpoint = new MockEndpointV2(40231);
-        router = new PassportRouter(
-            address(timelock), address(endpoint), address(usdc), STELLAR_EID, STELLAR_PEER, OPTIONS
-        );
+        router =
+            new PassportRouter(address(timelock), address(endpoint), address(usdc), STELLAR_EID, STELLAR_PEER, OPTIONS);
     }
 
     function _single(Safe account) internal pure returns (address[] memory list) {
@@ -85,16 +84,13 @@ contract GovernanceTimelockTest is Test {
     function _execSafe(address signer1, uint256 key1, address signer2, uint256 key2, address to, bytes memory data)
         internal
     {
-        bytes32 txHash = safe.getTransactionHash(
-            to, 0, data, Enum.Operation.Call, 0, 0, 0, address(0), address(0), safe.nonce()
-        );
+        bytes32 txHash =
+            safe.getTransactionHash(to, 0, data, Enum.Operation.Call, 0, 0, 0, address(0), address(0), safe.nonce());
         // Safe requires owner signatures in strictly ascending address order.
         bytes memory signatures = signer1 < signer2
             ? abi.encodePacked(_sign(key1, txHash), _sign(key2, txHash))
             : abi.encodePacked(_sign(key2, txHash), _sign(key1, txHash));
-        safe.execTransaction(
-            to, 0, data, Enum.Operation.Call, 0, 0, 0, address(0), payable(address(0)), signatures
-        );
+        safe.execTransaction(to, 0, data, Enum.Operation.Call, 0, 0, 0, address(0), payable(address(0)), signatures);
     }
 
     function _pauseData() internal view returns (bytes memory) {
@@ -103,8 +99,7 @@ contract GovernanceTimelockTest is Test {
 
     function _scheduleData() internal view returns (bytes memory) {
         return abi.encodeCall(
-            TimelockController.schedule,
-            (address(router), 0, _pauseData(), bytes32(0), bytes32(uint256(1)), DELAY)
+            TimelockController.schedule, (address(router), 0, _pauseData(), bytes32(0), bytes32(uint256(1)), DELAY)
         );
     }
 
@@ -147,9 +142,7 @@ contract GovernanceTimelockTest is Test {
     function test_directCallerCannotScheduleOrExecute() public {
         vm.prank(stranger);
         vm.expectRevert();
-        timelock.schedule(
-            address(router), 0, _pauseData(), bytes32(0), bytes32(uint256(1)), DELAY
-        );
+        timelock.schedule(address(router), 0, _pauseData(), bytes32(0), bytes32(uint256(1)), DELAY);
 
         // The timelock is the router owner; the old/deployer address has no power.
         vm.prank(stranger);
@@ -161,15 +154,15 @@ contract GovernanceTimelockTest is Test {
         // 1. Safe 2-of-3 (any two owners) schedules router.pause() on the timelock.
         _execSafe(alice, aliceKey, bob, bobKey, address(timelock), _scheduleData());
 
-        bytes32 opId = timelock.hashOperation(
-            address(router), 0, _pauseData(), bytes32(0), bytes32(uint256(1))
-        );
+        bytes32 opId = timelock.hashOperation(address(router), 0, _pauseData(), bytes32(0), bytes32(uint256(1)));
         assertTrue(timelock.isOperationPending(opId));
         assertFalse(timelock.isOperationReady(opId));
         assertFalse(router.paused());
 
         // 2. Before the delay, even the Safe executor cannot execute.
-        bytes memory executeData = abi.encodeCall(TimelockController.execute, (address(router), 0, _pauseData(), bytes32(0), bytes32(uint256(1))));
+        bytes memory executeData = abi.encodeCall(
+            TimelockController.execute, (address(router), 0, _pauseData(), bytes32(0), bytes32(uint256(1)))
+        );
         vm.prank(address(safe));
         vm.expectRevert();
         timelock.execute(address(router), 0, _pauseData(), bytes32(0), bytes32(uint256(1)));
@@ -187,9 +180,7 @@ contract GovernanceTimelockTest is Test {
 
     function test_safeCanCancelScheduledOperation() public {
         _execSafe(alice, aliceKey, bob, bobKey, address(timelock), _scheduleData());
-        bytes32 opId = timelock.hashOperation(
-            address(router), 0, _pauseData(), bytes32(0), bytes32(uint256(1))
-        );
+        bytes32 opId = timelock.hashOperation(address(router), 0, _pauseData(), bytes32(0), bytes32(uint256(1)));
         assertTrue(timelock.isOperationPending(opId));
 
         bytes memory cancelData = abi.encodeCall(TimelockController.cancel, (opId));
@@ -207,9 +198,8 @@ contract GovernanceTimelockTest is Test {
         (uint8 v2, bytes32 r2, bytes32 s2) = vm.sign(strangerKey(), txHash);
         address signer1 = alice;
         address signer2 = vm.addr(strangerKey());
-        bytes memory signatures = signer1 < signer2
-            ? abi.encodePacked(r1, s1, v1, r2, s2, v2)
-            : abi.encodePacked(r2, s2, v2, r1, s1, v1);
+        bytes memory signatures =
+            signer1 < signer2 ? abi.encodePacked(r1, s1, v1, r2, s2, v2) : abi.encodePacked(r2, s2, v2, r1, s1, v1);
 
         vm.expectRevert("GS026");
         safe.execTransaction(
