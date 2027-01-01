@@ -32,8 +32,25 @@ describe("health watchdog", () => {
     expect(evaluateHealth(health(), NOW)).toEqual([]);
   });
 
-  it("skips monitor checks during planned maintenance", () => {
-    expect(evaluateHealth({ maintenance: true }, NOW)).toEqual([]);
+  it("skips monitor checks during short planned maintenance", () => {
+    expect(evaluateHealth({ maintenance: true, maintenanceSince: NOW_SECONDS - 3600 }, NOW)).toEqual([]);
+  });
+
+  it("fails when maintenance stays on too long or has no start time", () => {
+    const old = evaluateHealth({ maintenance: true, maintenanceSince: NOW_SECONDS - 7 * 3600 }, NOW);
+    expect(old.join(" ")).toContain("Maintenance mode has been on");
+    expect(old.join(" ")).toContain("Turn off MAINTENANCE_MODE and redeploy");
+    const custom = evaluateHealth(
+      { maintenance: true, maintenanceSince: NOW_SECONDS - 3600 },
+      NOW,
+      undefined,
+      1800,
+    );
+    expect(custom.join(" ")).toContain("limit 1800s");
+    expect(evaluateHealth({ maintenance: true }, NOW).join(" ")).toContain("maintenanceSince");
+    expect(
+      evaluateHealth({ maintenance: true, maintenanceSince: NOW_SECONDS + 3600 }, NOW).join(" "),
+    ).toContain("future");
   });
 
   it("fails when the monitor is disabled or has no run", () => {

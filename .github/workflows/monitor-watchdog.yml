@@ -20,4 +20,5 @@ jobs:
         env:
           HEALTH_URL: ${{ vars.MISSED_FILL_HEALTH_URL || 'https://passport402.up.railway.app/api/health' }}
           NTFY_HEALTH_URL: ${{ vars.NTFY_HEALTH_URL }}
+          MAINTENANCE_MAX_HOURS: ${{ vars.MAINTENANCE_MAX_HOURS || '6' }}
         run: node scripts/health-watchdog.mjs

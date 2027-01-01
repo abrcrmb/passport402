@@ -159,7 +159,7 @@ paths:
       summary: Hosted health and timer status
       responses:
         "200":
-          description: Health JSON. `maintenance` is true while writes and timers are paused.
+          description: Health JSON. `maintenance` is true while writes and timers are paused; `maintenanceSince` and `maintenanceAgeSeconds` show how long the switch has been on.
           content:
             application/json:
               schema:

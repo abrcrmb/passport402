@@ -10,6 +10,7 @@
 
 const DEFAULT_HEALTH_URL = "https://passport402.up.railway.app/api/health";
 const DEFAULT_MAX_AGE_SECONDS = 900;
+const DEFAULT_MAX_MAINTENANCE_HOURS = 6;
 
 function finiteNumber(value) {
   const n = Number(value);
@@ -17,10 +18,27 @@ function finiteNumber(value) {
 }
 
 /** Pure check of a health JSON body. Returns a list of human-readable errors. */
-export function evaluateHealth(health, nowMs = Date.now(), maxAgeSeconds) {
+export function evaluateHealth(health, nowMs = Date.now(), maxAgeSeconds, maxMaintenanceSeconds) {
   const errors = [];
   if (!health || typeof health !== "object") return ["Health response is not a JSON object."];
-  if (health.maintenance === true) return [];
+  if (health.maintenance === true) {
+    const since = finiteNumber(health.maintenanceSince);
+    if (since === null) {
+      errors.push("Maintenance mode is on but maintenanceSince is missing or invalid.");
+      return errors;
+    }
+    const limit =
+      finiteNumber(maxMaintenanceSeconds) ?? DEFAULT_MAX_MAINTENANCE_HOURS * 3600;
+    const ageSeconds = Math.floor(nowMs / 1000) - since;
+    if (ageSeconds < -300) {
+      errors.push(`Maintenance mode start time is in the future (${ageSeconds}s).`);
+    } else if (ageSeconds > limit) {
+      errors.push(
+        `Maintenance mode has been on for ${ageSeconds}s (limit ${limit}s). Turn off MAINTENANCE_MODE and redeploy.`,
+      );
+    }
+    return errors;
+  }
   const monitor = health.missedFillMonitor;
   if (!monitor || typeof monitor !== "object") return ["Health response has no missedFillMonitor."];
   if (monitor.enabled !== true) errors.push("Missed-fill monitor is disabled (MISSED_FILL_WEBHOOK_URL is unset or blank).");
@@ -83,6 +101,10 @@ export async function runWatchdog(options = {}) {
   const healthUrl = options.healthUrl || process.env.HEALTH_URL || DEFAULT_HEALTH_URL;
   const ntfyHealthUrl = options.ntfyHealthUrl ?? process.env.NTFY_HEALTH_URL ?? "";
   const maxAgeSeconds = options.maxAgeSeconds ?? process.env.MAX_AGE_SECONDS;
+  const maxMaintenanceHours = options.maxMaintenanceHours ?? process.env.MAINTENANCE_MAX_HOURS;
+  const parsedMaintenanceHours = finiteNumber(maxMaintenanceHours);
+  const maxMaintenanceSeconds =
+    parsedMaintenanceHours === null ? undefined : parsedMaintenanceHours * 3600;
   const fetchImpl = options.fetchImpl ?? globalThis.fetch;
   const nowMs = options.nowMs ?? Date.now();
   const errors = [];
@@ -92,7 +114,7 @@ export async function runWatchdog(options = {}) {
     if (response.status !== 200) {
       errors.push(`Health endpoint returned HTTP ${response.status}.`);
     } else {
-      errors.push(...evaluateHealth(body, nowMs, maxAgeSeconds));
+      errors.push(...evaluateHealth(body, nowMs, maxAgeSeconds, maxMaintenanceSeconds));
       monitor = body?.missedFillMonitor ?? null;
     }
   } catch (error) {
@@ -124,6 +146,7 @@ async function main() {
     healthUrl: arg("--health-url") || process.env.HEALTH_URL || DEFAULT_HEALTH_URL,
     ntfyHealthUrl: arg("--ntfy-health-url") ?? process.env.NTFY_HEALTH_URL ?? "",
     maxAgeSeconds: arg("--max-age-seconds") ?? process.env.MAX_AGE_SECONDS,
+    maxMaintenanceHours: arg("--maintenance-max-hours") ?? process.env.MAINTENANCE_MAX_HOURS,
   });
   if (!result.ok) {
     for (const error of result.errors) console.error(`[watchdog] FAIL: ${error}`);

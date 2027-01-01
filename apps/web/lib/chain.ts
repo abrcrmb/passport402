@@ -24,10 +24,13 @@ import { resolveRetryExecutorSigner } from "./retry-executor";
 import { readXlmBalance } from "./stellar-balance";
 import { readX402FacilitatorHealth, type X402FacilitatorHealthState } from "./x402";
 import { maintenanceModeEnabled } from "./env";
+import { maintenanceStatus } from "./maintenance";
 
 export interface Health {
   ok: boolean;
   maintenance: boolean;
+  maintenanceSince: number | null;
+  maintenanceAgeSeconds: number | null;
   network: string;
   router: string;
   settlement: string;
@@ -253,9 +256,12 @@ export async function getHealth(): Promise<Health> {
       : null,
   };
 
+  const maintenance = maintenanceStatus();
   return {
     ok: errors.length === 0 && peersOk && ethFloatOk && vaultOk && agentFundsOk,
-    maintenance: maintenanceModeEnabled(),
+    maintenance: maintenance.active,
+    maintenanceSince: maintenance.since,
+    maintenanceAgeSeconds: maintenance.ageSeconds,
     network: "testnet",
     router,
     settlement: deployment.stellar.settlement,

@@ -474,7 +474,7 @@ The dashboard includes **Pay with browser wallet**. A visitor connects an inject
 
 ### Maintenance mode
 
-Set `MAINTENANCE_MODE=1` on the `web` service and restart/redeploy. Writes and timers pause: demo runs, receipt retries, operator retries and premium endpoints return HTTP 503 with `maintenance: true` and `Retry-After: 30`; the background retry and missed-fill timers do not start and their sweeps skip; dashboard demo shows a paused message; health watchdog skips timer checks while `health.maintenance` is true. Reads stay available: dashboard, receipt API/page, verify page and health. The switch is read from the server environment; no database writes are needed to enter or leave maintenance.
+Set `MAINTENANCE_MODE=1` on the `web` service and restart/redeploy. Writes and timers pause: demo runs, receipt retries, operator retries and premium endpoints return HTTP 503 with `maintenance: true`, `maintenanceSince` and `Retry-After: 30`; the background retry and missed-fill timers do not start and their sweeps skip; dashboard demo shows a paused message. Health reports `maintenance`, `maintenanceSince` and `maintenanceAgeSeconds`. The health watchdog skips timer checks during short maintenance, but fails when maintenance has been on longer than `MAINTENANCE_MAX_HOURS` (default 6) or has no valid start time, so a forgotten switch cannot keep timers off silently. Reads stay available: dashboard, receipt API/page, verify page and health. The switch is read from the server environment; no database writes are needed to enter or leave maintenance.
 
 ### Signed portable receipts
 
