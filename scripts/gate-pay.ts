@@ -20,6 +20,7 @@ import { createPrivateKey, createPublicKey, randomBytes } from "node:crypto";
 import { existsSync, readFileSync, writeFileSync } from "node:fs";
 import { dirname, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
+import { runCastWithKey } from "./lib/cast-cli.ts";
 import { buildStellarInvocation } from "./lib/stellar-cli.ts";
 
 const root = resolve(dirname(fileURLToPath(import.meta.url)), "..");
@@ -216,11 +217,15 @@ function castSend(
   sig: string,
   args: string[],
 ): SendReceipt {
-  const output = execFileSync(
-    "cast",
-    ["send", to, sig, ...args, "--rpc-url", rpcUrl, "--private-key", privateKey, "--json"],
-    { encoding: "utf8", maxBuffer: 16 * 1024 * 1024 },
-  );
+  const output = runCastWithKey(privateKey, [
+    "send",
+    to,
+    sig,
+    ...args,
+    "--rpc-url",
+    rpcUrl,
+    "--json",
+  ]);
   const receipt = JSON.parse(output) as SendReceipt;
   if (receipt.status !== "0x1" && receipt.status !== "1") {
     throw new Error(`Transaction failed (status ${String(receipt.status)}).`);
@@ -324,9 +329,7 @@ async function main(): Promise<void> {
     throw new Error("Peers are not set in deployments/testnet.json. Run npm run set-peers first.");
   }
 
-  const agent = execFileSync("cast", ["wallet", "address", "--private-key", agentPrivateKey], {
-    encoding: "utf8",
-  }).trim();
+  const agent = runCastWithKey(agentPrivateKey, ["wallet", "address"]);
 
   let seller = stellar.seller;
   if (!seller) {

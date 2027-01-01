@@ -21,6 +21,7 @@
  */
 import { dirname, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
+import { runCastWithKey } from "./lib/cast-cli.ts";
 import {
   argValue,
   assertAddress,
@@ -159,14 +160,12 @@ function main(): void {
 
   const signed = chosen
     .map((signer) => {
-      const signature = cast([
+      const signature = runCastWithKey(signer.privateKey, [
         "wallet",
         "sign",
         "--no-hash",
-        "--private-key",
-        signer.privateKey,
         safeTxHash,
-      ]).trim();
+      ]);
       if (!/^0x[0-9a-fA-F]{130}$/.test(signature)) {
         throw new Error(`Unexpected signature format for signer ${signer.address}.`);
       }

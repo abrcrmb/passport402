@@ -9,6 +9,7 @@ import { execFileSync } from "node:child_process";
 import { existsSync, readFileSync, writeFileSync } from "node:fs";
 import { dirname, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
+import { runCastWithKey } from "./lib/cast-cli.ts";
 
 const root = resolve(dirname(fileURLToPath(import.meta.url)), "..");
 const deploymentsPath = resolve(root, "deployments/testnet.json");
@@ -89,9 +90,7 @@ if (!/^0x[0-9a-fA-F]{40}$/.test(owner2)) {
   throw new Error("MULTISIG_OWNER_2 must be a 20-byte EVM address.");
 }
 
-const deployer = execFileSync("cast", ["wallet", "address", "--private-key", privateKey], {
-  encoding: "utf8",
-}).trim();
+const deployer = runCastWithKey(privateKey, ["wallet", "address"]);
 if (!/^0x[0-9a-fA-F]{40}$/.test(deployer)) {
   throw new Error("Could not derive the deployer address from DEPLOYER_PRIVATE_KEY.");
 }
@@ -121,11 +120,14 @@ const encodedArgs = execFileSync(
 if (!encodedArgs.startsWith("0x")) throw new Error("cast abi-encode returned unexpected output.");
 
 const data = `${bytecode}${encodedArgs.slice(2)}`;
-const output = execFileSync(
-  "cast",
-  ["send", "--rpc-url", rpcUrl, "--private-key", privateKey, "--json", "--create", data],
-  { encoding: "utf8", maxBuffer: 16 * 1024 * 1024 },
-);
+const output = runCastWithKey(privateKey, [
+  "send",
+  "--rpc-url",
+  rpcUrl,
+  "--json",
+  "--create",
+  data,
+]);
 const receipt = JSON.parse(output) as {
   status?: string;
   contractAddress?: string;

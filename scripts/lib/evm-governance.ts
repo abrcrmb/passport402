@@ -7,6 +7,7 @@
 import { execFileSync } from "node:child_process";
 import { existsSync, readFileSync, writeFileSync } from "node:fs";
 import { resolve } from "node:path";
+import { runCastWithKey } from "./cast-cli.ts";
 
 export const ZERO_ADDRESS = "0x0000000000000000000000000000000000000000";
 export const DEFAULT_ARBITRUM_SEPOLIA_RPC = "https://sepolia-rollup.arbitrum.io/rpc";
@@ -103,12 +104,10 @@ export function cast(args: string[], cwd?: string): string {
 }
 
 export function castSend(privateKey: string, rpcUrl: string, args: string[]): CastReceipt {
-  const output = cast([
+  const output = runCastWithKey(privateKey, [
     "send",
     "--rpc-url",
     rpcUrl,
-    "--private-key",
-    privateKey,
     "--json",
     ...args,
   ]);
@@ -126,7 +125,7 @@ export function castSend(privateKey: string, rpcUrl: string, args: string[]): Ca
 }
 
 export function deriveAddress(privateKey: string): string {
-  const address = cast(["wallet", "address", "--private-key", privateKey]).trim();
+  const address = runCastWithKey(privateKey, ["wallet", "address"]);
   return assertAddress(address, "Derived address");
 }
 

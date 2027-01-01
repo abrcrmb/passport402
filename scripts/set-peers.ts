@@ -11,6 +11,7 @@ import { createPrivateKey, createPublicKey } from "node:crypto";
 import { existsSync, readFileSync, writeFileSync } from "node:fs";
 import { dirname, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
+import { runCastWithKey } from "./lib/cast-cli.ts";
 import { buildStellarInvocation } from "./lib/stellar-cli.ts";
 
 const root = resolve(dirname(fileURLToPath(import.meta.url)), "..");
@@ -174,22 +175,16 @@ const settlementPeer = stellar.settlementPeerBytes32.toLowerCase();
 const stellarOwner = accountFromSecret(stellarSecret);
 
 console.log("1/2 Set Stellar peer on PassportRouter (Arbitrum Sepolia)...");
-const evmOutput = execFileSync(
-  "cast",
-  [
-    "send",
-    arb.router,
-    "setPeer(uint32,bytes32)",
-    String(stellar.eid),
-    settlementPeer,
-    "--rpc-url",
-    arbRpcUrl,
-    "--private-key",
-    evmPrivateKey,
-    "--json",
-  ],
-  { encoding: "utf8", maxBuffer: 16 * 1024 * 1024 },
-);
+const evmOutput = runCastWithKey(evmPrivateKey, [
+  "send",
+  arb.router,
+  "setPeer(uint32,bytes32)",
+  String(stellar.eid),
+  settlementPeer,
+  "--rpc-url",
+  arbRpcUrl,
+  "--json",
+]);
 const evmReceipt = JSON.parse(evmOutput) as { status?: string; transactionHash?: string };
 if (evmReceipt.status !== "0x1" && evmReceipt.status !== "1") {
   throw new Error(`Router setPeer failed (status ${String(evmReceipt.status)}).`);

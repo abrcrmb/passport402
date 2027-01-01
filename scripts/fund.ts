@@ -20,6 +20,7 @@ import { createPrivateKey, createPublicKey } from "node:crypto";
 import { existsSync, readFileSync, writeFileSync } from "node:fs";
 import { dirname, resolve } from "node:path";
 import { fileURLToPath, pathToFileURL } from "node:url";
+import { runCastWithKey } from "./lib/cast-cli.ts";
 import { buildStellarInvocation } from "./lib/stellar-cli.ts";
 
 const root = resolve(dirname(fileURLToPath(import.meta.url)), "..");
@@ -317,11 +318,13 @@ function castSend(
   privateKey: string,
   args: string[],
 ): { status?: string; transactionHash?: string } {
-  const output = execFileSync(
-    "cast",
-    ["send", ...args, "--rpc-url", rpcUrl, "--private-key", privateKey, "--json"],
-    { encoding: "utf8", maxBuffer: 16 * 1024 * 1024 },
-  );
+  const output = runCastWithKey(privateKey, [
+    "send",
+    ...args,
+    "--rpc-url",
+    rpcUrl,
+    "--json",
+  ]);
   const receipt = JSON.parse(output) as { status?: string; transactionHash?: string };
   if (receipt.status !== "0x1" && receipt.status !== "1") {
     throw new Error(`Transaction failed (status ${String(receipt.status)}).`);
@@ -573,12 +576,8 @@ async function main(argv: string[] = process.argv.slice(2)): Promise<void> {
     console.log("Warning: peer fields are empty in deployments/testnet.json. Run npm run set-peers.");
   }
 
-  const deployer = execFileSync("cast", ["wallet", "address", "--private-key", evmPrivateKey], {
-    encoding: "utf8",
-  }).trim();
-  const agent = execFileSync("cast", ["wallet", "address", "--private-key", agentPrivateKey], {
-    encoding: "utf8",
-  }).trim();
+  const deployer = runCastWithKey(evmPrivateKey, ["wallet", "address"]);
+  const agent = runCastWithKey(agentPrivateKey, ["wallet", "address"]);
   const owner = accountFromSecret(stellarSecret);
 
   // 1. Arbitrum Sepolia: router ETH float.

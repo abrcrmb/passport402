@@ -25,6 +25,7 @@ import { existsSync, readFileSync, writeFileSync } from "node:fs";
 import { dirname, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 import { loadDeployment } from "../packages/sdk/src/deployment.ts";
+import { runCastWithKey } from "./lib/cast-cli.ts";
 import { createStellarReaderFromDeployment } from "../packages/sdk/src/stellar.ts";
 
 const root = resolve(dirname(fileURLToPath(import.meta.url)), "..");
@@ -103,11 +104,7 @@ function cast(args: string[]): string {
 }
 
 function castSend(privateKey: string, args: string[]): { status: string; transactionHash: string } {
-  const output = execFileSync(
-    "cast",
-    ["send", ...args, "--private-key", privateKey, "--json"],
-    { encoding: "utf8", maxBuffer: 16 * 1024 * 1024 },
-  );
+  const output = runCastWithKey(privateKey, ["send", ...args, "--json"]);
   const receipt = JSON.parse(output) as { status?: string; transactionHash?: string };
   if (!receipt.transactionHash) throw new Error("cast send returned no transactionHash.");
   if (receipt.status !== "0x1" && receipt.status !== "1") {
@@ -228,8 +225,8 @@ async function main(): Promise<void> {
     if (!privateKey2) {
       throw new Error("OWNER2_PRIVATE_KEY is not set. The multisig refund needs both owner keys.");
     }
-    const owner1Address = parseWord(cast(["wallet", "address", "--private-key", privateKey1]), 0);
-    const owner2Address = parseWord(cast(["wallet", "address", "--private-key", privateKey2]), 0);
+    const owner1Address = parseWord(runCastWithKey(privateKey1, ["wallet", "address"]), 0);
+    const owner2Address = parseWord(runCastWithKey(privateKey2, ["wallet", "address"]), 0);
     const owners = deployment.arbitrumSepolia.multisigOwners ?? [];
     const ownerSet = new Set(owners.map((a) => a.toLowerCase()));
     if (!ownerSet.has(owner1Address.toLowerCase()) || !ownerSet.has(owner2Address.toLowerCase())) {
@@ -286,7 +283,7 @@ async function main(): Promise<void> {
     refundTxHash = execute.transactionHash;
     console.log(`    tx https://sepolia.arbiscan.io/tx/${execute.transactionHash}`);
   } else {
-    const owner1Address = parseWord(cast(["wallet", "address", "--private-key", privateKey1]), 0);
+    const owner1Address = parseWord(runCastWithKey(privateKey1, ["wallet", "address"]), 0);
     if (owner1Address.toLowerCase() !== owner.toLowerCase()) {
       throw new Error(
         `Router owner ${owner} is neither the configured multisig nor the deployer ${owner1Address}. Cannot refund from this script.`,
