@@ -1,6 +1,6 @@
 # Web database: move from SQLite volume to managed Postgres
 
-Status: cut over to managed Postgres on testnet on 2027-01-01; hosted app uses least-privilege role `passport_app`; health and data verified; SQLite rollback rehearsed; scheduled offsite Postgres backup workflow added.
+Status: cut over to managed Postgres on testnet on 2027-01-01; hosted app uses least-privilege role `passport_app`; health and data verified; SQLite rollback rehearsed; scheduled offsite Postgres backup workflow added; controlled overwrite restore drill passed from verified snapshot `20270101T105800Z`.
 
 Scope: testnet only. The app runs on Arbitrum Sepolia and Stellar testnet with test USDC. No real funds, keys or mainnet settings are involved. The live `web` service now uses managed Postgres through `DATABASE_URL` as the least-privilege role `passport_app`. The old SQLite `web-volume` stays mounted with `DATA_DIR` set for rollback. See section 3b for the cutover record and section 3c for the role change and rollback rehearsal.
 
@@ -16,7 +16,7 @@ Scope: testnet only. The app runs on Arbitrum Sepolia and Stellar testnet with t
 | Postgres volume | `postgres-volume` · `22362af2-9bc5-4540-bf3d-980b6a8f023c` · mount `/var/lib/postgresql/data` |
 | Public network | No public TCP proxy (the temporary test proxy was deleted; `tcp-proxy list` shows none). The app uses the private Railway network; tests used a temporary SSH tunnel, whose temporary SSH key was removed. |
 | Point-in-time recovery | Unavailable on the current workspace plan. `railway postgres pitr status` showed `enabled: false`, `bucketWired: false`; `pitr enable` failed with `Point-in-time recovery is only available for Pro workspaces`. No WAL bucket is attached. |
-| Data in Postgres now | After the role change and rollback rehearsal on 2027-01-01: 55 invoices (52 served, 3 challenged), 47 demo runs, 18 IP-hash rows, 28 `kv` rows. Pre-role backup digests matched after rollback for `invoices`, `demo_runs` and `demo_ip_runs`; only `kv` status keys changed when timers resumed. |
+| Data in Postgres now | After the controlled overwrite restore drill on 2027-01-01: 55 invoices (52 served, 3 challenged), 47 demo runs, 18 IP-hash rows, 28 `kv` rows restored from snapshot `20270101T105800Z`. `invoices`, `demo_runs` and `demo_ip_runs` digests matched the snapshot after the drill; `kv` `bg_retry_status` refreshed when the background timer ran. |
 | Live health check at `2027-01-01T10:47Z` | `GET /api/health` HTTP `200`, `ok: true`, `network: "testnet"`, `errors: []`, monitor enabled (`lastRun 10:47:01Z`, `scanned: 55`), background retry enabled (`lastSweep 10:46:46Z`, `scanned: 55`); web env DB user `passport_app`; `pg_stat_activity` showed the app's idle `passport_app` session |
 
 The new database password appeared once in local tool output during tunnel setup. It was rotated immediately: the `postgres` role password was changed with SQL, and the Railway variables `DATABASE_URL`, `PGPASSWORD` and `POSTGRES_PASSWORD` were updated with `skipDeploys: true`. A redeploy confirmed the rotated credentials work and the data survived. No secret is in the repo, docs or evidence.
@@ -31,6 +31,11 @@ All scripts use `DATABASE_URL` from the environment and never print the URL. The
   - Refuses a non-empty target unless `--replace` is passed. `--replace` truncates in the same transaction, so a failure rolls back.
   - Checks counts and canonical row SHA-256 per table, then opens the app store (`openPostgresInvoiceDb`) to confirm reads.
   - `--schema` creates and uses a separate schema; without it, the connection's `search_path` (normally `public`) is used.
+- `npm run pg:setup-app-role` (`scripts/setup-postgres-app-role.ts`)
+  - Idempotent setup for the least-privilege `passport_app` role. Requires the owner connection in `DATABASE_URL` and the app password in `PASSPORT_APP_PASSWORD`; neither value is printed.
+  - Creates or updates the role with `LOGIN`, no elevated attributes and `search_path=public`; resets schema, database, table and sequence grants to the documented DML-only set.
+  - Checks catalog privileges and connects as `passport_app` to confirm that both `CREATE TABLE` in `public` and `CREATE SCHEMA` fail with SQLSTATE `42501`.
+  - Requires the five app tables, both indexes and `demo_runs_id_seq` to exist first.
 - `npm run pg:backup -- --out <backup.json>` (`scripts/pg-backup.ts`)
   - Logical backup of the four app tables in JSON with row counts and canonical SHA-256 digests. Does not copy `db_locks`.
   - Includes app rows (including served payloads), so treat the file as sensitive; the script writes it with mode `600`. Keep it out of git and public storage.
@@ -39,13 +44,18 @@ All scripts use `DATABASE_URL` from the environment and never print the URL. The
   - Validates the backup and its `testnetOnly: true` flag and hashes.
   - Creates a fresh temporary schema `restore_check_<timestamp>_<hex>`, restores all four tables, resets the `demo_runs` sequence, verifies counts and SHA-256 digests, then checks app reads with `openPostgresInvoiceDb`.
   - Drops the temporary schema at the end (also after a failed restore) unless `--keep` is passed. Existing app schemas are not changed.
+- `npm run pg:overwrite-restore -- --backup <backup.json> --replace` (`scripts/pg-overwrite-restore.ts`)
+  - Controlled overwrite of the public app tables (`invoices`, `demo_runs`, `demo_ip_runs`, `kv`) and `db_locks`; requires `--replace`.
+  - Validates the backup, restores it into a temporary schema, checks counts, canonical SHA-256 digests and app reads, and drops the temporary schema before touching `public`.
+  - In one transaction, locks and truncates the public app tables, inserts rows in batches, resets `demo_runs_id_seq`, and verifies counts/digests before COMMIT; then checks app reads against `public`.
+  - Any preflight, insert or verification failure rolls back the public transaction.
 - `npm run pg:offsite-backup -- [--restore-check] [--snapshot-id YYYYMMDDTHHMMSSZ]` (`scripts/pg-offsite-backup.ts`)
   - Runs `npm run pg:backup`, validates the backup and its `testnetOnly: true` flag, builds a manifest with byte size, SHA-256 and table counts/digests, and commits `backup.json` and `manifest.json` under `pg-snapshots/<snapshotId>/` in the private backup repository.
   - Keeps the newest `BACKUP_KEEP` snapshots (default 14) under the `pg-snapshots/` prefix only; volume snapshots under `snapshots/` are not touched. The backup repository must be private.
   - With `--restore-check` (or `PG_RESTORE_CHECK=1`), runs `npm run pg:restore-check` on the backup before it removes the temporary file.
   - `scripts/run-with-pg-tunnel.mjs` starts `railway connect Postgres --tunnel-only --ssh`, keeps the local connection URL in a mode-600 temporary file, runs a command with `DATABASE_URL` set, then stops the tunnel and deletes the file. It never prints the URL or password.
   - `.github/workflows/postgres-backup.yml` runs daily at 03:47 UTC and on manual dispatch (testnet only). It uses the existing `RAILWAY_API_TOKEN`, `RAILWAY_SSH_PRIVATE_KEY` and `BACKUP_REPO_TOKEN` GitHub secrets, so the database stays on the private Railway network with no public TCP proxy.
-- Shared helpers and tests: `scripts/lib/app-data.ts`, `scripts/__tests__/pg-migration.test.ts` (5 tests), `scripts/__tests__/pg-offsite-backup.test.ts` (4 tests).
+- Shared helpers and tests: `scripts/lib/app-data.ts`, `scripts/lib/app-role.ts`, `scripts/__tests__/pg-migration.test.ts` (5 tests), `scripts/__tests__/pg-offsite-backup.test.ts` (4 tests), `scripts/__tests__/app-role.test.ts` (5 tests).
 
 ## 3. Tests done on 2026-12-31 and 2027-01-01 (testnet only)
 
@@ -99,6 +109,13 @@ On 2027-01-01 the scheduled offsite backup path was tested on testnet: unit test
 7. **Old snapshot and data intact.** Archived `20270101T093805Z/web/passport.db` still matched manifest SHA-256 `c020…` and git blob `3024…`. Live `web-volume /passport.db` after the rehearsal was byte-identical to before: 143,360 bytes, SHA-256 `b30f793f563bb7d0a4f302a4e45930f81200d8e40e49fdc18a7cf691d37e5b03`, `integrity_check` ok, same counts 52/45/17/28/0, old challenged and old served rows intact. Postgres `invoices`/`demo_runs`/`demo_ip_runs` counts and digests were identical before and after rollback; only `kv` changed (`bg_retry_status` and `missed_fill_status` refreshed by the restored timers).
 8. **Post-role backup check.** Manual dispatch of `.github/workflows/postgres-backup.yml` (run `53128705827`, remote `main` commit `5230635`, `success` at `2027-01-01T10:58:22Z`) committed snapshot `20270101T105800Z` (backup commit `d63daf1bb716`; 103,159 bytes, SHA-256 `a062c62b5020…`, counts 55/47/18/28) and passed `restoreCheck=ok`. The workflow used the `postgres` owner credentials over a temporary SSH tunnel; the app role was unchanged.
 
+## 3d. Controlled overwrite restore drill (2027-01-01, testnet only)
+
+1. **Backup first.** Downloaded the latest snapshot `20270101T105800Z` from `abrcrmb/passport402-backups` to a mode-700 directory (files mode 600). Manifest and file checks passed: `testnetOnly: true`, `source: postgres`, `dbLocksMigrated: false`, 103,159 bytes, SHA-256 `a062c62b5020eb57814bf005861a33d067559bb8117a2f5173c30ad137d0ff34`, 55 invoices, 47 demo runs, 18 `demo_ip_runs`, 28 `kv` rows. `validatePgBackup` and `validatePgOffsiteManifest` passed.
+2. **Verify before production.** Over a temporary Railway SSH tunnel, `pg:restore-check` restored the snapshot into temporary schema `restore_check_1798802765546_42a458`, matched all counts and digests, passed `appReadCheck=ok`, and dropped the schema. A pre-drill backup of current production was taken at `2027-01-01T11:26:33.799Z` (103,159 bytes, SHA-256 `57b21145…`, counts 55/47/18/28) and also passed `pg:restore-check` in dropped schema `restore_check_1798802794036_40d57b`. The pre-drill backup matched the snapshot for `invoices`, `demo_runs` and `demo_ip_runs`; only `kv` had newer status keys.
+3. **Run the overwrite.** `npm run pg:overwrite-restore -- --backup <snapshot>/backup.json --replace` printed `PRECHECK OK schema=overwrite_preflight_1798802837536_7c6f2e dropped=true appReadCheck=ok` and `OK schema=public sequence=public.demo_runs_id_seq appReadCheck=ok` with 55 `255751354abc`, 47 `50f3b9dcc0c9`, 18 `8a2126a812c6`, 28 `be6f862876e3`. The public overwrite ran in one transaction; the app kept serving and hosted `/api/health` stayed HTTP 200 `ok: true`, `network: "testnet"`, `errors: []`; `/dashboard` returned 200 and `/operator` returned 401 without auth.
+4. **Verify after overwrite.** A fresh `pg:backup` at `2027-01-01T11:28:05.031Z` (103,159 bytes, SHA-256 `9f4bd09b…`) matched snapshot counts and digests for `invoices`, `demo_runs` and `demo_ip_runs`; `kv` digest became `f3edddbb1ab8…` because the running background timer updated `bg_retry_status`. `demo_runs_id_seq` had `last_value=47`, `is_called=true`, matching `MAX(id)=47`. No `restore_check_%` or `overwrite_preflight_%` schemas remained. Temporary SSH key `passport402-overwrite-drill`, the SSH agent, and local backup/manifest files were removed.
+
 ## 4. Cutover procedure (used on 2027-01-01; keep for rollback and repeat)
 
 ### Preconditions
@@ -115,7 +132,7 @@ On 2027-01-01 the scheduled offsite backup path was tested on testnet: unit test
 3. **Migrate.** Point `DATABASE_URL` at the managed Postgres owner URL (private Railway network, or a temporary SSH tunnel with a temporary key). Run:
    `npm run migrate:sqlite-to-postgres -- --source <final-passport.db> --replace`
    The script runs in one transaction, verifies counts and hashes, resets the `demo_runs` sequence and checks app reads. Stop on any error; `web` stays stopped.
-4. **Switch the app.** Set `DATABASE_URL` on the `web` service to the least-privilege `passport_app` URL for the managed Postgres (create the role and grants in section 3c first; do not give `web` the `postgres` owner URL; never print the value). Leave `DATA_DIR` and `web-volume` in place for rollback. Restart/redeploy `web` once; `apps/web/lib/db.ts` caches the store choice per process.
+4. **Switch the app.** Run `npm run pg:setup-app-role` with the owner connection to create or refresh the least-privilege `passport_app` role, then set `DATABASE_URL` on the `web` service to the `passport_app` URL for the managed Postgres (do not give `web` the `postgres` owner URL; never print the value). Leave `DATA_DIR` and `web-volume` in place for rollback. Restart/redeploy `web` once; `apps/web/lib/db.ts` caches the store choice per process.
 5. **Verify.**
    - `GET https://passport402.up.railway.app/api/health` returns `ok: true`, `network: "testnet"`, `errors: []`, monitor and background retry enabled.
    - Read `/dashboard`, one existing receipt and `/operator`; compare counts with the migration summary (52 invoices, 45 demo runs, 17 IP-hash rows, 28 `kv` rows at the cutover snapshot; 51 at the 2026-12-31 test snapshot).
@@ -139,7 +156,7 @@ On 2027-01-01 the scheduled offsite backup path was tested on testnet: unit test
 
 - Cutover is done (2027-01-01) and the SQLite `web-volume` rollback was rehearsed live the same day with the old snapshot unchanged (section 3c). Post-cutover writes are still not in SQLite; rolling back loses them unless they are re-migrated or accepted.
 - The scheduled Postgres offsite backup workflow is added; manual run `53122235211` passed with snapshot `20270101T095609Z` and restore check, plus an independent temporary-schema restore with app read check. After the role change and rollback rehearsal, manual run `53128705827` passed with snapshot `20270101T105800Z` and restore check (section 3c); its scheduled 03:47 UTC run has not been observed yet. PITR is unavailable on the current plan.
-- No live overwrite restore into the production Postgres `public` schema has been tested; restore checks use temporary schemas and drop them.
+- Controlled live overwrite restore into the production Postgres `public` schema passed on 2027-01-01 from snapshot `20270101T105800Z` (section 3d). The new `pg:overwrite-restore` script is the repeatable path; it verifies the backup in a temporary schema first and requires `--replace`.
 - Logical backup does not include `db_locks` (leases are ephemeral). The migration does not alter existing tables or add schema migrations; the store's `POSTGRES_SCHEMA` creates missing tables and indexes only.
 - The migration inserts rows one at a time; this took about 27 s for 142 rows over an SSH tunnel. Batch inserts can be added if data grows, but the 142-row set is small.
 - ntfy keeps its own SQLite files and is covered by the existing volume backup workflow, not by the Postgres scripts.

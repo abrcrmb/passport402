@@ -28,6 +28,8 @@
     "pg:backup": "tsx scripts/pg-backup.ts",
     "pg:offsite-backup": "tsx scripts/pg-offsite-backup.ts",
     "pg:restore-check": "tsx scripts/pg-restore-check.ts",
+    "pg:overwrite-restore": "tsx scripts/pg-overwrite-restore.ts",
+    "pg:setup-app-role": "tsx scripts/setup-postgres-app-role.ts",
     "preflight": "tsx scripts/preflight.ts",
     "e2e": "tsx scripts/e2e.ts",
     "retry-lz": "tsx scripts/retry-lz.ts",
