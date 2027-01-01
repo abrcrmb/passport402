@@ -414,6 +414,12 @@ export function withPassport(handler: PassportHandler, options: WithPassportOpti
     const nowMs = now() * 1000;
     if (cached && nowMs - cached.atMs < PAID_READ_CACHE_MS) return cached.value;
     const value = await getChain().isPaid(invoiceId);
+    if (paidCache.size >= 1_000) {
+      for (const [key, entry] of paidCache) {
+        if (nowMs - entry.atMs >= PAID_READ_CACHE_MS) paidCache.delete(key);
+      }
+      if (paidCache.size >= 1_000) paidCache.clear();
+    }
     paidCache.set(invoiceId, { value, atMs: nowMs });
     return value;
   }

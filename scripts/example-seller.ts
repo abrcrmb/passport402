@@ -197,6 +197,14 @@ export function createExampleSeller(options: ExampleSellerOptions = {}) {
           sendJson(res, 404, { error: "Invoice not found" });
           return;
         }
+        let payload: unknown = null;
+        if (invoice.servedPayload !== null) {
+          try {
+            payload = JSON.parse(invoice.servedPayload) as unknown;
+          } catch {
+            payload = invoice.servedPayload;
+          }
+        }
         sendJson(res, 200, {
           invoiceId: invoice.id,
           status: invoice.status,
@@ -210,7 +218,7 @@ export function createExampleSeller(options: ExampleSellerOptions = {}) {
           baseTx: invoice.baseTx,
           lzGuid: invoice.lzGuid,
           stellarTx: invoice.stellarTx,
-          payload: invoice.servedPayload === null ? null : JSON.parse(invoice.servedPayload) as unknown,
+          payload,
         });
         return;
       }

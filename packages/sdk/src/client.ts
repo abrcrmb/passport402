@@ -153,13 +153,14 @@ export async function passportFetch<T = unknown>(
   const method = options.method ?? "GET";
   const progress = options.onProgress ?? (() => {});
 
-  async function doFetch(extraHeaders: Record<string, string> = {}): Promise<Response> {
+  async function doFetch(extraHeaders: Record<string, string> = {}, requestTimeoutMs = timeoutMs): Promise<Response> {
     const headers = new Headers(options.headers ?? {});
     for (const [key, value] of Object.entries(extraHeaders)) headers.set(key, value);
     return fetchImpl(url, {
       method,
       headers,
       ...(options.body !== undefined ? { body: options.body } : {}),
+      signal: AbortSignal.timeout(Math.max(1_000, Math.floor(requestTimeoutMs))),
     });
   }
 
@@ -338,7 +339,14 @@ export async function passportFetch<T = unknown>(
       );
     }
     await sleep(waitMs > 0 ? waitMs : 1);
-    response = await doFetch(proofHeaders);
+    const remainingMs = timeoutMs - (Date.now() - startedAt);
+    if (remainingMs <= 0) {
+      throw new PassportTimeoutError(
+        `Payment ${invoiceId} not settled after ${Math.round(timeoutMs / 1000)} s.`,
+        { receiptUrl, invoiceId, baseTx, links: buildLinks(baseTx, stellarTx, receiptUrl) },
+      );
+    }
+    response = await doFetch(proofHeaders, remainingMs);
   }
 
   const { body, text } = await readBody(response);
@@ -348,7 +356,9 @@ export async function passportFetch<T = unknown>(
 
   if (response.status === 200 && receiptUrl) {
     try {
-      const receiptResponse = await fetchImpl(receiptUrl);
+      const receiptResponse = await fetchImpl(receiptUrl, {
+        signal: AbortSignal.timeout(Math.min(timeoutMs, 10_000)),
+      });
       if (receiptResponse.ok) {
         const receipt = asRecord((await readBody(receiptResponse)).body);
         baseTx = stringField(receipt.baseTx) ?? baseTx;

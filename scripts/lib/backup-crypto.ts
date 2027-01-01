@@ -15,12 +15,10 @@ interface EncryptedBackupEnvelope {
 export function backupKeyFromSecret(secret: string): Buffer {
   const text = secret.trim();
   if (!text) throw new Error("BACKUP_ENCRYPTION_KEY is empty.");
-  let key: Buffer;
-  try {
-    key = Buffer.from(text, "base64url");
-  } catch {
+  if (!/^[A-Za-z0-9_-]{43}$/.test(text)) {
     throw new Error("BACKUP_ENCRYPTION_KEY must be a base64url 32-byte key.");
   }
+  const key = Buffer.from(text, "base64url");
   if (key.length !== 32) throw new Error("BACKUP_ENCRYPTION_KEY must be a base64url 32-byte key.");
   return key;
 }

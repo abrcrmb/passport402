@@ -11,8 +11,13 @@
  *   BACKUP_REPO=... BACKUP_REPO_TOKEN=... ALERT_WEBHOOK_URL=... \
  *     npx tsx scripts/chain-db-audit.ts [--sample N] [--dry-run] [--test]
  */
+import { createHash } from "node:crypto";
 import { readFileSync } from "node:fs";
-import { validatePgBackup, type PgBackupFile } from "./lib/app-data.ts";
+import {
+  validatePgBackup,
+  validatePgOffsiteManifest,
+  type PgBackupFile,
+} from "./lib/app-data.ts";
 import { decryptBackupBytes } from "./lib/backup-crypto.ts";
 // @ts-expect-error plain .mjs helpers have no type declarations
 import * as backupStore from "./lib/backup-store.mjs";
@@ -67,6 +72,31 @@ function normalizeTx(value: unknown): string | null {
   if (typeof value !== "string") return null;
   const text = value.trim();
   return text || null;
+}
+
+export function validateAuditSnapshot(input: {
+  snapshotId: string;
+  manifest: unknown;
+  backup: PgBackupFile;
+  backupBytes: Buffer;
+}): string[] {
+  const { snapshotId, manifest, backup, backupBytes } = input;
+  const errors = [...validatePgOffsiteManifest(manifest, backup), ...validatePgBackup(backup)];
+  const info =
+    manifest && typeof manifest === "object"
+      ? (manifest as { snapshotId?: unknown; backup?: { bytes?: unknown; sha256?: unknown } })
+      : {};
+  if (info.snapshotId !== snapshotId) errors.push("Manifest snapshotId does not match the snapshot.");
+  if (info.backup && typeof info.backup === "object") {
+    if (info.backup.bytes !== backupBytes.length) {
+      errors.push(`Backup size ${backupBytes.length} does not match manifest ${String(info.backup.bytes)}.`);
+    }
+    const digest = createHash("sha256").update(backupBytes).digest("hex");
+    if (info.backup.sha256 !== digest) {
+      errors.push(`Backup SHA-256 ${digest.slice(0, 12)} does not match manifest ${String(info.backup.sha256).slice(0, 12)}.`);
+    }
+  }
+  return errors;
 }
 
 export async function auditSnapshotInvoices(
@@ -304,7 +334,7 @@ async function main() {
     } catch {
       throw new Error(`Snapshot ${snapshotId} backup is not valid JSON.`);
     }
-    const errors = validatePgBackup(backup);
+    const errors = validateAuditSnapshot({ snapshotId, manifest, backup, backupBytes });
     if (errors.length > 0) throw new Error(`Snapshot backup is invalid: ${errors.join(" ")}`);
     const deployment = JSON.parse(
       readFileSync(new URL("../deployments/testnet.json", import.meta.url), "utf8"),

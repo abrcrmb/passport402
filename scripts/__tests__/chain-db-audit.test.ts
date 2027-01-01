@@ -1,5 +1,7 @@
+import { createHash } from "node:crypto";
 import { describe, expect, it, vi } from "vitest";
-import { auditSnapshotInvoices, buildAuditAlertPayload } from "../chain-db-audit.ts";
+import { auditSnapshotInvoices, buildAuditAlertPayload, validateAuditSnapshot } from "../chain-db-audit.ts";
+import { buildPgBackup, buildPgOffsiteManifest } from "../lib/app-data.ts";
 
 const ROUTER = "0x0fd2d7e0c0e6c0d2e2a4a3e1a0b1c2d3e4f5a6b7".replace("a6b7", "a6b7");
 const BASE_TX = "0x" + "aa".repeat(32);
@@ -74,6 +76,29 @@ describe("chain-to-DB receipt audit", () => {
       { fetchImpl: fetchMock(), rpcUrl: "https://rpc.test", horizonUrl: "https://horizon.test", router: ROUTER },
     );
     expect(none.issues.map((issue) => issue.code)).toEqual(["missing_payment_tx"]);
+  });
+
+  it("rejects a tampered backup before reading invoices", () => {
+    const snapshotId = "20270101T121225Z";
+    const backup = buildPgBackup(
+      { invoices: [], demo_runs: [], demo_ip_runs: [], kv: [] },
+      new Date("2027-01-01T12:12:25.000Z"),
+    );
+    const backupBytes = Buffer.from(JSON.stringify(backup), "utf8");
+    const manifest = buildPgOffsiteManifest({
+      snapshotId,
+      backup,
+      bytes: backupBytes.length,
+      sha256: createHash("sha256").update(backupBytes).digest("hex"),
+    });
+    expect(validateAuditSnapshot({ snapshotId, manifest, backup, backupBytes })).toEqual([]);
+    const errors = validateAuditSnapshot({
+      snapshotId,
+      manifest,
+      backup,
+      backupBytes: Buffer.from("tampered", "utf8"),
+    });
+    expect(errors.join(" ")).toContain("SHA-256");
   });
 
   it("reports RPC and Horizon failures and respects the sample limit", async () => {

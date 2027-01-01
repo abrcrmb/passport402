@@ -3,7 +3,7 @@ import { notFound } from "next/navigation";
 import RetryDeliveryButton from "@/components/RetryDeliveryButton";
 import { SiteFooter, SiteHeader } from "@/components/SiteHeader";
 import { getInvoiceDb } from "@/lib/db";
-import { isoTime, shortHex } from "@/lib/format";
+import { formatUnits, isoTime, shortHex } from "@/lib/format";
 import { links } from "@/lib/links";
 import { buildReceipt, prepareReceipt, type PaymentPath } from "@/lib/receipt";
 
@@ -44,7 +44,7 @@ export default async function ReceiptPage({ params }: { params: Promise<{ invoic
   if (!invoice) notFound();
 
   const receipt = buildReceipt(await prepareReceipt(invoice));
-  const amount = `${(Number(receipt.amount6) / 1_000_000).toFixed(2)} USDC`;
+  const amount = `${formatUnits(BigInt(receipt.amount6), 6, 2)} USDC`;
 
   return (
     <>

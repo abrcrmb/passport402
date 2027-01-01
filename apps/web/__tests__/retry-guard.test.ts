@@ -1,12 +1,20 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { Keypair } from "@stellar/stellar-sdk";
 
-const state = vi.hoisted(() => ({ kv: new Map<string, string>() }));
+const state = vi.hoisted(() => ({
+  kv: new Map<string, string>(),
+  failGet: false,
+  failSet: false,
+}));
 
 vi.mock("../lib/db", () => ({
   getInvoiceDb: () => ({
-    kvGet: async (key: string) => state.kv.get(key),
+    kvGet: async (key: string) => {
+      if (state.failGet) throw new Error("database unavailable");
+      return state.kv.get(key);
+    },
     kvSet: async (key: string, value: string) => {
+      if (state.failSet) throw new Error("database unavailable");
       state.kv.set(key, value);
     },
   }),
@@ -36,6 +44,8 @@ function seedBudget(attempts: number, spentStroops: bigint, day = DAY_ISO): void
 describe("retry spend guard", () => {
   beforeEach(() => {
     state.kv.clear();
+    state.failGet = false;
+    state.failSet = false;
     fetchMock.mockClear();
     vi.stubGlobal("fetch", fetchMock);
     vi.stubEnv("STELLAR_RETRY_SECRET", "");
@@ -240,6 +250,51 @@ describe("retry spend guard", () => {
       remainingSpendStroops: 3n * XLM,
       maxNextFeeStroops: 2n * XLM,
     });
+  });
+
+  it("fails closed when budget state cannot be read or written", async () => {
+    state.failGet = true;
+    const snapshot = await getRetryBudgetSnapshot({
+      executorAddress: EXECUTOR,
+      balanceStroops: 25n * XLM,
+      now: DAY,
+    });
+    expect(snapshot).toMatchObject({
+      ok: false,
+      reason: "state_unavailable",
+      maxNextFeeStroops: 0n,
+    });
+    expect(snapshot.message).toContain("could not be read");
+    expect(await reserveRetryBudget({ feeStroops: 100n, now: DAY })).toMatchObject({
+      ok: false,
+      reason: "state_unavailable",
+    });
+
+    state.failGet = false;
+    state.failSet = true;
+    expect(await reserveRetryBudget({ feeStroops: 100n, now: DAY })).toMatchObject({
+      ok: false,
+      reason: "state_unavailable",
+    });
+  });
+
+  it("fails closed when stored budget state is corrupt", async () => {
+    state.kv.set(RETRY_BUDGET_KEY, "{broken");
+    const snapshot = await getRetryBudgetSnapshot({
+      executorAddress: EXECUTOR,
+      balanceStroops: 25n * XLM,
+      now: DAY,
+    });
+    expect(snapshot).toMatchObject({ ok: false, reason: "state_unavailable" });
+    expect(snapshot.message).toContain("not valid JSON");
+
+    state.kv.set(RETRY_BUDGET_KEY, JSON.stringify({ day: DAY_ISO, attempts: -1, spentStroops: "0" }));
+    const invalidShape = await getRetryBudgetSnapshot({
+      executorAddress: EXECUTOR,
+      balanceStroops: 25n * XLM,
+      now: DAY,
+    });
+    expect(invalidShape).toMatchObject({ ok: false, reason: "state_unavailable" });
   });
 
   it("uses the configured executor address without reading env", async () => {

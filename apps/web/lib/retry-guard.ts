@@ -27,6 +27,7 @@ export type RetryBudgetReason =
   | "not_configured"
   | "invalid_key"
   | "balance_unavailable"
+  | "state_unavailable"
   | "low_balance"
   | "daily_attempts"
   | "daily_spend";
@@ -105,20 +106,26 @@ async function readBudgetState(nowSeconds: number): Promise<RetryBudgetState> {
   try {
     raw = await db.kvGet(RETRY_BUDGET_KEY);
   } catch {
-    return fresh;
+    throw new Error("Retry budget state could not be read; not sending.");
   }
   if (!raw) return fresh;
+  let value: { day?: unknown; attempts?: unknown; spentStroops?: unknown };
   try {
-    const value = JSON.parse(raw) as { day?: unknown; attempts?: unknown; spentStroops?: unknown };
-    if (value.day !== day) return fresh;
-    const attempts = Number(value.attempts);
-    if (!Number.isInteger(attempts) || attempts < 0) return fresh;
-    const spentText = typeof value.spentStroops === "string" ? value.spentStroops : "0";
-    if (!/^\d+$/.test(spentText)) return fresh;
-    return { day, attempts, spentStroops: BigInt(spentText) };
+    const parsed = JSON.parse(raw) as unknown;
+    if (!parsed || typeof parsed !== "object" || Array.isArray(parsed)) {
+      throw new Error("not an object");
+    }
+    value = parsed as { day?: unknown; attempts?: unknown; spentStroops?: unknown };
   } catch {
-    return fresh;
+    throw new Error("Retry budget state is not valid JSON; not sending.");
   }
+  if (value.day !== day) return fresh;
+  const attempts = Number(value.attempts);
+  const spentText = typeof value.spentStroops === "string" ? value.spentStroops : "0";
+  if (!Number.isInteger(attempts) || attempts < 0 || !/^\d+$/.test(spentText)) {
+    throw new Error("Retry budget state has an invalid shape; not sending.");
+  }
+  return { day, attempts, spentStroops: BigInt(spentText) };
 }
 
 async function writeBudgetState(state: RetryBudgetState): Promise<void> {
@@ -134,7 +141,7 @@ async function writeBudgetState(state: RetryBudgetState): Promise<void> {
       }),
     );
   } catch {
-    // Budget write failure must not break a retry.
+    throw new Error("Retry budget state could not be written; not sending.");
   }
 }
 
@@ -145,7 +152,14 @@ export async function getRetryBudgetSnapshot(
   const now = options.now ?? Math.floor(Date.now() / 1000);
   const config = getRetryGuardConfig();
   const day = utcDay(now);
-  const state = await readBudgetState(now);
+  let state: RetryBudgetState;
+  let stateError: string | null = null;
+  try {
+    state = await readBudgetState(now);
+  } catch (error) {
+    stateError = error instanceof Error ? error.message : String(error);
+    state = { day, attempts: 0, spentStroops: 0n };
+  }
   const remainingSpendStroops =
     state.spentStroops >= config.dailySpendStroops ? 0n : config.dailySpendStroops - state.spentStroops;
 
@@ -187,6 +201,9 @@ export async function getRetryBudgetSnapshot(
       (invalidKey
         ? "STELLAR_RETRY_SECRET is not a valid Stellar secret key."
         : "Server retry is not configured. Set STELLAR_RETRY_KMS_KEY_ID or STELLAR_RETRY_SECRET.");
+  } else if (stateError) {
+    reason = "state_unavailable";
+    message = stateError;
   } else if (error || !balanceRead) {
     reason = "balance_unavailable";
     message = `Retry executor balance could not be read; not sending. ${error ?? ""}`.trim();
@@ -237,7 +254,16 @@ export async function reserveRetryBudget(input: {
 }): Promise<{ ok: true } | { ok: false; reason: RetryBudgetReason; message: string }> {
   const now = input.now ?? Math.floor(Date.now() / 1000);
   const config = getRetryGuardConfig();
-  const state = await readBudgetState(now);
+  let state: RetryBudgetState;
+  try {
+    state = await readBudgetState(now);
+  } catch (error) {
+    return {
+      ok: false,
+      reason: "state_unavailable",
+      message: error instanceof Error ? error.message : "Retry budget state could not be read; not sending.",
+    };
+  }
   if (state.attempts >= config.dailyMaxAttempts) {
     return {
       ok: false,
@@ -252,10 +278,18 @@ export async function reserveRetryBudget(input: {
       message: `Daily retry spend limit (${formatXlm(config.dailySpendStroops)} XLM) would be exceeded. Try again after 00:00 UTC.`,
     };
   }
-  await writeBudgetState({
-    day: utcDay(now),
-    attempts: state.attempts + 1,
-    spentStroops: state.spentStroops + input.feeStroops,
-  });
+  try {
+    await writeBudgetState({
+      day: utcDay(now),
+      attempts: state.attempts + 1,
+      spentStroops: state.spentStroops + input.feeStroops,
+    });
+  } catch (error) {
+    return {
+      ok: false,
+      reason: "state_unavailable",
+      message: error instanceof Error ? error.message : "Retry budget state could not be written; not sending.",
+    };
+  }
   return { ok: true };
 }

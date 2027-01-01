@@ -27,6 +27,29 @@ import { maintenanceGuard } from "@/lib/maintenance";
 export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
 export const maxDuration = 180;
+const MAX_DEMO_BODY_BYTES = 4_096;
+
+/** Read at most maxBytes from the request body; return null when it is larger. */
+async function readLimitedBody(request: Request, maxBytes: number): Promise<string | null> {
+  const declared = Number(request.headers.get("content-length") ?? "0");
+  if (Number.isFinite(declared) && declared > maxBytes) return null;
+  const reader = request.body?.getReader();
+  if (!reader) return "";
+  const decoder = new TextDecoder();
+  let bytes = 0;
+  let text = "";
+  for (;;) {
+    const { done, value } = await reader.read();
+    if (done) break;
+    bytes += value.byteLength;
+    if (bytes > maxBytes) {
+      await reader.cancel().catch(() => undefined);
+      return null;
+    }
+    text += decoder.decode(value, { stream: true });
+  }
+  return text + decoder.decode();
+}
 
 function blocked(result: Exclude<Awaited<ReturnType<typeof evaluateDemoGate>>, { ok: true }>): Response {
   const headers: Record<string, string> = { "cache-control": "no-store" };
@@ -56,7 +79,13 @@ export async function POST(request: Request): Promise<Response> {
   }
 
   let resource: DemoResource = "asset-report";
-  const rawBody = await request.text();
+  const rawBody = await readLimitedBody(request, MAX_DEMO_BODY_BYTES);
+  if (rawBody === null) {
+    return Response.json(
+      { ok: false, error: `Request body must be at most ${MAX_DEMO_BODY_BYTES} bytes.` },
+      { status: 413, headers: { "cache-control": "no-store" } },
+    );
+  }
   if (rawBody.trim().length > 0) {
     let body: unknown;
     try {

@@ -82,7 +82,10 @@ export default function BrowserWalletPay({
 
       const path = RESOURCE_PATHS[resource];
       setMessage("Reading the 402 challenge...");
-      const challengeResponse = await fetch(path, { cache: "no-store" });
+      const challengeResponse = await fetch(path, {
+        cache: "no-store",
+        signal: AbortSignal.timeout(30_000),
+      });
       if (challengeResponse.status !== 402) {
         const text = await challengeResponse.text().catch(() => "");
         throw new Error(`Expected a 402 challenge, got HTTP ${challengeResponse.status}${text ? `: ${text.slice(0, 180)}` : ""}.`);
@@ -158,9 +161,15 @@ export default function BrowserWalletPay({
       const deadline = Date.now() + 150_000;
       let response: Response | null = null;
       for (;;) {
+        if (Date.now() > deadline) {
+          throw new Error(
+            `Payment is still pending. Do not pay again. Open /receipt/${challenge.invoiceId} and retry delivery.`,
+          );
+        }
         response = await fetch(path, {
           headers: { "PAYMENT-SIGNATURE": proof },
           cache: "no-store",
+          signal: AbortSignal.timeout(30_000),
         });
         if (response.status === 200 || response.status !== 202) break;
         if (Date.now() > deadline) {

@@ -382,6 +382,15 @@ describe("POST /api/demo/run timeout auto-retry", () => {
     });
   });
 
+  it("rejects an oversized request body without starting a run", async () => {
+    const response = await POST(demoRequest({ resource: "latest-ledger", padding: "x".repeat(5_000) }));
+    expect(response.status).toBe(413);
+    expect(response.headers.get("cache-control")).toBe("no-store");
+    expect(await response.json()).toMatchObject({ ok: false, error: expect.stringContaining("at most") });
+    expect(runDemoCall).not.toHaveBeenCalled();
+    expect(demoState.lockAcquires).toBe(0);
+  });
+
   it("rejects an unknown endpoint without starting a run", async () => {
     const response = await POST(demoRequest({ resource: "other" }));
     expect(response.status).toBe(400);
