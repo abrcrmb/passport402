@@ -12,8 +12,10 @@
  * database URL or rows.
  *
  * Required env: DATABASE_URL, BACKUP_REPO, BACKUP_REPO_TOKEN.
- * Optional env: BACKUP_BRANCH (main), BACKUP_KEEP (14), BACKUP_SNAPSHOT_ID,
- * PG_RESTORE_CHECK (1 to run the restore check).
+ * Optional env: BACKUP_BRANCH (main), BACKUP_KEEP (28), BACKUP_SNAPSHOT_ID,
+ * PG_RESTORE_CHECK (1 to run the restore check), BACKUP_ENCRYPTION_KEY
+ * (base64url 32-byte key for AES-256-GCM backup encryption),
+ * BACKUP_SECONDARY_REPO + BACKUP_SECONDARY_REPO_TOKEN (second private repo copy).
  *
  * Usage:
  *   npm run pg:offsite-backup -- [--restore-check] [--snapshot-id YYYYMMDDTHHMMSSZ]
@@ -29,6 +31,7 @@ import {
   validatePgOffsiteManifest,
   type PgBackupFile,
 } from "./lib/app-data.ts";
+import { decryptBackupBytes, encryptBackupBytes } from "./lib/backup-crypto.ts";
 // @ts-expect-error plain .mjs helpers have no type declarations
 import * as backupStore from "./lib/backup-store.mjs";
 
@@ -113,6 +116,7 @@ async function verifyCommittedSnapshot({
   manifestData,
   backupData,
   backup,
+  encryptionKey,
 }: {
   repo: string;
   token: string;
@@ -121,6 +125,7 @@ async function verifyCommittedSnapshot({
   manifestData: Buffer;
   backupData: Buffer;
   backup: PgBackupFile;
+  encryptionKey: string;
 }): Promise<void> {
   const head = await getBranchTree({ repo, token, branch });
   if (!head) throw new Error("Read-back failed: backup branch has no commits.");
@@ -137,12 +142,23 @@ async function verifyCommittedSnapshot({
   if (!readManifestData.equals(manifestData)) throw new Error("Read-back failed: manifest bytes do not match.");
   if (!readBackupData.equals(backupData)) throw new Error("Read-back failed: backup bytes do not match.");
   let readManifest: unknown;
-  let readBackup: PgBackupFile;
   try {
     readManifest = JSON.parse(readManifestData.toString("utf8"));
-    readBackup = JSON.parse(readBackupData.toString("utf8")) as PgBackupFile;
   } catch {
-    throw new Error("Read-back failed: committed files are not valid JSON.");
+    throw new Error("Read-back failed: committed manifest is not valid JSON.");
+  }
+  let plainBackupData = readBackupData;
+  if (readManifest && typeof readManifest === "object" && (readManifest as { encrypted?: unknown }).encrypted === true) {
+    if (!encryptionKey) {
+      throw new Error("Read-back failed: snapshot is encrypted but BACKUP_ENCRYPTION_KEY is not set.");
+    }
+    plainBackupData = decryptBackupBytes(readBackupData, encryptionKey);
+  }
+  let readBackup: PgBackupFile;
+  try {
+    readBackup = JSON.parse(plainBackupData.toString("utf8")) as PgBackupFile;
+  } catch {
+    throw new Error("Read-back failed: committed backup is not valid JSON.");
   }
   const errors = [
     ...validatePgOffsiteManifest(readManifest, readBackup),
@@ -164,6 +180,12 @@ async function main() {
   const keep = Number(env.BACKUP_KEEP ?? 28);
   if (!Number.isInteger(keep) || keep < 1) throw new Error("BACKUP_KEEP must be a positive integer.");
   const branch = env.BACKUP_BRANCH || "main";
+  const encryptionKey = (env.BACKUP_ENCRYPTION_KEY ?? "").trim();
+  const secondaryRepo = (env.BACKUP_SECONDARY_REPO ?? "").trim();
+  const secondaryToken = (env.BACKUP_SECONDARY_REPO_TOKEN ?? "").trim();
+  if (Boolean(secondaryRepo) !== Boolean(secondaryToken)) {
+    throw new Error("Set both BACKUP_SECONDARY_REPO and BACKUP_SECONDARY_REPO_TOKEN, or neither.");
+  }
 
   const workdir = mkdtempSync(join(tmpdir(), "passport402-pg-offsite-"));
   const backupPath = join(workdir, "backup.json");
@@ -185,25 +207,29 @@ async function main() {
       args.snapshotId ?? env.BACKUP_SNAPSHOT_ID ?? snapshotIdForDate(new Date(backup.createdAt));
     if (!isSnapshotId(snapshotId)) throw new Error("Snapshot ID must use YYYYMMDDTHHMMSSZ.");
 
+    const encrypted = encryptionKey.length > 0;
+    const storedBackupData = encrypted ? encryptBackupBytes(backupData, encryptionKey) : backupData;
     const manifest = buildPgOffsiteManifest({
       snapshotId,
       backup,
-      bytes: backupData.length,
-      sha256: sha256Buffer(backupData),
+      bytes: storedBackupData.length,
+      sha256: sha256Buffer(storedBackupData),
+      encrypted,
     });
     const manifestErrors = validatePgOffsiteManifest(manifest, backup);
     if (manifestErrors.length > 0) throw new Error(`Built manifest is invalid: ${manifestErrors.join(" ")}`);
     const manifestData = Buffer.from(`${JSON.stringify(manifest, null, 2)}\n`, "utf8");
+    const files = [
+      { path: "backup.json", data: storedBackupData },
+      { path: "manifest.json", data: manifestData },
+    ];
 
     const result = await commitSnapshotToGitHub({
       repo: String(env.BACKUP_REPO),
       token: String(env.BACKUP_REPO_TOKEN),
       branch,
       snapshotId,
-      files: [
-        { path: "backup.json", data: backupData },
-        { path: "manifest.json", data: manifestData },
-      ],
+      files,
       keep,
       prefix: "pg-snapshots",
       message: `backup: pg snapshot ${snapshotId} (testnet app tables)`,
@@ -215,9 +241,34 @@ async function main() {
       branch,
       snapshotId,
       manifestData,
-      backupData,
+      backupData: storedBackupData,
       backup,
+      encryptionKey,
     });
+
+    let secondaryCommit: CommitResult | null = null;
+    if (secondaryRepo) {
+      secondaryCommit = await commitSnapshotToGitHub({
+        repo: secondaryRepo,
+        token: secondaryToken,
+        branch,
+        snapshotId,
+        files,
+        keep,
+        prefix: "pg-snapshots",
+        message: `backup: pg snapshot ${snapshotId} (testnet app tables, secondary copy)`,
+      });
+      await verifyCommittedSnapshot({
+        repo: secondaryRepo,
+        token: secondaryToken,
+        branch,
+        snapshotId,
+        manifestData,
+        backupData: storedBackupData,
+        backup,
+        encryptionKey,
+      });
+    }
 
     let restoreChecked = false;
     if (args.restoreCheck || env.PG_RESTORE_CHECK === "1") {
@@ -228,8 +279,9 @@ async function main() {
     const counts = Object.fromEntries(APP_TABLES.map((table) => [table, backup.tables[table].rowCount]));
     console.log(
       `[pg-offsite-backup] OK snapshot=${snapshotId} commit=${result.commitSha.slice(0, 12)}` +
-        ` bytes=${backupData.length} sha256=${manifest.backup.sha256.slice(0, 12)}` +
+        ` bytes=${storedBackupData.length} sha256=${manifest.backup.sha256.slice(0, 12)}` +
         ` readBack=ok restoreCheck=${restoreChecked ? "ok" : "skipped"}` +
+        ` encrypted=${encrypted ? "ok" : "off"} secondary=${secondaryCommit ? "ok" : "off"}` +
         (result.pruned.length ? ` pruned=${result.pruned.join(",")}` : "") +
         ` tables=${JSON.stringify(counts)}`,
     );

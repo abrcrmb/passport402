@@ -1,0 +1,36 @@
+# Testnet only: compare served invoices in the latest backup with chain data.
+name: Chain DB audit
+
+on:
+  schedule:
+    - cron: "13 6 * * *"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: chain-db-audit
+  cancel-in-progress: false
+
+jobs:
+  audit:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+      - name: Install dependencies
+        run: npm ci
+      - name: Audit latest served invoices against Arbitrum and Stellar
+        env:
+          BACKUP_REPO: ${{ vars.BACKUP_REPO || 'abrcrmb/passport402-backups' }}
+          BACKUP_BRANCH: ${{ vars.BACKUP_BRANCH || 'main' }}
+          BACKUP_REPO_TOKEN: ${{ secrets.BACKUP_REPO_TOKEN }}
+          BACKUP_ENCRYPTION_KEY: ${{ secrets.BACKUP_ENCRYPTION_KEY }}
+          ALERT_WEBHOOK_URL: ${{ secrets.ALERT_WEBHOOK_URL }}
+          ALERT_WEBHOOK_AUTH: ${{ secrets.ALERT_WEBHOOK_AUTH }}
+          AUDIT_SAMPLE_SIZE: ${{ vars.AUDIT_SAMPLE_SIZE || '25' }}
+        run: npx tsx scripts/chain-db-audit.ts

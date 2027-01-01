@@ -67,6 +67,18 @@ describe("Postgres offsite backup manifest", () => {
       },
     };
     expect(validatePgOffsiteManifest(badCount, backup).join(" ")).toContain("rowCount");
+    const encrypted = buildPgOffsiteManifest({
+      snapshotId: "20261231T120000Z",
+      backup,
+      bytes: 1234,
+      sha256: "d".repeat(64),
+      encrypted: true,
+    });
+    expect(encrypted.encrypted).toBe(true);
+    expect(validatePgOffsiteManifest(encrypted, backup)).toEqual([]);
+    expect(validatePgOffsiteManifest({ ...encrypted, encrypted: false }, backup).join(" ")).toContain(
+      "encrypted",
+    );
   });
 
   it("lists Postgres snapshot IDs without mixing them with volume snapshots", () => {

@@ -14,6 +14,7 @@
     "./evm": "./src/evm.ts",
     "./stellar": "./src/stellar.ts",
     "./seller": "./src/seller.ts",
+    "./seller-webhook": "./src/seller-webhook.ts",
     "./client": "./src/client.ts",
     "./kms": "./src/kms.ts",
     "./db": "./src/db.ts",

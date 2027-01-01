@@ -10,6 +10,8 @@ on:
       - Postgres backup
       - Backup freshness
       - Live payment check
+      - Chain DB audit
+      - Payload retention
       - Judge readiness
     types:
       - completed

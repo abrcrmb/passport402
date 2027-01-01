@@ -30,6 +30,7 @@
     "pg:restore-check": "tsx scripts/pg-restore-check.ts",
     "pg:overwrite-restore": "tsx scripts/pg-overwrite-restore.ts",
     "pg:setup-app-role": "tsx scripts/setup-postgres-app-role.ts",
+    "pg:prune-payloads": "tsx scripts/prune-payloads.ts",
     "preflight": "tsx scripts/preflight.ts",
     "e2e": "tsx scripts/e2e.ts",
     "retry-lz": "tsx scripts/retry-lz.ts",

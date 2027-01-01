@@ -16,6 +16,7 @@ import {
   validatePgOffsiteManifest,
   type PgBackupFile,
 } from "./lib/app-data.ts";
+import { decryptBackupBytes } from "./lib/backup-crypto.ts";
 // @ts-expect-error plain .mjs helpers have no type declarations
 import * as backupStore from "./lib/backup-store.mjs";
 // @ts-expect-error plain .mjs helpers have no type declarations
@@ -242,12 +243,24 @@ async function main() {
       fetchGitHubBlob({ repo, token, sha: backupSha }),
     ]);
     let manifest: unknown;
-    let backup: PgBackupFile;
     try {
       manifest = JSON.parse(manifestBytes.toString("utf8"));
-      backup = JSON.parse(backupBytes.toString("utf8")) as PgBackupFile;
     } catch {
-      throw new Error(`Snapshot ${snapshotId} files are not valid JSON.`);
+      throw new Error(`Snapshot ${snapshotId} manifest is not valid JSON.`);
+    }
+    let plainBackupBytes = backupBytes;
+    if (manifest && typeof manifest === "object" && (manifest as { encrypted?: unknown }).encrypted === true) {
+      const encryptionKey = (env.BACKUP_ENCRYPTION_KEY ?? "").trim();
+      if (!encryptionKey) {
+        throw new Error(`Snapshot ${snapshotId} is encrypted; BACKUP_ENCRYPTION_KEY is required.`);
+      }
+      plainBackupBytes = decryptBackupBytes(backupBytes, encryptionKey);
+    }
+    let backup: PgBackupFile;
+    try {
+      backup = JSON.parse(plainBackupBytes.toString("utf8")) as PgBackupFile;
+    } catch {
+      throw new Error(`Snapshot ${snapshotId} backup is not valid JSON.`);
     }
     result = evaluateBackupFreshness({
       snapshotId,

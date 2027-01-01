@@ -24,6 +24,7 @@ import {
   validatePgBackup,
   type PgBackupFile,
 } from "./lib/app-data.ts";
+import { decryptBackupBytes, isEncryptedBackupBytes } from "./lib/backup-crypto.ts";
 
 function parseArgs(argv: string[]): { help: boolean; backup?: string; replace: boolean } {
   const result: { help: boolean; backup?: string; replace: boolean } = { help: false, replace: false };
@@ -207,8 +208,16 @@ async function main() {
 
   let backup: PgBackupFile;
   try {
-    backup = JSON.parse(readFileSync(args.backup, "utf8")) as PgBackupFile;
-  } catch {
+    let raw: Buffer = readFileSync(args.backup);
+    if (isEncryptedBackupBytes(raw)) {
+      const key = (process.env.BACKUP_ENCRYPTION_KEY ?? "").trim();
+      if (!key) throw new Error("Backup is encrypted; set BACKUP_ENCRYPTION_KEY to restore it.");
+      raw = decryptBackupBytes(raw, key);
+    }
+    backup = JSON.parse(raw.toString("utf8")) as PgBackupFile;
+  } catch (error) {
+    if (error instanceof Error && error.message.startsWith("Backup is encrypted")) throw error;
+    if (error instanceof Error && error.message.startsWith("Backup decryption failed")) throw error;
     throw new Error("Backup file is not valid JSON.");
   }
   const backupErrors = validatePgBackup(backup);

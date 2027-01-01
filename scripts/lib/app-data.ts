@@ -250,6 +250,7 @@ export interface PgOffsiteManifest {
   testnetOnly: true;
   source: "postgres";
   dbLocksMigrated: false;
+  encrypted?: true;
   backup: {
     path: "backup.json";
     bytes: number;
@@ -263,11 +264,13 @@ export function buildPgOffsiteManifest({
   backup,
   bytes,
   sha256,
+  encrypted = false,
 }: {
   snapshotId: string;
   backup: PgBackupFile;
   bytes: number;
   sha256: string;
+  encrypted?: boolean;
 }): PgOffsiteManifest {
   const tables = {} as Record<AppTable, { rowCount: number; sha256: string }>;
   for (const table of APP_TABLES) {
@@ -283,6 +286,7 @@ export function buildPgOffsiteManifest({
     testnetOnly: true,
     source: "postgres",
     dbLocksMigrated: false,
+    ...(encrypted ? { encrypted: true as const } : {}),
     backup: {
       path: "backup.json",
       bytes,
@@ -311,6 +315,9 @@ export function validatePgOffsiteManifest(manifest: unknown, backup?: PgBackupFi
   if (candidate.testnetOnly !== true) errors.push("Manifest testnetOnly is not true.");
   if (candidate.source !== "postgres") errors.push("Manifest source is not postgres.");
   if (candidate.dbLocksMigrated !== false) errors.push("Manifest must state dbLocksMigrated: false.");
+  if (candidate.encrypted !== undefined && candidate.encrypted !== true) {
+    errors.push("Manifest encrypted must be true when present.");
+  }
   const entry = candidate.backup;
   if (!entry || typeof entry !== "object") {
     errors.push("Manifest backup entry is missing.");

@@ -52,6 +52,9 @@ jobs:
           BACKUP_BRANCH: ${{ vars.BACKUP_BRANCH || 'main' }}
           BACKUP_KEEP: ${{ vars.BACKUP_KEEP || '28' }}
           BACKUP_REPO_TOKEN: ${{ secrets.BACKUP_REPO_TOKEN }}
+          BACKUP_ENCRYPTION_KEY: ${{ secrets.BACKUP_ENCRYPTION_KEY }}
+          BACKUP_SECONDARY_REPO: ${{ vars.BACKUP_SECONDARY_REPO }}
+          BACKUP_SECONDARY_REPO_TOKEN: ${{ secrets.BACKUP_SECONDARY_REPO_TOKEN }}
         run: node scripts/run-with-pg-tunnel.mjs -- npm run pg:offsite-backup -- --restore-check
       - name: Clean up SSH key
         if: always()

@@ -36,6 +36,7 @@ jobs:
           BACKUP_BRANCH: ${{ vars.BACKUP_BRANCH || 'main' }}
           BACKUP_MAX_AGE_HOURS: ${{ vars.BACKUP_MAX_AGE_HOURS || '14' }}
           BACKUP_REPO_TOKEN: ${{ secrets.BACKUP_REPO_TOKEN }}
+          BACKUP_ENCRYPTION_KEY: ${{ secrets.BACKUP_ENCRYPTION_KEY }}
           ALERT_WEBHOOK_URL: ${{ secrets.ALERT_WEBHOOK_URL }}
           ALERT_WEBHOOK_AUTH: ${{ secrets.ALERT_WEBHOOK_AUTH }}
         run: |

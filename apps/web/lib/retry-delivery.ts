@@ -20,6 +20,7 @@ import {
 import { PAYMENT_SIGNATURE_HEADER, createProof, encodeProof } from "@passport402/sdk/challenge";
 import { decodeMessage, type DecodedMessage } from "@passport402/sdk/codec";
 import { createStellarReaderFromDeployment, type StellarReader } from "@passport402/sdk/stellar";
+import { emitSellerWebhookFromEnv } from "@passport402/sdk/seller-webhook";
 import { deployment } from "./deployment";
 import { getInvoiceDb } from "./db";
 import { links } from "./links";
@@ -587,14 +588,36 @@ export interface RetryInvoiceInput {
 export async function retryInvoiceDelivery(input: RetryInvoiceInput): Promise<RetryDeliveryResult> {
   const result = await retryInvoiceDeliveryCore(input);
   if (result.reason !== "not_found") {
+    const source = input.source ?? "server";
     await recordRetryNote(result.invoiceId ?? input.invoiceId, {
       at: Math.floor(Date.now() / 1000),
-      source: input.source ?? "server",
+      source,
       reason: result.reason,
       message: result.message,
       delivered: result.delivered,
       served: result.served,
     });
+    const invoiceId = (result.invoiceId ?? input.invoiceId).toLowerCase();
+    const invoice = await getInvoiceDb().getInvoice(invoiceId).catch(() => undefined);
+    if (invoice) {
+      emitSellerWebhookFromEnv({
+        event: "invoice.retried",
+        invoice: {
+          ...invoice,
+          ...(result.baseTx ? { baseTx: result.baseTx } : {}),
+          ...(result.stellarTx !== undefined ? { stellarTx: result.stellarTx } : {}),
+          ...(result.lzGuid !== undefined ? { lzGuid: result.lzGuid } : {}),
+          ...(result.served ? { status: "served" } : {}),
+        },
+        retry: {
+          source,
+          reason: result.reason,
+          message: result.message,
+          delivered: result.delivered,
+          served: result.served,
+        },
+      });
+    }
   }
   return result;
 }

@@ -77,6 +77,10 @@ export async function GET(request: Request): Promise<Response> {
 
 All three cost 0.25 test USDC and use `withPassport`. The route files are in `apps/web/app/api/premium/`.
 
+## Signed seller webhook events
+
+Set `SELLER_WEBHOOK_URL` and `SELLER_WEBHOOK_SECRET` on the seller server to receive JSON events for `invoice.paid`, `invoice.served`, `invoice.failed` and `invoice.retried`. The middleware sends public invoice fields only (never the served payload). Each request includes `x-passport-event`, `x-passport-event-id` and `x-passport-signature`. The signature is `sha256=` followed by the HMAC-SHA256 hex of the raw request body using `SELLER_WEBHOOK_SECRET`. Verify it before you trust the event. Delivery is best effort; the seller still works when the webhook is unset or unreachable.
+
 ## Standalone example seller (different API)
 
 [`scripts/example-seller.ts`](../scripts/example-seller.ts) (`npm run example-seller`) shows `withPassport` in a plain Node HTTP server outside the Next.js app. It serves `GET /api/paid/fee-stats` for 0.25 test USDC and returns live Stellar testnet fee stats from Horizon `/fee_stats`. It also has a small `/api/passport/receipt/<invoiceId>` route.

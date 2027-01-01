@@ -32,12 +32,20 @@ import {
 import type {
   Deployment,
   Hex,
+  Invoice,
   InvoicePatch,
   InvoiceStore,
   PassportChainReader,
   PassportHandlerContext,
   PassportHandlerResult,
 } from "./types.ts";
+import {
+  buildSellerWebhookEvent,
+  deliverSellerWebhook,
+  sellerWebhookConfig,
+  type SellerWebhookConfig,
+  type SellerWebhookEventName,
+} from "./seller-webhook.ts";
 
 export type PassportHandler = (
   request: Request,
@@ -78,6 +86,8 @@ export interface WithPassportOptions {
   x402FacilitatorPool?: X402FacilitatorPool;
   /** Injected fetch for x402 facilitator calls (tests). Default: globalThis.fetch. */
   fetchImpl?: typeof fetch;
+  /** Optional signed seller webhook. Default: SELLER_WEBHOOK_URL and SELLER_WEBHOOK_SECRET from env. */
+  webhook?: SellerWebhookConfig & { fetchImpl?: typeof fetch };
 }
 
 const SERVED_CACHE_SECONDS = 15 * 60;
@@ -123,6 +133,22 @@ export function withPassport(handler: PassportHandler, options: WithPassportOpti
 
   const now = options.now ?? (() => Math.floor(Date.now() / 1000));
   const store = options.store ?? getDefaultStore();
+  const webhook = options.webhook ?? sellerWebhookConfig();
+  const webhookFetch = options.webhook?.fetchImpl;
+  function emitSellerEvent(
+    event: SellerWebhookEventName,
+    invoice: Partial<Invoice> & Pick<Invoice, "id" | "resource" | "seller" | "price6" | "price7" | "status">,
+    retry?: Record<string, unknown>,
+  ): void {
+    if (!webhook) return;
+    const payload = buildSellerWebhookEvent(event, invoice, { retry });
+    void deliverSellerWebhook({
+      url: webhook.url,
+      secret: webhook.secret,
+      event: payload,
+      fetchImpl: webhookFetch,
+    }).catch(() => undefined);
+  }
   let deploymentCache: Deployment | null = options.deployment ?? null;
   const getDeployment = (): Deployment => {
     if (!deploymentCache) deploymentCache = loadDeployment();
@@ -303,22 +329,25 @@ export function withPassport(handler: PassportHandler, options: WithPassportOpti
       invoiceId = `0x${randomBytes(32).toString("hex")}` as Hex;
     } while (await store.getInvoice(invoiceId));
     const payer = settled.payer ?? verified.payer ?? "";
-    await store.createInvoice({
+    const createdAt = now();
+    const paidInvoice: Invoice = {
       id: invoiceId,
       resource,
       seller,
       price6: price6.toString(),
       price7: price7.toString(),
       status: "paid",
-      createdAt: now(),
-      proofAt: now(),
-      paidAt: now(),
+      createdAt,
+      proofAt: createdAt,
+      paidAt: createdAt,
       servedAt: null,
       baseTx: null,
       lzGuid: null,
       stellarTx: settled.transaction,
       servedPayload: null,
-    });
+    };
+    await store.createInvoice(paidInvoice);
+    emitSellerEvent("invoice.paid", paidInvoice);
     const payment = {
       invoiceId,
       seller,
@@ -340,6 +369,7 @@ export function withPassport(handler: PassportHandler, options: WithPassportOpti
       result = await handler(request, { invoiceId, payment });
     } catch {
       await store.updateInvoice(invoiceId, { status: "failed" });
+      emitSellerEvent("invoice.failed", { ...paidInvoice, status: "failed" });
       return jsonResponse({ error: "Handler failed after payment", invoiceId }, 500, paymentHeaders);
     }
 
@@ -352,10 +382,13 @@ export function withPassport(handler: PassportHandler, options: WithPassportOpti
       });
       if (status >= 400) {
         await store.updateInvoice(invoiceId, { status: "failed" });
+        emitSellerEvent("invoice.failed", { ...paidInvoice, status: "failed" });
         return new Response(bodyText, { status, headers: { ...headers, ...paymentHeaders } });
       }
       if (!headers["content-type"]) headers["content-type"] = "application/json; charset=utf-8";
-      await store.updateInvoice(invoiceId, { status: "served", servedAt: now(), servedPayload: bodyText });
+      const servedAt = now();
+      await store.updateInvoice(invoiceId, { status: "served", servedAt, servedPayload: bodyText });
+      emitSellerEvent("invoice.served", { ...paidInvoice, status: "served", servedAt, servedPayload: bodyText });
       return new Response(bodyText, { status, headers: { ...headers, ...paymentHeaders } });
     }
 
@@ -367,9 +400,12 @@ export function withPassport(handler: PassportHandler, options: WithPassportOpti
     const bodyText = result.body === undefined ? "" : JSON.stringify(result.body);
     if (status >= 400) {
       await store.updateInvoice(invoiceId, { status: "failed" });
+      emitSellerEvent("invoice.failed", { ...paidInvoice, status: "failed" });
       return new Response(bodyText, { status, headers: { ...headers, ...paymentHeaders } });
     }
-    await store.updateInvoice(invoiceId, { status: "served", servedAt: now(), servedPayload: bodyText });
+    const servedAt = now();
+    await store.updateInvoice(invoiceId, { status: "served", servedAt, servedPayload: bodyText });
+    emitSellerEvent("invoice.served", { ...paidInvoice, status: "served", servedAt, servedPayload: bodyText });
     return new Response(bodyText, { status, headers: { ...headers, ...paymentHeaders } });
   }
 
@@ -389,17 +425,30 @@ export function withPassport(handler: PassportHandler, options: WithPassportOpti
     headers: Record<string, string>,
     extraPatch: InvoicePatch = {},
   ): Promise<Response> {
+    const servedAt = now();
+    const existing = await store.getInvoice(invoiceId);
     await store.updateInvoice(invoiceId, {
       status: "served",
-      servedAt: now(),
+      servedAt,
       servedPayload: bodyText,
       ...extraPatch,
     });
+    if (existing) {
+      emitSellerEvent("invoice.served", {
+        ...existing,
+        status: "served",
+        servedAt,
+        servedPayload: bodyText,
+        ...extraPatch,
+      });
+    }
     return new Response(bodyText, { status, headers });
   }
 
   async function markFailed(invoiceId: string): Promise<void> {
+    const existing = await store.getInvoice(invoiceId);
     await store.updateInvoice(invoiceId, { status: "failed" });
+    if (existing) emitSellerEvent("invoice.failed", { ...existing, status: "failed" });
   }
 
   return async function passportMiddleware(request: Request): Promise<Response> {
@@ -503,6 +552,7 @@ export function withPassport(handler: PassportHandler, options: WithPassportOpti
       // griefer used it first). Mark it failed and offer a fresh invoice, so
       // the client can pay again instead of getting 403 forever.
       await store.updateInvoice(invoice.id, { status: "failed" });
+      emitSellerEvent("invoice.failed", { ...invoice, status: "failed" });
       return createChallengeInvoice(
         request,
         resource,
@@ -528,12 +578,15 @@ export function withPassport(handler: PassportHandler, options: WithPassportOpti
         settlementTx = null;
       }
     }
-    await store.updateInvoice(invoice.id, {
+    const paidAt = now();
+    const paidPatch: InvoicePatch = {
       status: "paid",
-      paidAt: now(),
+      paidAt,
       ...(settlementTx ? { stellarTx: settlementTx } : {}),
       ...(proof.payload.txHash && !invoice.baseTx ? { baseTx: proof.payload.txHash } : {}),
-    });
+    };
+    await store.updateInvoice(invoice.id, paidPatch);
+    emitSellerEvent("invoice.paid", { ...invoice, ...paidPatch });
 
     let result: Response | PassportHandlerResult;
     try {

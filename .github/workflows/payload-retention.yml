@@ -1,0 +1,56 @@
+# Testnet only: clear old served payloads and retry notes from managed Postgres.
+name: Payload retention
+
+on:
+  schedule:
+    - cron: "29 5 * * *"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: payload-retention
+  cancel-in-progress: false
+
+jobs:
+  prune:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+      - name: Install dependencies
+        run: npm ci
+      - name: Load Railway SSH key
+        env:
+          RAILWAY_SSH_PRIVATE_KEY: ${{ secrets.RAILWAY_SSH_PRIVATE_KEY }}
+        run: |
+          if [ -z "$RAILWAY_SSH_PRIVATE_KEY" ]; then
+            echo "RAILWAY_SSH_PRIVATE_KEY secret is not set." >&2
+            exit 1
+          fi
+          install -d -m 700 "$HOME/.ssh"
+          printf '%s\n' "$RAILWAY_SSH_PRIVATE_KEY" > "$HOME/.ssh/passport402_postgres_backup"
+          chmod 600 "$HOME/.ssh/passport402_postgres_backup"
+          eval "$(ssh-agent -s)"
+          {
+            echo "SSH_AUTH_SOCK=$SSH_AUTH_SOCK"
+            echo "SSH_AGENT_PID=$SSH_AGENT_PID"
+          } >> "$GITHUB_ENV"
+          ssh-add "$HOME/.ssh/passport402_postgres_backup"
+      - name: Prune old payloads and retry notes
+        env:
+          RAILWAY_API_TOKEN: ${{ secrets.RAILWAY_API_TOKEN }}
+          RAILWAY_PROJECT_ID: ${{ vars.RAILWAY_PROJECT_ID || '1e919df9-8af8-430c-9800-e913f86658c1' }}
+          RAILWAY_ENVIRONMENT_ID: ${{ vars.RAILWAY_ENVIRONMENT_ID || '00d5760a-19f4-4809-96e4-d7066f60f7c2' }}
+          PG_BACKUP_SERVICE: ${{ vars.PG_BACKUP_SERVICE || 'Postgres' }}
+          PAYLOAD_RETENTION_DAYS: ${{ vars.PAYLOAD_RETENTION_DAYS || '7' }}
+        run: node scripts/run-with-pg-tunnel.mjs -- npm run pg:prune-payloads -- --apply
+      - name: Clean up SSH key
+        if: always()
+        run: |
+          ssh-agent -k || true
+          rm -f "$HOME/.ssh/passport402_postgres_backup"
