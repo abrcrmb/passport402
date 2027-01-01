@@ -513,7 +513,7 @@ CREATE TABLE IF NOT EXISTS kv (
 
 - Store amounts as decimal strings.
 - The DB is a cache plus the seller's invoice book. Deleting it does not lose paid funds; paid state lives on Stellar. Unserved invoices would be lost; that is acceptable on testnet (note in README).
-- The web app uses SQLite by default and switches to Postgres when `DATABASE_URL` is set (`apps/web/lib/db.ts`). The Postgres store runs `POSTGRES_SCHEMA` on first use, adds `demo_ip_runs` and `db_locks` for shared locks, and does not alter existing tables. The separate testnet migration, logical backup and restore-check scripts are described in [`docs/postgres-migration.md`](docs/postgres-migration.md).
+- The web app uses SQLite by default and switches to Postgres when `DATABASE_URL` is set (`apps/web/lib/db.ts`). On first use the Postgres store checks for its five tables and two indexes and runs `POSTGRES_SCHEMA` only when an object is missing; the schema includes `demo_ip_runs` and `db_locks` for shared locks and does not alter existing tables. The hosted app uses the least-privilege `passport_app` role; owner credentials are used only for admin scripts, migrations and backups. The separate testnet migration, logical backup and restore-check scripts are described in [`docs/postgres-migration.md`](docs/postgres-migration.md).
 
 ### 8.2 `deployments/testnet.json`
 

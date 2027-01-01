@@ -109,15 +109,31 @@ export class PostgresInvoiceDatabase implements InvoiceDatabase {
 
   private ready(): Promise<void> {
     if (!this.schemaReady) {
-      this.schemaReady = this.pool
-        .query(this.schema)
-        .then(() => undefined)
-        .catch((error: unknown) => {
-          this.schemaReady = null;
-          throw error;
-        });
+      this.schemaReady = this.ensureSchema().catch((error: unknown) => {
+        this.schemaReady = null;
+        throw error;
+      });
     }
     return this.schemaReady;
+  }
+
+  /**
+   * Only run schema DDL when a table or index is missing. This lets a
+   * least-privilege app role with DML rights but no schema CREATE right use an
+   * existing schema.
+   */
+  private async ensureSchema(): Promise<void> {
+    const result = await this.pool.query<{ ready: boolean }>(
+      `SELECT to_regclass('invoices') IS NOT NULL
+        AND to_regclass('idx_invoices_created') IS NOT NULL
+        AND to_regclass('demo_runs') IS NOT NULL
+        AND to_regclass('kv') IS NOT NULL
+        AND to_regclass('demo_ip_runs') IS NOT NULL
+        AND to_regclass('idx_demo_ip_runs') IS NOT NULL
+        AND to_regclass('db_locks') IS NOT NULL AS ready`,
+    );
+    if (result.rows[0]?.ready === true) return;
+    await this.pool.query(this.schema);
   }
 
   private async query<R extends QueryResultRow>(text: string, values: unknown[] = []) {

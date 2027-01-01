@@ -18,6 +18,7 @@ interface QueryResult {
 /** Minimal in-memory stand-in for pg.Pool; it checks the SQL shape and parameters. */
 class FakePool {
   schemaQueries = 0;
+  schemaExists = false;
   queries: { text: string; values: unknown[] }[] = [];
   invoices = new Map<string, Row>();
   kv = new Map<string, string>();
@@ -29,8 +30,12 @@ class FakePool {
   async query(text: string, values: unknown[] = []): Promise<QueryResult> {
     const sql = text.replace(/\s+/g, " ").trim();
     this.queries.push({ text: sql, values });
+    if (sql.startsWith("SELECT to_regclass('invoices')")) {
+      return { rows: [{ ready: this.schemaExists }], rowCount: 1 };
+    }
     if (sql.includes("CREATE TABLE")) {
       this.schemaQueries += 1;
+      this.schemaExists = true;
       return { rows: [], rowCount: 0 };
     }
     if (sql.startsWith("INSERT INTO invoices")) {
@@ -182,6 +187,15 @@ describe("Postgres invoice store", () => {
     expect(pool.schemaQueries).toBe(1);
     await db.close();
     expect(pool.ended).toBe(true);
+  });
+
+  it("skips schema creation when all tables and indexes already exist", async () => {
+    const { pool, db } = setup();
+    pool.schemaExists = true;
+    await db.kvSet("a", "1");
+    expect(pool.schemaQueries).toBe(0);
+    expect(pool.queries.some((query) => query.text.startsWith("SELECT to_regclass('invoices')"))).toBe(true);
+    await db.close();
   });
 
   it("stores, reads, updates, lists, counts and prunes invoices", async () => {

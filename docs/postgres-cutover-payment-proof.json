@@ -1,0 +1,104 @@
+{
+  "schemaVersion": 1,
+  "testnetOnly": true,
+  "hostedService": "https://passport402.up.railway.app",
+  "recordedAt": "2027-01-01T10:01:34.718Z",
+  "request": {
+    "method": "POST",
+    "path": "/api/demo/run",
+    "resource": "/api/premium/latest-ledger",
+    "httpStatus": 200,
+    "elapsedSeconds": 31.53
+  },
+  "payment": {
+    "invoiceId": "0x40bf928ead428464cf4ab380a698abcdf04c387d3237fc60ddaa8ad6b443d08a",
+    "baseTx": "0x1ded95af5ffb354288ad066e222e40a2baac5ff1553fd7471a0e6936ef7feb9c",
+    "lzGuid": "0x79dedc40e7a5cd709762fe02ed334b3c982825a77969dc84aeb38b6bfa75068e",
+    "stellarTx": "a6a97ae57a57b8a1bd4954803a6cbade00497b6aff1d1bafd2abc837f538362d",
+    "links": {
+      "base": "https://sepolia.arbiscan.io/tx/0x1ded95af5ffb354288ad066e222e40a2baac5ff1553fd7471a0e6936ef7feb9c",
+      "lzScan": "https://testnet.layerzeroscan.com/tx/0x1ded95af5ffb354288ad066e222e40a2baac5ff1553fd7471a0e6936ef7feb9c",
+      "stellar": "https://stellar.expert/explorer/testnet/tx/a6a97ae57a57b8a1bd4954803a6cbade00497b6aff1d1bafd2abc837f538362d",
+      "receipt": "https://passport402.up.railway.app/api/passport/receipt/0x40bf928ead428464cf4ab380a698abcdf04c387d3237fc60ddaa8ad6b443d08a"
+    },
+    "createdAt": 1798797634,
+    "createdAtIso": "2027-01-01T10:00:34Z",
+    "paidAt": 1798797664,
+    "paidAtIso": "2027-01-01T10:01:04Z",
+    "servedAt": 1798797664,
+    "servedAtIso": "2027-01-01T10:01:04Z",
+    "resource": "/api/premium/latest-ledger",
+    "path": "passport",
+    "status": "served",
+    "amount6": "250000",
+    "amount7": "2500000",
+    "servedBody": {
+      "network": "testnet",
+      "exists": true,
+      "fetchedAt": "2027-01-01T10:01:04.233Z",
+      "ledgerSequence": 6554800,
+      "ledgerHash": "5beac2482062c83f1c719806b0b472c22323f085ab6e368366687a85956e467b",
+      "ledgerClosedAt": "2027-01-01T10:01:03Z"
+    }
+  },
+  "postgres": {
+    "source": "postgres",
+    "verifiedAt": "2027-01-01T10:01:34.718Z",
+    "verifiedBy": "pg:backup over a temporary Railway SSH tunnel",
+    "countsBefore": {
+      "invoices": 52,
+      "demo_runs": 45,
+      "demo_ip_runs": 17,
+      "kv": 28
+    },
+    "countsAfter": {
+      "invoices": 52,
+      "demo_runs": 47,
+      "demo_ip_runs": 18,
+      "kv": 28
+    },
+    "digestsBefore": {
+      "snapshot": "20270101T095609Z",
+      "invoices": "4a67ec7f2e63aff16c57f46415f6952f0f951c4220db4f98eb723243d10bc5e2",
+      "demo_runs": "0a83d1a2a3994dda747a5e489eaacbebdeb525980ec278982111a8242f7d2bc1",
+      "demo_ip_runs": "cf6a5a5493811b40b72d6680db6246e2101526bb69621ebb5dfaadf7ba3fd767",
+      "kv": "9edd2c6f8d831426169224fb1b75997be2054adb35fe3bf957a2e6e109b766b4"
+    },
+    "digestsAfter": {
+      "invoices": "e0371de4af8d2cd5127e4cef469bae9faf67ccafcecd6cc1a9f88708fa01be62",
+      "demo_runs": "50f3b9dcc0c988e2db3598cfa8c8e332b4b5edb9c5c38101e3b72339c7816732",
+      "demo_ip_runs": "8a2126a812c6ba53e67421cee934642401b700f60f06c566ba5854a715b2f931",
+      "kv": "2aca17cb92b77faa0b01410b3f820ff182af61a2b6f0f2ea2304bba57f586772"
+    },
+    "invoiceRow": {
+      "id": "0x40bf928ead428464cf4ab380a698abcdf04c387d3237fc60ddaa8ad6b443d08a",
+      "resource": "/api/premium/latest-ledger",
+      "seller": "GD6VVZJ2KFQEAI742LSWMKBJCICBE2S4KJDJOHHDQUX2N5BBNQ2SJJ26",
+      "price6": "250000",
+      "price7": "2500000",
+      "status": "served",
+      "created_at": "1798797634",
+      "proof_at": "1798797661",
+      "paid_at": "1798797664",
+      "served_at": "1798797664",
+      "base_tx": "0x1ded95af5ffb354288ad066e222e40a2baac5ff1553fd7471a0e6936ef7feb9c",
+      "lz_guid": "0x79dedc40e7a5cd709762fe02ed334b3c982825a77969dc84aeb38b6bfa75068e",
+      "stellar_tx": "a6a97ae57a57b8a1bd4954803a6cbade00497b6aff1d1bafd2abc837f538362d"
+    },
+    "servedPayloadPresent": true,
+    "demoRunRow": {
+      "id": "47",
+      "at": "1798797664",
+      "invoice_id": "0x40bf928ead428464cf4ab380a698abcdf04c387d3237fc60ddaa8ad6b443d08a",
+      "status": "ok"
+    },
+    "kvDemoLastRunAt": "1798797664",
+    "prunedUnpaidInvoice": {
+      "id": "0x074484ccbf95e6033e3ba31d3e6ceda60f8772e76e7a054f2d1d197664343d43",
+      "status": "challenged",
+      "createdAt": 1798779853,
+      "createdAtIso": "2027-01-01T05:04:13Z",
+      "note": "Old unpaid invoice was pruned when the new invoice was created; invoice total stayed 52 and all 52 are served."
+    }
+  }
+}
