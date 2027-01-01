@@ -1,4 +1,5 @@
 import type { Invoice } from "@passport402/sdk";
+import { RECEIPT_SCHEMA_VERSION, signReceipt, type ReceiptSignature } from "@passport402/sdk/receipt";
 import { createStellarReaderFromDeployment } from "@passport402/sdk/stellar";
 import { deployment } from "./deployment";
 import { getInvoiceDb } from "./db";
@@ -40,6 +41,7 @@ export function paymentPath(
 }
 
 export interface Receipt {
+  schemaVersion: string;
   invoiceId: string;
   path: PaymentPath;
   status: Invoice["status"];
@@ -55,6 +57,7 @@ export interface Receipt {
   servedAt: number | null;
   links: ReceiptLinks;
   payload: unknown;
+  signature: ReceiptSignature | null;
 }
 
 /** Read the Stellar settlement tx from the contract event when an older row lacks it. */
@@ -126,7 +129,8 @@ export function buildReceipt(invoice: Invoice): Receipt {
     }
   }
   const lzHash = invoice.baseTx ?? invoice.lzGuid;
-  return {
+  const receipt: Receipt = {
+    schemaVersion: RECEIPT_SCHEMA_VERSION,
     invoiceId: invoice.id,
     path: paymentPath(invoice),
     status: invoice.status,
@@ -146,5 +150,9 @@ export function buildReceipt(invoice: Invoice): Receipt {
       stellar: invoice.stellarTx ? links.stellarTx(invoice.stellarTx) : null,
     },
     payload,
+    signature: null,
   };
+  const signingKey = process.env.RECEIPT_SIGNING_KEY?.trim();
+  if (!signingKey) return receipt;
+  return signReceipt(receipt, signingKey);
 }

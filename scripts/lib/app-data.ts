@@ -73,6 +73,52 @@ function normalizeValue(table: AppTable, column: string, value: unknown): string
   throw new Error(`${table}.${column}: unsupported value type ${typeof value}.`);
 }
 
+export const PG_INSERT_BATCH_SIZE = 100;
+
+export function quotePgIdent(identifier: string): string {
+  return `"${identifier.replaceAll('"', '""')}"`;
+}
+
+function appTableRef(table: AppTable, schema?: string): string {
+  if (!schema) return quotePgIdent(table);
+  if (!/^[a-z_][a-z0-9_]*$/.test(schema)) throw new Error("Schema name is not safe.");
+  return `${quotePgIdent(schema)}.${quotePgIdent(table)}`;
+}
+
+export interface PgClientLike {
+  query(sql: string, params?: unknown[]): Promise<unknown>;
+}
+
+/** Insert normalized app rows in parameterized batches (default 100 rows per statement). */
+export async function insertTableRows(
+  client: PgClientLike,
+  table: AppTable,
+  rows: Record<string, unknown>[],
+  options: { schema?: string; batchSize?: number } = {},
+): Promise<number> {
+  const batchSize = options.batchSize ?? PG_INSERT_BATCH_SIZE;
+  if (!Number.isInteger(batchSize) || batchSize <= 0) throw new Error("Batch size must be a positive integer.");
+  const columns = APP_TABLE_SPECS[table].columns;
+  const target = appTableRef(table, options.schema);
+  const columnSql = columns.map((column) => quotePgIdent(column)).join(", ");
+  const normalized = rows.map((row) => normalizeRow(table, row));
+  for (let start = 0; start < normalized.length; start += batchSize) {
+    const chunk = normalized.slice(start, start + batchSize);
+    const params: unknown[] = [];
+    const valuesSql = chunk
+      .map((row) => {
+        const placeholders = columns.map((column) => {
+          params.push(row[column]);
+          return `$${params.length}`;
+        });
+        return `(${placeholders.join(", ")})`;
+      })
+      .join(", ");
+    await client.query(`INSERT INTO ${target} (${columnSql}) VALUES ${valuesSql}`, params);
+  }
+  return normalized.length;
+}
+
 export function normalizeRow(table: AppTable, row: Record<string, unknown>): NormalizedRow {
   const out: NormalizedRow = {};
   for (const column of APP_TABLE_SPECS[table].columns) {

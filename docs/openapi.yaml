@@ -1,0 +1,199 @@
+openapi: 3.1.0
+info:
+  title: Passport 402 seller API
+  version: "1.0.0"
+  description: >
+    Paid HTTP API on Arbitrum Sepolia + Stellar testnet. A request without a
+    payment proof receives HTTP 402 with a base64url JSON `PAYMENT-REQUIRED`
+    challenge header. Pay USDC on Arbitrum Sepolia, then retry with the
+    `PAYMENT-SIGNATURE` header. The first call may return 202 while LayerZero
+    delivery and Stellar settlement finish. The hosted seller middleware is
+    `withPassport` from `@passport402/sdk/seller`; the example paid endpoint is
+    `/api/premium/latest-ledger` in `apps/web/app/api/premium/latest-ledger/route.ts`.
+servers:
+  - url: https://passport402.up.railway.app
+    description: Testnet hosted demo
+  - url: http://localhost:3000
+    description: Local seller app
+paths:
+  /api/premium/latest-ledger:
+    get:
+      summary: Latest Stellar testnet ledger (example paid endpoint)
+      description: >
+        Uses `withPassport` from `@passport402/sdk/seller` with a 0.25 USDC
+        price. Supported schemes are `passport` (Arbitrum Sepolia USDC via
+        LayerZero) and `exact` (Stellar testnet USDC via a facilitator).
+      responses:
+        "402":
+          description: Payment required. `PAYMENT-REQUIRED` is base64url JSON with accepts.
+          headers:
+            PAYMENT-REQUIRED:
+              description: Base64url-encoded x402 payment challenge JSON.
+              schema:
+                type: string
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  error:
+                    type: string
+                  invoiceId:
+                    type: string
+                    pattern: "^0x[0-9a-fA-F]{64}$"
+                  receipt:
+                    type: string
+        "200":
+          description: Payment proved and served. `PAYMENT-RESPONSE` describes settlement.
+          headers:
+            PAYMENT-RESPONSE:
+              description: Base64url-encoded settlement response.
+              schema:
+                type: string
+          content:
+            application/json:
+              schema:
+                oneOf:
+                  - $ref: "#/components/schemas/LatestLedger"
+                  - $ref: "#/components/schemas/InvoiceAccepted"
+        "202":
+          description: Payment is proven on Arbitrum but Stellar delivery is still pending.
+          headers:
+            Location:
+              schema:
+                type: string
+            Retry-After:
+              schema:
+                type: integer
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/InvoiceAccepted"
+        "503":
+          description: Maintenance mode or temporary failure.
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  ok:
+                    type: boolean
+                  maintenance:
+                    type: boolean
+                  error:
+                    type: string
+  /api/passport/receipt/{invoiceId}:
+    get:
+      summary: Receipt JSON for an invoice
+      parameters:
+        - name: invoiceId
+          in: path
+          required: true
+          schema:
+            type: string
+            pattern: "^0x[0-9a-fA-F]{64}$"
+      responses:
+        "200":
+          description: Receipt record (payload is null until served).
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  schemaVersion:
+                    type: string
+                    const: passport402.receipt.v1
+                  invoiceId:
+                    type: string
+                  path:
+                    type: string
+                    enum: [passport, exact, unknown]
+                  status:
+                    type: string
+                    enum: [challenged, proof_received, paid, served, failed]
+                  amount6:
+                    type: string
+                  amount7:
+                    type: string
+                  seller:
+                    type: string
+                  resource:
+                    type: string
+                  baseTx:
+                    type: [string, "null"]
+                  lzGuid:
+                    type: [string, "null"]
+                  stellarTx:
+                    type: [string, "null"]
+                  payload: {}
+                  signature:
+                    oneOf:
+                      - type: "null"
+                      - $ref: "#/components/schemas/ReceiptSignature"
+        "404":
+          description: Receipt not found.
+  /api/passport/receipt-key:
+    get:
+      summary: Published Ed25519 receipt verification key
+      responses:
+        "200":
+          description: Public key and key ID (never returns the private key).
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  schemaVersion:
+                    type: string
+                  algorithm:
+                    type: string
+                    const: Ed25519
+                  keyId:
+                    type: string
+                  publicKey:
+                    type: string
+        "503":
+          description: Receipt signing is not configured.
+  /api/health:
+    get:
+      summary: Hosted health and timer status
+      responses:
+        "200":
+          description: Health JSON. `maintenance` is true while writes and timers are paused.
+          content:
+            application/json:
+              schema:
+                type: object
+                additionalProperties: true
+components:
+  schemas:
+    LatestLedger:
+      type: object
+      description: Live Stellar testnet latest ledger data.
+      additionalProperties: true
+    InvoiceAccepted:
+      type: object
+      properties:
+        status:
+          type: string
+        invoiceId:
+          type: string
+        receipt:
+          type: string
+        retryAfter:
+          type: integer
+        pending:
+          type: boolean
+    ReceiptSignature:
+      type: object
+      required: [algorithm, keyId, publicKey, value]
+      properties:
+        algorithm:
+          type: string
+          const: Ed25519
+        keyId:
+          type: string
+        publicKey:
+          type: string
+        value:
+          type: string

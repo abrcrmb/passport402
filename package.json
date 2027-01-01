@@ -44,6 +44,7 @@
     "example-seller": "tsx scripts/example-seller.ts",
     "passport-fetch": "tsx packages/sdk/src/bin/passport-fetch.ts",
     "passport-verify": "tsx packages/sdk/src/bin/passport-verify.ts",
+    "receipt:verify": "tsx scripts/verify-receipt.ts",
     "dev": "npm run dev -w web",
     "demo": "tsx scripts/demo.ts",
     "build": "npm run build -w web",

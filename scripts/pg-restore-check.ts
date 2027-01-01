@@ -19,7 +19,7 @@ import {
   APP_TABLES,
   APP_TABLE_SPECS,
   canonicalDigest,
-  normalizeRow,
+  insertTableRows,
   scopedDatabaseUrl,
   validatePgBackup,
   type AppTable,
@@ -72,13 +72,7 @@ async function main() {
     await client.query(POSTGRES_SCHEMA);
 
     for (const table of APP_TABLES) {
-      const columns = APP_TABLE_SPECS[table].columns;
-      const placeholders = columns.map((_, index) => `$${index + 1}`).join(", ");
-      const insertSql = `INSERT INTO "${table}" (${columns.map((column) => `"${column}"`).join(", ")}) VALUES (${placeholders})`;
-      for (const row of backup.tables[table].rows) {
-        const normalized = normalizeRow(table, row as Record<string, unknown>);
-        await client.query(insertSql, columns.map((column) => normalized[column]));
-      }
+      await insertTableRows(client, table, backup.tables[table].rows as unknown as Record<string, unknown>[]);
     }
 
     const seqResult = await client.query<{ seq: string | null }>(

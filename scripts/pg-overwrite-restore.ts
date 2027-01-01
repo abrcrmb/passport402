@@ -19,7 +19,7 @@ import {
   APP_TABLES,
   APP_TABLE_SPECS,
   canonicalDigest,
-  normalizeRow,
+  insertTableRows,
   scopedDatabaseUrl,
   validatePgBackup,
   type PgBackupFile,
@@ -47,26 +47,8 @@ function tableRef(schema: string, table: string): string {
 }
 
 async function insertBackupRows(client: Client, backup: PgBackupFile, schema: string): Promise<void> {
-  const batchSize = 100;
   for (const table of APP_TABLES) {
-    const columns = APP_TABLE_SPECS[table].columns;
-    const rows = backup.tables[table].rows.map((row) => normalizeRow(table, row as Record<string, unknown>));
-    const target = tableRef(schema, table);
-    const columnSql = columns.map((column) => quoteIdent(column)).join(", ");
-    for (let start = 0; start < rows.length; start += batchSize) {
-      const chunk = rows.slice(start, start + batchSize);
-      const params: unknown[] = [];
-      const valuesSql = chunk
-        .map((row) => {
-          const placeholders = columns.map((column) => {
-            params.push(row[column]);
-            return `$${params.length}`;
-          });
-          return `(${placeholders.join(", ")})`;
-        })
-        .join(", ");
-      await client.query(`INSERT INTO ${target} (${columnSql}) VALUES ${valuesSql}`, params);
-    }
+    await insertTableRows(client, table, backup.tables[table].rows as unknown as Record<string, unknown>[], { schema });
   }
 }
 

@@ -18,7 +18,8 @@
     "./kms": "./src/kms.ts",
     "./db": "./src/db.ts",
     "./postgres": "./src/postgres.ts",
-    "./deployment": "./src/deployment.ts"
+    "./deployment": "./src/deployment.ts",
+    "./receipt": "./src/receipt.ts"
   },
   "bin": {
     "passport-fetch": "./src/bin/passport-fetch.ts",

@@ -18,7 +18,7 @@ import {
   APP_TABLES,
   APP_TABLE_SPECS,
   canonicalDigest,
-  normalizeRow,
+  insertTableRows,
   scopedDatabaseUrl,
   type AppTable,
 } from "./lib/app-data.ts";
@@ -109,13 +109,7 @@ async function main() {
     }
 
     for (const table of APP_TABLES) {
-      const columns = APP_TABLE_SPECS[table].columns;
-      const placeholders = columns.map((_, index) => `$${index + 1}`).join(", ");
-      const insertSql = `INSERT INTO "${table}" (${columns.map((column) => `"${column}"`).join(", ")}) VALUES (${placeholders})`;
-      for (const row of sourceRows[table]) {
-        const normalized = normalizeRow(table, row);
-        await client.query(insertSql, columns.map((column) => normalized[column]));
-      }
+      await insertTableRows(client, table, sourceRows[table]);
     }
 
     const seqResult = await client.query<{ seq: string | null }>(
