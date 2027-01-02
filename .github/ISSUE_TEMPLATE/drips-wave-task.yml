@@ -1,0 +1,62 @@
+name: Drips Wave task
+description: Reusable issue format for Stellar Drips Wave tasks
+title: ""
+body:
+  - type: markdown
+    attributes:
+      value: |
+        Create the issue on GitHub first. Then add it in the Drips Wave app under **Maintainers → Issues** and set its complexity there. Applying the `Stellar Wave` label alone adds an issue as **Trivial (100 points)**.
+  - type: dropdown
+    id: wave-level
+    attributes:
+      label: Drips Wave level
+      options:
+        - High (200 points)
+        - Medium (150 points)
+        - Trivial (100 points)
+    validations:
+      required: true
+  - type: textarea
+    id: context
+    attributes:
+      label: Problem and context
+      description: Explain the current behavior, the gap, and why it matters. Name the relevant files.
+      placeholder: "Current behavior and the gap to close..."
+    validations:
+      required: true
+  - type: textarea
+    id: work
+    attributes:
+      label: Work
+      description: List the concrete changes and files in scope.
+      placeholder: |
+        - Change ...
+        - Add tests for ...
+    validations:
+      required: true
+  - type: textarea
+    id: done-when
+    attributes:
+      label: Done when
+      description: List the checks and evidence that prove the issue is complete.
+      placeholder: |
+        - `npm test`, `npm run typecheck` and `npm run build` pass.
+        - ...
+    validations:
+      required: true
+  - type: textarea
+    id: out-of-scope
+    attributes:
+      label: Out of scope
+      description: List related work that this issue must not change.
+      placeholder: "Mainnet, new contracts, unrelated dependencies, and other issues' files."
+    validations:
+      required: true
+  - type: textarea
+    id: parallel-work
+    attributes:
+      label: Scope boundary and parallel work
+      description: List files or other issues this must not overlap. State if the issue depends on another issue.
+      placeholder: "No dependency on other Wave issues. Do not edit ..."
+    validations:
+      required: false
