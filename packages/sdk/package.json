@@ -31,7 +31,7 @@
   },
   "dependencies": {
     "@aws-sdk/client-kms": "^3.1198.0",
-    "@stellar/stellar-sdk": "^17.4.0",
+    "@stellar/stellar-sdk": "^17.5.0",
     "pg": "^8.23.1",
     "viem": "^2.58.15",
     "zod": "^3.25.76"
