@@ -256,7 +256,7 @@ ntfy path:
 
 ## 8. Report format and coordination
 
-Ask the operator for reviewer access through the repository owner (`abrcrmb` on GitHub). Use an out-of-band channel for credentials.
+Ask the operator for reviewer access through the repository owner (the `waypoint-works` organization on GitHub). Use an out-of-band channel for credentials.
 
 Report findings by severity (critical, high, medium, low, informational) with file, line, impact, proof of concept (or clear reproduction), and suggested fix. Say clearly which findings affect the live testnet deployment and which affect source only. Include commands run, pass/fail counts, the exact commit reviewed and any later diff included. Record retest notes and remaining risks after fixes.
 

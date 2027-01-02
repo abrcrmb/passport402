@@ -55,8 +55,8 @@
       "rsver": "1.101.0",
       "rssdkver": "25.1.1",
       "releaseTag": "v0.2.1",
-      "workflowRun": "https://github.com/abrcrmb/passport402/actions/runs/52125367411",
-      "asset": "https://github.com/abrcrmb/passport402/releases/download/v0.2.1_contracts_stellar_passport-settlement_pkg0.2.0_cli30.1.0/passport-settlement_v0.2.0.wasm",
+      "workflowRun": "https://github.com/waypoint-works/passport402/actions/runs/52125367411",
+      "asset": "https://github.com/waypoint-works/passport402/releases/download/v0.2.1_contracts_stellar_passport-settlement_pkg0.2.0_cli30.1.0/passport-settlement_v0.2.0.wasm",
       "note": "Built by StellarExpert soroban-build-workflow with SEP-55 source_repo and SEP-58 cliver/rsver/rssdkver metadata; no Docker bldimg digest."
     }
   },

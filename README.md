@@ -122,7 +122,7 @@ cargo build --target wasm32v1-none --release -p passport-settlement
 sha256sum target/wasm32v1-none/release/passport_settlement.wasm
 ```
 
-Expected result: `50,111` bytes and sha256 `4536a8ec76448c652a50e906280e9ef99ddb78519e6d953ca6e218ce3835c48e`. The release workflow ran this build on GitHub's runner; it was not rerun locally in this VM (no Docker, and the local Rust toolchain was 1.90.0). The deployed contract's WASM hash from StellarExpert matches the asset sha256 above. Deploy a prebuilt release asset with `npm run deploy:stellar -- --wasm <path>`; the live v2 settlement was deployed from this release asset, not from a local build.
+Expected result: `50,111` bytes and sha256 `4536a8ec76448c652a50e906280e9ef99ddb78519e6d953ca6e218ce3835c48e`. The release workflow ran this build on GitHub's runner; it was not rerun locally in this VM (no Docker, and the local Rust toolchain did not match the pinned 1.101.0). The deployed contract's WASM hash from StellarExpert matches the asset sha256 above. Deploy a prebuilt release asset with `npm run deploy:stellar -- --wasm <path>`; the live v2 settlement was deployed from this release asset, not from a local build.
 
 **v1 (historical)**: the old settlement (`CBYEBM…`) had no build metadata and no validation record. Its fresh-clone rebuild recipe on 2026-12-26 matched byte for byte (55,273 bytes, sha256 `550f9dac…63e6`); the details below are kept for history.
 
@@ -133,7 +133,7 @@ git clone https://github.com/waypoint-works/passport402.git
 cd passport402/contracts-stellar
 npm ci
 npx build-utils-rust resolve --cwd . --cargo-dir .
-# rustc 1.91.0, target wasm32v1-none (from rust-toolchain.toml)
+# v1 deploy used rustc 1.91.0; the current rust-toolchain.toml pins 1.101.0
 cargo build --target wasm32v1-none --release -p passport-settlement
 sha256sum target/wasm32v1-none/release/passport_settlement.wasm
 ```
@@ -257,7 +257,7 @@ These steps need only Node `>= 22.12` and npm. They use the deployed testnet con
 git clone https://github.com/waypoint-works/passport402.git
 cd passport402
 npm install
-npm test                                        # 30 files, 230 tests (plus skipped Postgres integration)
+npm test                                        # 50 files, 324 tests (313 pass, 11 skipped: Postgres integration)
 npm run typecheck
 npm run doctor -- --remote https://passport402.up.railway.app   # 11 checks, no keys
 npm run preflight -- --remote https://passport402.up.railway.app # 12 checks, no keys
