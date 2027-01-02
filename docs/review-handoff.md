@@ -8,7 +8,7 @@ Scope: testnet only. Arbitrum Sepolia and Stellar testnet, test USDC only. There
 
 ## 1. Review target and code state
 
-- Repository: `https://github.com/abrcrmb/passport402`
+- Repository: `https://github.com/waypoint-works/passport402`
 - Branch: `main`
 - Pinned commit: `d0b722801fb3f1ea96ec5a328f258537031f9b81` (2026-12-31)
 - Backup and restore-script commit: `e02cff4157c8a371b970e08b6fb81ceb3e939be2`
@@ -88,7 +88,7 @@ Out of scope for this packet: the Solidity contracts, Soroban contract source, L
 Run from a fresh clone on Node `>= 22.12`. These commands need no testnet key.
 
 ```bash
-git clone https://github.com/abrcrmb/passport402.git
+git clone https://github.com/waypoint-works/passport402.git
 cd passport402
 git checkout d0b722801fb3f1ea96ec5a328f258537031f9b81
 npm ci

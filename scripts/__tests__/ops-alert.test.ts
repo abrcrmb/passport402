@@ -84,7 +84,7 @@ describe("failed-workflow alert and delivery", () => {
       {
         workflow: "Postgres backup",
         conclusion: "failure",
-        runUrl: "https://github.com/abrcrmb/passport402/actions/runs/123",
+        runUrl: "https://github.com/waypoint-works/passport402/actions/runs/123",
         branch: "main",
         trigger: "schedule",
         actor: "github-actions[bot]",

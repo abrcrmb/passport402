@@ -41,7 +41,7 @@ async function main() {
       workflow,
       conclusion,
       runUrl: args.test
-        ? "https://github.com/abrcrmb/passport402/actions"
+        ? "https://github.com/waypoint-works/passport402/actions"
         : env.WORKFLOW_URL,
       branch: args.test ? "main" : env.WORKFLOW_BRANCH,
       trigger: args.test ? "workflow_dispatch" : env.WORKFLOW_EVENT,

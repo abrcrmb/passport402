@@ -23,7 +23,7 @@ We are inviting a small group of API owners to try one paid endpoint on testnet.
 
 The pilot is not audited and not ready for mainnet. We want to learn whether paid API calls work for your use case and what needs to be better.
 
-If this fits your API, reply with the endpoint you have in mind and a time for a short call. The seller guide is here: https://github.com/abrcrmb/passport402/blob/main/docs/seller-guide.md
+If this fits your API, reply with the endpoint you have in mind and a time for a short call. The seller guide is here: https://github.com/waypoint-works/passport402/blob/main/docs/seller-guide.md
 
 Thanks,
 [Name]

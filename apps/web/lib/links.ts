@@ -1,10 +1,10 @@
 /** Explorer and app link builders. */
 
 export const links = {
-  repo: "https://github.com/abrcrmb/passport402",
-  demoVideo: "https://github.com/abrcrmb/passport402/blob/main/media/demo.mp4",
-  securityNote: "https://github.com/abrcrmb/passport402/blob/main/docs/security.md",
-  githubBlob: (path: string) => `https://github.com/abrcrmb/passport402/blob/main/${path}`,
+  repo: "https://github.com/waypoint-works/passport402",
+  demoVideo: "https://github.com/waypoint-works/passport402/blob/main/media/demo.mp4",
+  securityNote: "https://github.com/waypoint-works/passport402/blob/main/docs/security.md",
+  githubBlob: (path: string) => `https://github.com/waypoint-works/passport402/blob/main/${path}`,
   sourcify: (address: string) => `https://sourcify.dev/#/lookup/${address}`,
   arbTx: (hash: string) => `https://sepolia.arbiscan.io/tx/${hash}`,
   arbAddress: (address: string) => `https://sepolia.arbiscan.io/address/${address}`,
